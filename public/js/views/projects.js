@@ -168,7 +168,10 @@ export function openProjectModal(id) {
         <div class="form-row" style="grid-column:1/-1"><label>项目名称 <span class="req">*</span></label><input id="f_name" class="input" value="${esc(f('name'))}"></div>
         <div class="form-row"><label>项目编号（留空自动生成）</label><input id="f_code" class="input" value="${esc(f('code'))}"></div>
         <div class="form-row"><label>项目类型</label><select id="f_type" class="input">${options('project_type', f('project_type'), '—')}</select></div>
-        <div class="form-row"><label>报告文号</label><input id="f_report" class="input" value="${esc(f('report_no'))}"></div>
+        <div class="form-row"><label>报告文号</label>
+          <input id="f_report" class="input" value="${esc(f('report_no'))}">
+          <span id="reportHint" style="font-size:12px;color:var(--orange);min-height:17px;display:block"></span>
+        </div>
         <div class="form-row"><label>项目区域</label><input id="f_region" class="input" value="${esc(f('region'))}"></div>
         <div class="form-row"><label>委托单位</label><input id="f_client" class="input" value="${esc(f('client_unit'))}"></div>
         <div class="form-row"><label>建设单位</label><input id="f_build" class="input" value="${esc(f('build_unit'))}"></div>
@@ -215,5 +218,27 @@ export function openProjectModal(id) {
         } catch (e) { err(e.message); }
       } },
     ],
+    // 文号重复：仅提示，不阻止保存（PRD FR-PRJ-09）
+    onMount: (bodyEl) => {
+      const input = bodyEl.querySelector('#f_report');
+      const hint = bodyEl.querySelector('#reportHint');
+      if (!input || !hint) return;
+      const check = async () => {
+        const no = input.value.trim();
+        if (!no) { hint.textContent = ''; return; }
+        try {
+          const r = await api(`/api/projects/check-report-no?no=${encodeURIComponent(no)}`);
+          if (r.exists && r.project && Number(r.project.id) !== Number(id)) {
+            hint.textContent = `注意：该文号已用于「${r.project.name}」`;
+          } else if (r.exists) {
+            hint.textContent = '注意：该文号已存在';
+          } else {
+            hint.textContent = '';
+          }
+        } catch { hint.textContent = ''; }
+      };
+      input.addEventListener('blur', check);
+      input.addEventListener('change', check);
+    },
   });
 }

@@ -73,7 +73,31 @@ function renderBackup(el) {
     <input type="file" id="restoreInput" accept=".zip" style="display:none">
     <button class="btn" id="pickRestore">选择备份文件恢复</button>
     <p style="color:var(--red);font-size:13px;margin-top:8px">恢复会覆盖当前数据，操作前会自动做一次保护备份。</p>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>示例数据</h2></div>
+    <p style="color:var(--text-2);font-size:13px;margin-top:0">
+      想先看看效果，可以生成 5 条示例项目（含超期、临期、坏账各一条）。看完一键清空，不会碰你自己录的数据。
+    </p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="seedDemo">生成示例数据</button>
+      <button class="btn btn-danger" id="clearDemo">清空示例数据</button>
+    </div>
+    <p id="demoHint" style="color:var(--text-3);font-size:12px;margin-bottom:0"></p>
   </div>`;
+
+  el.querySelector('#seedDemo').addEventListener('click', async () => {
+    const r = await api('/api/settings/seed-demo', { method: 'POST' });
+    toast(r.seeded ? `已生成 ${r.seeded} 条示例` : '示例数据已存在，无需重复生成');
+    reload();
+  });
+  el.querySelector('#clearDemo').addEventListener('click', async () => {
+    if (!confirm('清空示例数据？（只删示例项目，你自己录的不受影响）')) return;
+    const r = await api('/api/settings/clear-demo', { method: 'POST' });
+    toast(r.cleared ? `已清空 ${r.cleared} 条示例` : '当前没有示例数据');
+    reload();
+  });
 
   el.querySelector('#doBackup').addEventListener('click', async () => {
     await api('/api/settings/backup', { method: 'POST' }); toast('备份完成'); reload();

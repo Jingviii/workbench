@@ -262,6 +262,32 @@ test('往来记录：可删除，截图一并清理', async () => {
   await app.close();
 });
 
+// ---------- 示例数据 ----------
+test('示例数据：可生成、可清空，且不会误删真实项目', async () => {
+  const { app, cookie } = await setup();
+  // 先建一条真实项目
+  await mkProject(app, cookie, { name: '我自己的项目' });
+
+  const seed = await app.inject({ method: 'POST', url: '/api/settings/seed-demo', headers: H(cookie) });
+  assert.strictEqual(seed.json().seeded, 5, '应生成 5 条示例');
+  let list = await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) });
+  assert.strictEqual(list.json().total, 6, '真实项目 1 + 示例 5');
+
+  // 重复点不应叠加
+  const seed2 = await app.inject({ method: 'POST', url: '/api/settings/seed-demo', headers: H(cookie) });
+  assert.strictEqual(seed2.json().seeded, 0, '已存在则不重复生成');
+  list = await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) });
+  assert.strictEqual(list.json().total, 6, '数量不变');
+
+  // 清空示例
+  const cleared = await app.inject({ method: 'POST', url: '/api/settings/clear-demo', headers: H(cookie) });
+  assert.strictEqual(cleared.json().cleared, 5);
+  list = await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) });
+  assert.strictEqual(list.json().total, 1, '只剩自己的项目');
+  assert.strictEqual(list.json().items[0].name, '我自己的项目', '真实数据未被误删');
+  await app.close();
+});
+
 // ---------- 导入模板结构 ----------
 test('导入模板：仅两张表，且阶段完成日期列随字典变化', async () => {
   const { app, cookie } = await setup();
