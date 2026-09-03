@@ -23,15 +23,36 @@ globalThis.document = {
   addEventListener: () => {},
   body: { appendChild() {}, removeChild() {} },
 };
-// 拦截网络：视图里的异步请求不应真的发请求
-// 注意 api.js 对非 JSON 响应会走 res.text()，桩必须同时提供 json 与 text
-globalThis.fetch = async () => ({
-  ok: true,
-  status: 200,
-  json: async () => ({ items: [], total: 0, counts: {}, ok: true }),
-  text: async () => '',
-  headers: { get: () => 'application/json' },
-});
+// 拦截网络：按接口返回"结构真实"的假数据
+// 关键：结构必须和后端一致，否则异步回调里的 .map/.reduce 会假性报错或假性通过
+function stubResponse(url) {
+  const base = { ok: true, status: 200, text: async () => '', headers: { get: () => 'application/json' } };
+  if (url.includes('/api/projects/board')) {
+    return { ...base, json: async () => ({ columns: [
+      { name: '委托', projects: [
+        { id: 7, name: '委托中项目', client_unit: '单位A', remaining_days: 5, is_bad_debt: false },
+        { id: 8, name: '超期项目', client_unit: '单位B', remaining_days: -2, is_bad_debt: false },
+      ] },
+      { name: '收资', projects: [] },
+    ] }) };
+  }
+  if (url.includes('/api/fees/overview')) {
+    return { ...base, json: async () => ({ items: [
+      { project_id: 7, project_name: '测试项目', is_bad_debt: false, fee_cents: 1000000, received: 400000, unpaid: 600000 },
+    ], total: { receivable: 1000000, received: 400000, unpaid: 600000 }, bad: { receivable: 0, unpaid: 0 } }) };
+  }
+  if (url.includes('/api/import/batches')) return { ...base, json: async () => ({ items: [] }) };
+  if (url.includes('/api/projects/recycle')) return { ...base, json: async () => ({ items: [] }) };
+  if (url.includes('/api/notes')) return { ...base, json: async () => ({ items: [{ id: 1, content: '一条备忘', created_at: '2026-09-02 10:00:00' }] }) };
+  return { ...base, json: async () => ({ items: [], total: 0, counts: {}, ok: true }) };
+}
+globalThis.fetch = async (url) => stubResponse(String(url));
+
+// 让渲染后的异步回调（看板/设置各分页的数据加载）有机会跑完，
+// 否则它们抛错会变成"测试结束后的异步错误"而溜过断言
+const settle = async (times = 3) => {
+  for (let i = 0; i < times; i++) await new Promise((r) => setTimeout(r, 0));
+};
 
 // 极简 DOM 桩：同一个选择器返回同一个子节点对象，
 // 这样视图往子元素写入内容后，测试能读回来做断言
@@ -59,6 +80,8 @@ function fakeEl() {
   };
 }
 const innerOf = (el, sel) => el.querySelector(sel).innerHTML;
+// 逐层下钻（假 DOM 不记录嵌套关系，需显式按路径取）
+const deep = (el, ...sels) => sels.reduce((e, s) => e.querySelector(s), el);
 
 // ---------- 1. 路由解析 ----------
 const { parseHash } = await import(P('public/js/router.js'));
@@ -190,6 +213,37 @@ test('渲染冒烟：首页 / 今日计划 / 台账 / 设置各分页', () => {
     const el = fakeEl();
     assert.doesNotThrow(() => settings.render(el, { section }), `设置分页 ${section} 渲染失败`);
   }
+});
+
+test('看板视图渲染（异步路径）不报错且分出阶段列', async () => {
+  state.projects = { items: [{ id: 7, name: '测试项目', status: '进行中', current_stage_name: '委托', deadline_date: '2026-09-16', remaining_days: 13, audit_cents: 100000000, is_bad_debt: false }], total: 1 };
+  state.projectQuery = { q: '', status: '', type: '', region: '', bad: '', unpaid: '', missing: '', sort: 'entrust_date', dir: 'desc', view: 'board' };
+  const el = fakeEl();
+  projects.render(el);
+  await settle();
+  const board = innerOf(el, '#projectContent');
+  assert.ok(board.includes('委托'), '应有"委托"列');
+  assert.ok(board.includes('超期项目'), '列内应含项目卡片');
+});
+
+test('设置各分页的异步数据加载不报错（导入/收费/回收站）', async () => {
+  state.dicts = { project_type: [{ id: 1, value: '结算审核' }] };
+  state.storage = { dbSize: 1024, attach: { root: '/data/files', files: 0, bytes: 0, human: '0 B' }, twoLocations: false };
+  state.backups = [];
+  for (const section of ['import', 'fees', 'recycle']) {
+    const el = fakeEl();
+    settings.render(el, { section });
+    await settle();
+    const body = innerOf(el, '#settingsBody');
+    assert.ok(!body.includes('未捕获') && !body.includes('undefined'), `${section} 页不应渲染出 undefined`);
+  }
+  // 收费视图应渲染出合计（内容写进 #settingsBody > #feeTable）
+  const feesEl = fakeEl();
+  settings.render(feesEl, { section: 'fees' });
+  await settle();
+  const feeTable = deep(feesEl, '#settingsBody', '#feeTable').innerHTML;
+  assert.ok(feeTable.includes('合计'), '收费视图应含合计行');
+  assert.ok(feeTable.includes('测试项目'), '收费视图应列出项目');
 });
 
 test('设置页分页确实渲染出不同内容（不是都回到备份页）', () => {
