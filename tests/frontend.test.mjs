@@ -162,8 +162,8 @@ function sampleDetail() {
       { id: 2, name: '收资', seq: 2, plan_date: '2026-09-05', actual_date: null, status: '进行中' },
     ],
     docItems: [{ id: 1, name: '施工合同', is_required: 1, received: 0 }],
-    correspondences: [{ id: 1, occur_at: '2026-09-02 10:00:00', direction: '收文', summary: '对方来电' }],
-    contacts: [],
+    correspondences: [{ id: 1, occur_at: '2026-09-02 10:00:00', direction: '收文', summary: '对方来电', images: [] }],
+    contacts: [{ id: 1, name: '张工', unit: '市人民医院', role: '甲方造价负责人', phone: '13800000000' }],
     handlers: [{ id: 1, major_type: '安装', handler_name: '李工' }],
     fees: [{ id: 1, fee_name: '审核费', fee_cents: 1000000 }],
     payments: [{ id: 1, fee_id: 1, amount_cents: 400000 }],
@@ -289,6 +289,36 @@ test('资料清单改为自定义「增加资料」，不再是无效的套用�
   const body = innerOf(el, '#tabBody');
   assert.ok(body.includes('增加资料'), '应有「增加资料」按钮');
   assert.ok(!body.includes('套用模板'), '不应再有「套用模板」');
+});
+
+test('参与方页：联系人与经办都能显示、添加、删除', () => {
+  state.dicts = { major_type: [{ id: 1, value: '安装' }], unit: [] };
+  state.currentProject = sampleDetail();
+  const el = fakeEl();
+  detail.render(el, { id: 7, tab: 'party' });
+  const body = innerOf(el, '#tabBody');
+  assert.ok(body.includes('联系人'), '应有联系人卡片');
+  assert.ok(body.includes('其他专业经办'), '应有经办卡片');
+  assert.ok(body.includes('张工'), '应显示已有联系人');
+  assert.ok(body.includes('李工'), '应显示已有经办');
+  assert.ok(body.includes('data-addcon'), '应有新增联系人按钮');
+  assert.ok(body.includes('data-addhan'), '应有新增经办按钮');
+  assert.ok(body.includes('data-delcon'), '应有删除联系人按钮');
+  assert.ok(body.includes('data-delhan'), '应有删除经办按钮');
+});
+
+test('资料清单与收款流水都可删除（补齐"只能加不能删"的缺口）', () => {
+  state.dicts = { corr_direction: [{ id: 1, value: '收文' }], corr_channel: [{ id: 2, value: '电话' }] };
+  state.currentProject = sampleDetail();
+  const docsEl = fakeEl();
+  detail.render(docsEl, { id: 7, tab: 'docs' });
+  assert.ok(innerOf(docsEl, '#tabBody').includes('data-deldoc'), '资料项应可删除');
+
+  const feeEl = fakeEl();
+  detail.render(feeEl, { id: 7, tab: 'fees' });
+  const fb = innerOf(feeEl, '#tabBody');
+  assert.ok(fb.includes('data-delfee'), '费用应可删除');
+  assert.ok(fb.includes('data-flow'), '应有收款流水入口');
 });
 
 test('造价数据：编制类只显示编制金额，审核类才显示核减额/核减率', () => {

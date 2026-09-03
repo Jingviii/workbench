@@ -43,10 +43,8 @@ export function render(viewEl, params) {
         </div>
       </div>
       <div style="display:flex;gap:14px;margin:14px 0 0;flex-wrap:wrap">
-        <a class="link" data-tab="overview" href="#/projects/${p.id}/overview">概览</a>
-        <a class="link" data-tab="stages" href="#/projects/${p.id}/stages">进度节点</a>
-        <a class="link" data-tab="docs" href="#/projects/${p.id}/docs">资料与往来</a>
-        <a class="link" data-tab="fees" href="#/projects/${p.id}/fees">收费与扫描件</a>
+        ${[['overview', '概览'], ['stages', '进度节点'], ['docs', '资料与往来'], ['party', '参与方'], ['fees', '收费与附件']]
+          .map(([k, label]) => `<a class="link" data-tab="${k}" href="#/projects/${p.id}/${k}"${tab === k ? ' style="color:var(--primary);font-weight:500"' : ''}>${label}</a>`).join('')}
       </div>
     </div>
     <div id="tabBody"></div>`;
@@ -54,6 +52,7 @@ export function render(viewEl, params) {
   const tabBody = viewEl.querySelector('#tabBody');
   if (tab === 'stages') renderStages(tabBody, p, d);
   else if (tab === 'docs') renderDocs(tabBody, p, d);
+  else if (tab === 'party') renderParty(tabBody, p, d);
   else if (tab === 'fees') renderFees(tabBody, p, d);
   else renderOverview(tabBody, p, d);
 
@@ -186,7 +185,10 @@ function renderDocs(el, p, d) {
   const docs = d.docItems.map((x) => `
     <tr><td>${esc(x.name)} ${x.is_required ? '<span class="badge red">必需</span>' : ''}</td>
     <td>${x.received ? '<span class="badge green">已收到</span>' : '<span class="badge orange">缺</span>'}</td>
-    <td><button class="btn btn-sm" data-doc="${x.id}" data-r="${x.received}">${x.received ? '取消' : '标记收到'}</button></td></tr>`).join('')
+    <td style="white-space:nowrap">
+      <button class="btn btn-sm" data-doc="${x.id}" data-r="${x.received}">${x.received ? '取消' : '标记收到'}</button>
+      <button class="btn btn-sm btn-danger" data-deldoc="${x.id}">删除</button>
+    </td></tr>`).join('')
     || '<tr><td colspan="3"><div class="empty">还没有资料，点右上「+ 增加资料」自己填</div></td></tr>';
 
   // 往来记录（含截图缩略图）
@@ -226,6 +228,11 @@ function renderDocs(el, p, d) {
   el.querySelectorAll('[data-doc]').forEach((b) => b.addEventListener('click', async () => {
     await api(`/api/docs/${b.dataset.doc}`, { method: 'PATCH', body: { received: b.dataset.r === '0' } });
     reload(p.id);
+  }));
+  el.querySelectorAll('[data-deldoc]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('删除这项资料？')) return;
+    await api(`/api/docs/${b.dataset.deldoc}`, { method: 'DELETE' });
+    toast('已删除'); reload(p.id);
   }));
 
   // 自定义增加资料（替代原来无效的「套用模板」）
@@ -336,6 +343,88 @@ function renderDocs(el, p, d) {
   });
 }
 
+// 参与方：联系人 + 其他专业经办（此前后端有接口、界面却无法增删，属功能缺口）
+function renderParty(el, p, d) {
+  const contacts = (d.contacts || []).map((c) => `
+    <tr>
+      <td>${esc(c.name)}</td><td>${esc(c.unit || '—')}</td>
+      <td>${esc(c.role || '—')}</td><td>${esc(c.phone || '—')}</td>
+      <td><button class="btn btn-sm btn-danger" data-delcon="${c.id}">删除</button></td>
+    </tr>`).join('') || '<tr><td colspan="5"><div class="empty">暂无联系人</div></td></tr>';
+
+  const handlers = (d.handlers || []).map((h) => `
+    <tr>
+      <td>${esc(h.major_type || '—')}</td><td>${esc(h.handler_name)}</td><td>${esc(h.remark || '—')}</td>
+      <td><button class="btn btn-sm btn-danger" data-delhan="${h.id}">删除</button></td>
+    </tr>`).join('') || '<tr><td colspan="4"><div class="empty">暂无其他专业经办</div></td></tr>';
+
+  el.innerHTML = `<div class="grid grid-2">
+    <div class="card">
+      <div class="card-head"><h2>联系人</h2><button class="btn btn-sm" data-addcon>+ 联系人</button></div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>姓名</th><th>单位</th><th>角色</th><th>电话</th><th></th></tr></thead>
+        <tbody>${contacts}</tbody></table></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>其他专业经办</h2><button class="btn btn-sm" data-addhan>+ 经办</button></div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>专业类别</th><th>姓名</th><th>备注</th><th></th></tr></thead>
+        <tbody>${handlers}</tbody></table></div>
+    </div>
+  </div>`;
+
+  el.querySelectorAll('[data-delcon]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('删除该联系人？')) return;
+    await api(`/api/contacts/${b.dataset.delcon}`, { method: 'DELETE' });
+    reload(p.id);
+  }));
+  el.querySelectorAll('[data-delhan]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('删除该经办人？')) return;
+    await api(`/api/handlers/${b.dataset.delhan}`, { method: 'DELETE' });
+    reload(p.id);
+  }));
+
+  el.querySelector('[data-addcon]').addEventListener('click', () => {
+    openModal({
+      title: '新增联系人',
+      body: `<div class="form-row"><label>姓名 <span class="req">*</span></label><input id="cn_name" class="input"></div>
+        <div class="form-row"><label>单位</label><input id="cn_unit" class="input" list="unitList">
+          <datalist id="unitList">${dict('unit').map((x) => `<option value="${esc(x.value)}">`).join('')}</datalist></div>
+        <div class="form-row"><label>角色</label><input id="cn_role" class="input" placeholder="如：甲方造价负责人"></div>
+        <div class="form-row"><label>电话</label><input id="cn_phone" class="input"></div>`,
+      footer: [{ text: '取消', class: '' }, { text: '添加', class: 'btn-primary', onClick: async (close) => {
+        const name = document.getElementById('cn_name').value.trim();
+        if (!name) { err('姓名必填'); return; }
+        await api(`/api/projects/${p.id}/contacts`, { method: 'POST', body: {
+          name, unit: document.getElementById('cn_unit').value.trim(),
+          role: document.getElementById('cn_role').value.trim(),
+          phone: document.getElementById('cn_phone').value.trim(),
+        } });
+        close(); toast('已添加'); reload(p.id);
+      } }],
+    });
+  });
+
+  el.querySelector('[data-addhan]').addEventListener('click', () => {
+    openModal({
+      title: '新增其他专业经办',
+      body: `<div class="form-row"><label>专业类别</label><select id="hn_major" class="input">${options('major_type', '', '—')}</select></div>
+        <div class="form-row"><label>姓名 <span class="req">*</span></label><input id="hn_name" class="input"></div>
+        <div class="form-row"><label>备注</label><input id="hn_remark" class="input"></div>`,
+      footer: [{ text: '取消', class: '' }, { text: '添加', class: 'btn-primary', onClick: async (close) => {
+        const name = document.getElementById('hn_name').value.trim();
+        if (!name) { err('姓名必填'); return; }
+        await api(`/api/projects/${p.id}/handlers`, { method: 'POST', body: {
+          major_type: document.getElementById('hn_major').value || null,
+          handler_name: name,
+          remark: document.getElementById('hn_remark').value.trim(),
+        } });
+        close(); toast('已添加'); reload(p.id);
+      } }],
+    });
+  });
+}
+
 function renderFees(el, p, d) {
   const fees = d.fees.map((f) => {
     const received = d.payments.filter((pm) => pm.fee_id === f.id).reduce((a, pm) => a + pm.amount_cents, 0);
@@ -343,6 +432,7 @@ function renderFees(el, p, d) {
     return `<tr><td>${esc(f.fee_name)}</td><td class="num">${fmt(f.fee_cents)}</td><td class="num">${fmt(received)}</td><td class="num" style="color:var(--red)">${fmt(unpaid)}</td>
       <td style="white-space:nowrap">
         <button class="btn btn-sm" data-pay="${f.id}">收款</button>
+        <button class="btn btn-sm" data-flow="${f.id}">流水(${d.payments.filter((x) => x.fee_id === f.id).length})</button>
         <button class="btn btn-sm btn-danger" data-delfee="${f.id}">删除</button>
       </td></tr>`;
   }).join('');
@@ -384,6 +474,30 @@ function renderFees(el, p, d) {
     if (!confirm('删除这笔费用？已登记的收款流水也会一并删除。')) return;
     await api(`/api/fees/${b.dataset.delfee}`, { method: 'DELETE' });
     toast('已删除'); reload(p.id);
+  }));
+
+  // 收款流水：可单笔删除（登记错金额不必删整笔费用重来）
+  el.querySelectorAll('[data-flow]').forEach((b) => b.addEventListener('click', async () => {
+    const fid = Number(b.dataset.flow);
+    const list = (d.payments || []).filter((x) => x.fee_id === fid);
+    openModal({
+      title: '收款流水',
+      body: list.length
+        ? `<div class="table-wrap"><table class="table"><thead><tr><th>日期</th><th class="num">金额</th><th>方式</th><th></th></tr></thead><tbody>
+            ${list.map((pm) => `<tr><td>${esc(pm.pay_date)}</td><td class="num">${fmt(pm.amount_cents)}</td>
+              <td>${esc(pm.method || '—')}</td>
+              <td><button class="btn btn-sm btn-danger" data-delpay="${pm.id}">删除</button></td></tr>`).join('')}
+           </tbody></table></div>`
+        : '<div class="empty">还没有收款流水</div>',
+      footer: [{ text: '关闭', class: '' }],
+      onMount: (bodyEl, close) => {
+        bodyEl.querySelectorAll('[data-delpay]').forEach((x) => x.addEventListener('click', async () => {
+          if (!confirm('删除这笔收款？')) return;
+          await api(`/api/payments/${x.dataset.delpay}`, { method: 'DELETE' });
+          close(); toast('已删除'); reload(p.id);
+        }));
+      },
+    });
   }));
 
   el.querySelector('[data-addfee]').addEventListener('click', () => {
