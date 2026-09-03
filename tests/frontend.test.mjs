@@ -246,6 +246,49 @@ test('设置各分页的异步数据加载不报错（导入/收费/回收站）
   assert.ok(feeTable.includes('测试项目'), '收费视图应列出项目');
 });
 
+test('字典新增项会同步出现在台账筛选下拉里（需求 3a）', () => {
+  // 模拟用户在「设置 → 字典设置」里新增了一个项目类型
+  state.dicts = {
+    project_type: [{ id: 1, value: '预算编制' }, { id: 9, value: '全过程咨询' }],
+    project_status: [{ id: 2, value: '进行中' }],
+    region: [{ id: 3, value: '高新区' }],
+    attach_cat: [], doc_tpl: [], unit: [], major_type: [],
+    stage_tpl: [{ id: 4, value: '委托' }],
+    corr_direction: [{ id: 5, value: '收文' }], corr_channel: [{ id: 6, value: '电话' }],
+    fee_name: [{ id: 7, value: '咨询费' }],
+  };
+  state.projects = { items: [], total: 0 };
+  state.projectQuery = { q: '', status: '', type: '', region: '', bad: '', unpaid: '', missing: '', sort: 'entrust_date', dir: 'desc', view: 'list' };
+  const el = fakeEl();
+  projects.render(el);
+  assert.ok(el.innerHTML.includes('全过程咨询'), '新增的字典值应出现在类型筛选下拉中');
+  assert.ok(el.innerHTML.includes('高新区'), '区域字典也应进筛选');
+});
+
+test('资料清单改为自定义「增加资料」，不再是无效的套用模板（需求 2a）', () => {
+  state.dicts = { attach_cat: [], corr_direction: [{ id: 1, value: '收文' }], corr_channel: [{ id: 2, value: '电话' }] };
+  state.currentProject = sampleDetail();
+  const el = fakeEl();
+  detail.render(el, { id: 7, tab: 'docs' });
+  const body = innerOf(el, '#tabBody');
+  assert.ok(body.includes('增加资料'), '应有「增加资料」按钮');
+  assert.ok(!body.includes('套用模板'), '不应再有「套用模板」');
+});
+
+test('进度节点实际完成日期可编辑且带年份（需求 1a）', () => {
+  state.dicts = {};
+  state.currentProject = sampleDetail();
+  const el = fakeEl();
+  detail.render(el, { id: 7, tab: 'stages' });
+  const body = innerOf(el, '#tabBody');
+  assert.ok(body.includes('type="date"'), '实际完成应为日期输入控件');
+  assert.ok(body.includes('含年份'), '表头应标明含年份');
+  // 概览应显示是否主办
+  const ov = fakeEl();
+  detail.render(ov, { id: 7, tab: 'overview' });
+  assert.ok(innerOf(ov, '#tabBody').includes('核减率'));
+});
+
 test('设置页分页确实渲染出不同内容（不是都回到备份页）', () => {
   state.dicts = { project_type: [{ id: 1, value: '结算审核' }] };
   state.storage = { dbSize: 1024, attach: { root: '/data/files', files: 0, bytes: 0, human: '0 B' }, twoLocations: false };

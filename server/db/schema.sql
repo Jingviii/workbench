@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS projects (
   audit_cents      INTEGER,
   area_m2          REAL,
   status           TEXT NOT NULL DEFAULT '进行中',
+  is_lead          INTEGER NOT NULL DEFAULT 0,
   is_bad_debt      INTEGER NOT NULL DEFAULT 0,
   bad_debt_at      TEXT,
   current_stage_id INTEGER,
@@ -102,6 +103,17 @@ CREATE TABLE IF NOT EXISTS correspondences (
   need_reply  INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_cor_project ON correspondences(project_id, occur_at DESC);
+
+-- 往来记录的多张截图
+CREATE TABLE IF NOT EXISTS correspondence_images (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  correspondence_id INTEGER NOT NULL REFERENCES correspondences(id) ON DELETE CASCADE,
+  file_name         TEXT NOT NULL,
+  stored_path       TEXT NOT NULL,
+  file_size         INTEGER NOT NULL,
+  uploaded_at       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_corimg ON correspondence_images(correspondence_id);
 
 CREATE TABLE IF NOT EXISTS contacts (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,

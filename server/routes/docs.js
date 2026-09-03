@@ -5,6 +5,7 @@
 
 const d = require('../lib/date.js');
 const svc = require('../lib/projectService.js');
+const filesLib = require('../lib/files.js');
 const activity = require('../lib/activity.js');
 
 function hasProject(app, id) {
@@ -89,7 +90,59 @@ const routes = async (app) => {
   });
 
   app.delete('/api/correspondences/:id', async (req, reply) => {
+    // 截图随记录一并清除（外键已级联删记录，这里清理磁盘文件）
+    const imgs = app.db.prepare(`SELECT * FROM correspondence_images WHERE correspondence_id=?`).all(Number(req.params.id));
+    for (const im of imgs) filesLib.deleteFile(im.stored_path);
     app.db.prepare(`DELETE FROM correspondences WHERE id=?`).run(Number(req.params.id));
+    return { ok: true };
+  });
+
+  // ---------- 往来截图（FR-COR 多图，支持粘贴/选择多张） ----------
+  app.post('/api/correspondences/:id/images', async (req, reply) => {
+    const cid = Number(req.params.id);
+    const cor = app.db.prepare(`SELECT * FROM correspondences WHERE id=?`).get(cid);
+    if (!cor) return reply.code(404).send({ error: '往来记录不存在' });
+    const chk = filesLib.checkRoot();
+    if (!chk.ok) return reply.code(503).send({ error: '附件目录不可用：' + chk.reason });
+
+    const results = [];
+    for await (const part of req.parts()) {
+      if (part.type !== 'file') continue;
+      const v = filesLib.validateUpload({ filename: part.filename, size: 0 });
+      if (!v.ok) { part.file.resume(); results.push({ error: v.reason }); continue; }
+
+      const chunks = [];
+      for await (const chunk of part.file) chunks.push(chunk);
+      const buf = Buffer.concat(chunks);
+      if (buf.length > filesLib.MAX_SIZE) { results.push({ error: '单张截图不超过 50MB' }); continue; }
+
+      const fileId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      const rel = filesLib.relativePath(cor.project_id, d.today(), fileId, part.filename);
+      filesLib.writeFileAtomic(filesLib.absolute(rel), buf);
+      const r = app.db.prepare(`INSERT INTO correspondence_images(correspondence_id,file_name,stored_path,file_size,uploaded_at)
+                                VALUES(?,?,?,?,?)`).run(cid, part.filename, rel, buf.length, d.nowStr());
+      results.push({ id: Number(r.lastInsertRowid), file_name: part.filename, file_size: buf.length });
+    }
+    return { results };
+  });
+
+  app.get('/api/correspondence-images/:id/raw', async (req, reply) => {
+    const id = Number(req.params.id);
+    const im = app.db.prepare(`SELECT * FROM correspondence_images WHERE id=?`).get(id);
+    if (!im) return reply.code(404).send({ error: '截图不存在' });
+    const abs = filesLib.absolute(im.stored_path);
+    if (!require('node:fs').existsSync(abs)) return reply.code(404).send({ error: '文件已丢失' });
+    reply.type(filesLib.contentTypeOf(im.file_name))
+      .header('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(im.file_name)}`);
+    return reply.send(require('node:fs').createReadStream(abs));
+  });
+
+  app.delete('/api/correspondence-images/:id', async (req, reply) => {
+    const id = Number(req.params.id);
+    const im = app.db.prepare(`SELECT * FROM correspondence_images WHERE id=?`).get(id);
+    if (!im) return reply.code(404).send({ error: '截图不存在' });
+    filesLib.deleteFile(im.stored_path);
+    app.db.prepare(`DELETE FROM correspondence_images WHERE id=?`).run(id);
     return { ok: true };
   });
 

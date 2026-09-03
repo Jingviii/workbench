@@ -9,10 +9,12 @@ import { fmt, fmtY } from '../util/money.js';
 import { md } from '../util/date.js';
 import { openModal } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
+import { ensureDicts, options } from '../dicts.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
 async function load() {
+  await ensureDicts();   // 筛选项/编辑表单的下拉都依赖字典
   const q = state.projectQuery;
   const usp = new URLSearchParams();
   if (q.q) usp.set('q', q.q);
@@ -59,12 +61,13 @@ export function render(viewEl) {
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">
         <select class="input" data-filter="status" style="width:auto;min-height:36px">
-          <option value="">状态：全部</option>
-          ${['进行中', '已完成', '已归档', '已终止'].map((s) => `<option ${q.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+          ${options('project_status', q.status, '状态：全部')}
         </select>
         <select class="input" data-filter="type" style="width:auto;min-height:36px">
-          <option value="">类型：全部</option>
-          ${['预算编制', '预算审核', '结算编制', '结算审核'].map((s) => `<option ${q.type === s ? 'selected' : ''}>${s}</option>`).join('')}
+          ${options('project_type', q.type, '类型：全部')}
+        </select>
+        <select class="input" data-filter="region" style="width:auto;min-height:36px">
+          ${options('region', q.region, '区域：全部')}
         </select>
         <select class="input" data-filter="bad" style="width:auto;min-height:36px">
           <option value="">坏账：全部</option>
@@ -108,7 +111,7 @@ function renderList(container) {
       <td>${esc(dash(p.current_stage_name))}</td>
       <td>${md(p.deadline_date)}${deadlineBadge(p)}</td>
       <td class="num">${p.audit_cents != null ? fmt(p.audit_cents) : '—'}</td>
-      <td>${statusBadge(p)}</td>
+      <td>${p.is_lead ? '<span class="badge" style="background:var(--primary-light);color:var(--primary-dark)">主办</span> ' : ''}${statusBadge(p)}</td>
     </tr>`).join('');
   container.innerHTML = `<div class="table-wrap"><table class="table">
     <thead><tr>
@@ -162,7 +165,7 @@ export function openProjectModal(id) {
       <div class="form-grid">
         <div class="form-row" style="grid-column:1/-1"><label>项目名称 <span class="req">*</span></label><input id="f_name" class="input" value="${esc(f('name'))}"></div>
         <div class="form-row"><label>项目编号（留空自动生成）</label><input id="f_code" class="input" value="${esc(f('code'))}"></div>
-        <div class="form-row"><label>项目类型</label><select id="f_type" class="input"><option value="">—</option>${['预算编制', '预算审核', '结算编制', '结算审核'].map((s) => `<option ${f('project_type') === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+        <div class="form-row"><label>项目类型</label><select id="f_type" class="input">${options('project_type', f('project_type'), '—')}</select></div>
         <div class="form-row"><label>报告文号</label><input id="f_report" class="input" value="${esc(f('report_no'))}"></div>
         <div class="form-row"><label>项目区域</label><input id="f_region" class="input" value="${esc(f('region'))}"></div>
         <div class="form-row"><label>委托单位</label><input id="f_client" class="input" value="${esc(f('client_unit'))}"></div>
@@ -173,7 +176,13 @@ export function openProjectModal(id) {
         <div class="form-row"><label>送审造价（元）</label><input id="f_submit" class="input" value="${p && p.submit_cents != null ? (p.submit_cents / 100) : ''}"></div>
         <div class="form-row"><label>审定造价（元）</label><input id="f_audit" class="input" value="${p && p.audit_cents != null ? (p.audit_cents / 100) : ''}"></div>
         <div class="form-row"><label>建筑面积（m²）</label><input id="f_area" class="input" value="${f('area_m2')}"></div>
-        <div class="form-row"><label>项目状态</label><select id="f_status" class="input">${['进行中', '已完成', '已归档', '已终止'].map((s) => `<option ${f('status') === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+        <div class="form-row"><label>项目状态</label><select id="f_status" class="input">${options('project_status', f('status'), '')}</select></div>
+        <div class="form-row" style="grid-column:1/-1">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+            <input type="checkbox" id="f_is_lead" ${f('is_lead') ? 'checked' : ''} style="width:20px;height:20px">
+            本项目由我主办
+          </label>
+        </div>
         <div class="form-row" style="grid-column:1/-1"><label>备注</label><textarea id="f_remark" class="input">${esc(f('remark'))}</textarea></div>
       </div>`,
     footer: [
@@ -194,6 +203,7 @@ export function openProjectModal(id) {
           audit_amount: document.getElementById('f_audit').value,
           area_m2: document.getElementById('f_area').value,
           status: document.getElementById('f_status').value,
+          is_lead: document.getElementById('f_is_lead').checked,
           remark: document.getElementById('f_remark').value.trim(),
         };
         try {

@@ -147,6 +147,17 @@ const routes = async (app) => {
     const stages = app.db.prepare(`SELECT * FROM stages WHERE project_id=? ORDER BY seq`).all(id);
     const docItems = app.db.prepare(`SELECT * FROM doc_items WHERE project_id=? ORDER BY sort_order, id`).all(id);
     const correspondences = app.db.prepare(`SELECT * FROM correspondences WHERE project_id=? ORDER BY occur_at DESC, id DESC`).all(id);
+    // 往来记录附带截图
+    const corImages = app.db.prepare(`
+      SELECT ci.* FROM correspondence_images ci
+      JOIN correspondences c ON c.id = ci.correspondence_id
+      WHERE c.project_id=? ORDER BY ci.id`).all(id);
+    const imgMap = new Map();
+    for (const im of corImages) {
+      if (!imgMap.has(im.correspondence_id)) imgMap.set(im.correspondence_id, []);
+      imgMap.get(im.correspondence_id).push(im);
+    }
+    for (const c of correspondences) c.images = imgMap.get(c.id) || [];
     const contacts = app.db.prepare(`SELECT * FROM contacts WHERE project_id=? ORDER BY id`).all(id);
     const handlers = app.db.prepare(`SELECT * FROM other_handlers WHERE project_id=? ORDER BY sort_order, id`).all(id);
     const fees = app.db.prepare(`SELECT * FROM fees WHERE project_id=? ORDER BY id`).all(id);
@@ -175,13 +186,13 @@ const routes = async (app) => {
       const code = (b.code && String(b.code).trim()) ? String(b.code).trim() : svc.nextCode(app.db);
       const r = app.db.prepare(`
         INSERT INTO projects(code,name,project_type,report_no,region,client_unit,build_unit,construct_unit,
-          entrust_date,deadline_days,deadline_date,submit_cents,audit_cents,area_m2,status,is_bad_debt,remark,created_at,updated_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+          entrust_date,deadline_days,deadline_date,submit_cents,audit_cents,area_m2,status,is_lead,is_bad_debt,remark,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         code, b.name.trim(), b.project_type || null, b.report_no || null, b.region || null,
         b.client_unit || null, b.build_unit || null, b.construct_unit || null,
         b.entrust_date || null, days, deadline,
         m.parseYuan(b.submit_amount) , m.parseYuan(b.audit_amount), b.area_m2 != null && b.area_m2 !== '' ? Number(b.area_m2) : null,
-        b.status || '进行中', b.is_bad_debt ? 1 : 0, b.remark || null, now, now);
+        b.status || '进行中', b.is_lead ? 1 : 0, b.is_bad_debt ? 1 : 0, b.remark || null, now, now);
       const pid = Number(r.lastInsertRowid);
       // 自动生成六阶段并排期
       const stages = svc.generateStages(app.db, pid, b.entrust_date || null, days);
@@ -220,6 +231,7 @@ const routes = async (app) => {
       audit_cents: b.audit_amount !== undefined ? m.parseYuan(b.audit_amount) : cur.audit_cents,
       area_m2: b.area_m2 !== undefined ? (b.area_m2 === '' ? null : Number(b.area_m2)) : cur.area_m2,
       status: b.status !== undefined ? b.status : cur.status,
+      is_lead: b.is_lead !== undefined ? (b.is_lead ? 1 : 0) : cur.is_lead,
       remark: b.remark !== undefined ? b.remark : cur.remark,
       code: b.code !== undefined ? (b.code === '' ? null : String(b.code).trim()) : cur.code,
       updated_at: now,
@@ -235,10 +247,10 @@ const routes = async (app) => {
     }
     app.db.prepare(`
       UPDATE projects SET code=?,name=?,project_type=?,report_no=?,region=?,client_unit=?,build_unit=?,construct_unit=?,
-        entrust_date=?,deadline_days=?,deadline_date=?,submit_cents=?,audit_cents=?,area_m2=?,status=?,remark=?,updated_at=?
+        entrust_date=?,deadline_days=?,deadline_date=?,submit_cents=?,audit_cents=?,area_m2=?,status=?,is_lead=?,remark=?,updated_at=?
       WHERE id=?`).run(next.code, next.name, next.project_type, next.report_no, next.region, next.client_unit, next.build_unit,
         next.construct_unit, next.entrust_date, next.deadline_days, next.deadline_date, next.submit_cents, next.audit_cents,
-        next.area_m2, next.status, next.remark, now, id);
+        next.area_m2, next.status, next.is_lead, next.remark, now, id);
     activity.log(app.db, id, 'edit', '编辑项目');
     return { ok: true };
   });

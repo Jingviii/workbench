@@ -89,16 +89,35 @@ function deleteFile(relPath) {
   return true;
 }
 
-/** 校验上传文件（AC-6.9 / AC-6.10） */
+/**
+ * 校验上传文件（AC-6.10 大小限制）
+ * 说明：附件上传已放开为"任意文件类型"，不再限制 PDF/JPG/PNG
+ */
 function validateUpload({ filename, size }) {
-  const ext = path.extname(String(filename || '')).toLowerCase();
-  if (!ALLOWED_EXT.includes(ext)) {
-    return { ok: false, reason: `不支持的文件类型，仅允许 PDF / JPG / PNG` };
-  }
+  const name = sanitizeName(filename);
+  if (!name || name === '.') return { ok: false, reason: '文件名无效' };
   if (size > MAX_SIZE) {
     return { ok: false, reason: '单文件不超过 50MB' };
   }
-  return { ok: true, ext };
+  return { ok: true, ext: path.extname(name).toLowerCase() };
+}
+
+/** 内容类型推断（用于预览/下载） */
+function contentTypeOf(fileName) {
+  const ext = path.extname(String(fileName || '')).toLowerCase();
+  const MAP = {
+    '.pdf': 'application/pdf',
+    '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
+    '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp', '.svg': 'image/svg+xml',
+    '.txt': 'text/plain; charset=utf-8',
+    '.csv': 'text/csv; charset=utf-8',
+    '.doc': 'application/msword',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    '.xls': 'application/vnd.ms-excel',
+    '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    '.zip': 'application/zip',
+  };
+  return MAP[ext] || 'application/octet-stream';
 }
 
 /** 目录用量统计（FR-SET-07） */
@@ -158,6 +177,7 @@ module.exports = {
   writeFileAtomic,
   deleteFile,
   validateUpload,
+  contentTypeOf,
   dirUsage,
   walkRelative,
   clearDirContents,

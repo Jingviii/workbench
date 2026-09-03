@@ -100,33 +100,86 @@ test('AC-1.11~1.14c 附件迁移：搬到新目录、原目录清空、配置切
   await app.close();
 });
 
-test('AC-10.1 模板含 6 张工作表且说明页含字典值', async () => {
+test('AC-10.1 模板仅「填写说明 + 项目」两张表，且含新增字段', async () => {
   const { app, cookie } = await setup();
   await app.inject({ method: 'POST', url: '/api/settings/dict', headers: H(cookie), payload: { category: 'project_type', value: '全过程咨询' } });
   const buf = await imp.buildTemplate(app.db);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
-  assert.strictEqual(wb.worksheets.length, 6, '6 张工作表');
+  // 需求变更：子表（进度节点/联系人/其他专业经办/资料清单）已移除
+  assert.strictEqual(wb.worksheets.length, 2, '只有填写说明 + 项目两张表');
+  assert.ok(wb.getWorksheet('项目'), '应有「项目」表');
+  assert.strictEqual(wb.getWorksheet('进度节点'), undefined, '不应再有「进度节点」子表');
+
   const parts = [];
   wb.getWorksheet('填写说明').eachRow((r) => parts.push(JSON.stringify(r.values)));
   const helpText = parts.join('');
   assert.ok(helpText.includes('全过程咨询'), '说明页包含用户自定义字典值');
+
+  // 项目表表头应含「是否主办」与各阶段完成日期列
+  const heads = [];
+  wb.getWorksheet('项目').getRow(1).eachCell((c) => heads.push(String(c.value)));
+  assert.ok(heads.includes('是否主办'), '应有「是否主办」列');
+  assert.ok(heads.includes('委托完成日期'), '应有「委托完成日期」列');
+  assert.ok(heads.includes('归档完成日期'), '应有「归档完成日期」列');
   await app.close();
 });
 
-function makeWorkbook(rows) {
+test('导入：是否主办 + 各阶段实际完成日期能写入', async () => {
+  const { app, cookie } = await setup();
+  const buf = await buildRows([
+    {
+      '项目名称': '主办项目', '是否主办': '是',
+      '委托时间': '2026-09-01', '时限天数': 15,
+      '委托完成日期': '2026-09-02', '收资完成日期': '2026-09-08',
+    },
+  ], app.db);
+  const parsed = await imp.readWorkbook(buf);
+  const v = imp.validate(app.db, parsed);
+  assert.strictEqual(v.ok, true, JSON.stringify(v.rows[0].errors));
+  const r = imp.doImport(app.db, { rows: v.rows, subSheets: {}, duplicateStrategy: 'skip' });
+  assert.strictEqual(r.imported, 1);
+
+  const pid = app.db.prepare(`SELECT id FROM projects WHERE name='主办项目'`).get().id;
+  assert.strictEqual(app.db.prepare('SELECT is_lead FROM projects WHERE id=?').get(pid).is_lead, 1, '是否主办=1');
+
+  const stages = app.db.prepare('SELECT name,status,actual_date FROM stages WHERE project_id=? ORDER BY seq').all(pid);
+  const wei = stages.find((s) => s.name === '委托');
+  const shou = stages.find((s) => s.name === '收资');
+  assert.strictEqual(wei.actual_date, '2026-09-02');
+  assert.strictEqual(wei.status, '已完成');
+  assert.strictEqual(shou.actual_date, '2026-09-08');
+  assert.strictEqual(shou.status, '已完成');
+  // 未填的节点保持未完成
+  assert.ok(stages.find((s) => s.name === '编制').status !== '已完成');
+  await app.close();
+});
+
+test('导入：阶段完成日期格式错误会被拦下', async () => {
+  const { app } = await setup();
+  const buf = await buildRows([{ '项目名称': '坏日期', '委托完成日期': '2026-02-30' }], app.db);
+  const parsed = await imp.readWorkbook(buf);
+  const v = imp.validate(app.db, parsed);
+  assert.strictEqual(v.ok, false);
+  assert.ok(v.rows[0].errors.some((e) => e.column === '委托完成日期'), '应报出列级错误');
+  await app.close();
+});
+
+function makeWorkbook(rows, db) {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('项目');
-  ws.columns = imp.COLUMNS.map(([h]) => ({ header: h, width: 18 }));
-  // 按 COLUMNS 顺序把键值对象转成位置数组，避免 key/中文头映射错位
+  // 传入 db 时使用完整列（含按阶段模板动态生成的「XX完成日期」列）
+  const cols = db ? imp.allColumns(db) : imp.COLUMNS;
+  ws.columns = cols.map(([h]) => ({ header: h, width: 18 }));
+  // 按列顺序把键值对象转成位置数组，避免 key/中文表头映射错位
   for (const r of rows) {
-    ws.addRow(imp.COLUMNS.map(([h]) => (r[h] !== undefined ? r[h] : '')));
+    ws.addRow(cols.map(([h]) => (r[h] !== undefined ? r[h] : '')));
   }
   return wb;
 }
 
-async function buildRows(rows) {
-  const wb = makeWorkbook(rows);
+async function buildRows(rows, db) {
+  const wb = makeWorkbook(rows, db);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 

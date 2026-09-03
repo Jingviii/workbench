@@ -52,7 +52,7 @@ function ensureBase(db) {
 function migrate(db) {
   ensureBase(db);
   const current = schemaVersion(db);
-  const LATEST = 1;
+  const LATEST = 2;
   if (current >= LATEST) return { from: current, to: current, migrated: false };
 
   if (current === 0) {
@@ -77,7 +77,21 @@ function migrate(db) {
   return { from: current, to: LATEST, migrated: true };
 }
 
-const MIGRATIONS = {};
+const MIGRATIONS = {
+  // v1 -> v2：项目「是否主办」字段 + 往来记录截图
+  2: [
+    `ALTER TABLE projects ADD COLUMN is_lead INTEGER NOT NULL DEFAULT 0`,
+    `CREATE TABLE IF NOT EXISTS correspondence_images (
+        id                INTEGER PRIMARY KEY AUTOINCREMENT,
+        correspondence_id INTEGER NOT NULL REFERENCES correspondences(id) ON DELETE CASCADE,
+        file_name         TEXT NOT NULL,
+        stored_path       TEXT NOT NULL,
+        file_size         INTEGER NOT NULL,
+        uploaded_at       TEXT NOT NULL
+      )`,
+    `CREATE INDEX IF NOT EXISTS idx_corimg ON correspondence_images(correspondence_id)`,
+  ],
+};
 
 function close() {
   if (db) { db.close(); db = null; }

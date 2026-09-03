@@ -8,58 +8,68 @@ const d = require('./date.js');
 const m = require('./money.js');
 const svc = require('./projectService.js');
 
-// 项目页 25 列（PRD 5.11.2）
+// 项目表基础列（PRD 5.11.2 的 25 列 + 「是否主办」）
 const COLUMNS = [
   ['项目编号', 'code'], ['项目名称', 'name'], ['项目类型', 'project_type'], ['报告文号', 'report_no'],
   ['项目区域', 'region'], ['委托单位', 'client_unit'], ['建设单位', 'build_unit'], ['施工单位', 'construct_unit'],
   ['委托时间', 'entrust_date'], ['时限天数', 'deadline_days'], ['应完成日期', 'deadline_date'],
   ['送审造价（元）', 'submit'], ['审定造价（元）', 'audit'], ['建筑面积（m²）', 'area_m2'],
-  ['项目状态', 'status'], ['当前阶段', 'current_stage'], ['费用名称', 'fee_name'], ['计费方式', 'calc_mode'],
+  ['项目状态', 'status'], ['是否主办', 'is_lead'], ['当前阶段', 'current_stage'],
+  ['费用名称', 'fee_name'], ['计费方式', 'calc_mode'],
   ['计费基数（元）', 'base'], ['费率（%）', 'rate'], ['应收金额（元）', 'fee'], ['约定收款日期', 'due_date'],
   ['已收金额（元）', 'paid'], ['坏账', 'is_bad_debt'], ['备注', 'remark'],
-];
-
-const SHEETS = [
-  { name: '填写说明' },
-  { name: '项目' },
-  { name: '进度节点', cols: [['项目编号', 'code'], ['项目名称', 'proj_name'], ['节点名称', 'name'], ['计划日期', 'plan_date']] },
-  { name: '联系人', cols: [['项目编号', 'code'], ['项目名称', 'proj_name'], ['姓名', 'name'], ['单位', 'unit'], ['角色', 'role'], ['电话', 'phone']] },
-  { name: '其他专业经办', cols: [['项目编号', 'code'], ['项目名称', 'proj_name'], ['专业类别', 'major_type'], ['姓名', 'handler_name'], ['备注', 'remark']] },
-  { name: '资料清单', cols: [['项目编号', 'code'], ['项目名称', 'proj_name'], ['资料名称', 'name'], ['必需', 'is_required']] },
 ];
 
 function dictValues(db, cat) {
   return db.prepare(`SELECT value FROM dict_items WHERE category=? ORDER BY sort_order`).all(cat).map((r) => r.value);
 }
 
-/** 生成模板（FR-IMP-01 / AC-10.1） */
+/** 各阶段的「实际完成日期」列（按阶段模板动态生成，如「委托完成日期」） */
+function stageDoneColumns(db) {
+  return dictValues(db, 'stage_tpl').map((s) => [`${s}完成日期`]);
+}
+
+/** 模板完整列 = 基础列 + 各阶段完成日期列 */
+function allColumns(db) {
+  return [...COLUMNS, ...stageDoneColumns(db)];
+}
+
+/** 判断某表头是否为「XX完成日期」列，返回阶段名 */
+function stageOfColumn(header, db) {
+  const stages = dictValues(db, 'stage_tpl');
+  return stages.find((s) => header === `${s}完成日期`) || null;
+}
+
+/**
+ * 生成模板（FR-IMP-01 / AC-10.1）
+ * 只有两张表：「填写说明」+「项目」（其余子表已按需求移除）
+ */
 async function buildTemplate(db) {
   const wb = new ExcelJS.Workbook();
   wb.creator = '造价个人工作台';
 
   const help = wb.addWorksheet('填写说明');
-  help.columns = [{ width: 24 }, { width: 60 }];
+  help.columns = [{ width: 30 }, { width: 66 }];
   help.addRow(['字段', '说明']);
   help.addRow(['项目名称', '必填。其余字段均可留空。']);
-  help.addRow(['项目类型', `可选值：${dictValues(db, 'project_type').join(' / ')}（可在设置里新增）`]);
+  help.addRow(['项目类型', `可选值：${dictValues(db, 'project_type').join(' / ')}（可在「设置→字典设置」里增删）`]);
   help.addRow(['项目状态', `可选值：${dictValues(db, 'project_status').join(' / ')}（留空默认"进行中"）`]);
+  help.addRow(['是否主办', '填"是"或"1"表示你是主办方，留空默认否']);
+  help.addRow(['当前阶段', `可选值：${dictValues(db, 'stage_tpl').join(' / ')}`]);
   help.addRow(['计费方式', '基数费率 / 核减提成 / 固定金额']);
   help.addRow(['委托时间 / 应完成日期', '格式 YYYY-MM-DD，如 2026-09-01。填了委托时间+时限天数会自动算应完成日期']);
   help.addRow(['金额', '单位：元，可带千分位，如 1,200,000']);
   help.addRow(['坏账', '填"是"或"1"表示坏账，留空默认否']);
-  help.addRow(['子表（进度节点/联系人/其他专业经办/资料清单）', '可选。用"项目编号"或"项目名称"关联到"项目"页。']);
-  help.addRow(['示例', '下方"项目"页已含 2 行示例，导入前请删除或修改。']);
+  help.addRow(['各「XX完成日期」列', '对应各进度节点的实际完成日期，格式 YYYY-MM-DD。填了会自动把该节点标记为已完成']);
+  help.addRow(['示例', '下方「项目」页已含 2 行示例，导入前请删除或修改。']);
 
+  const cols = allColumns(db);
   const ws = wb.addWorksheet('项目');
-  ws.columns = COLUMNS.map(([header], i) => ({ header, key: COLUMNS[i][1], width: Math.max(12, header.length * 2 + 4) }));
-  ws.addRow({ name: '示例项目一', project_type: '结算审核', region: '高新区', client_unit: '示例单位', entrust_date: '2026-09-01', deadline_days: 15 });
-  ws.addRow({ name: '示例项目二', project_type: '预算编制', entrust_date: '2026-08-20', deadline_days: 20 });
-
-  for (const s of SHEETS) {
-    if (s.name === '填写说明' || s.name === '项目') continue;
-    const sh = wb.addWorksheet(s.name);
-    sh.columns = s.cols.map(([header]) => ({ header, key: s.cols.find((c) => c[0] === header)[1], width: 20 }));
-  }
+  ws.columns = cols.map(([header]) => ({ header, width: Math.max(12, header.length * 2 + 4) }));
+  // 按位置写入，避免 key/中文表头映射错位
+  const row = (vals) => cols.map(([h]) => vals[h] ?? '');
+  ws.addRow(row({ '项目名称': '示例项目一', '项目类型': '结算审核', '项目区域': '高新区', '委托单位': '示例单位', '委托时间': '2026-09-01', '时限天数': 15 }));
+  ws.addRow(row({ '项目名称': '示例项目二', '项目类型': '预算编制', '委托时间': '2026-08-20', '时限天数': 20 }));
 
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
@@ -254,6 +264,17 @@ function validate(db, parsed, { addNewDicts = false } = {}) {
     data.construct_unit = rec['施工单位'] || null;
     data.fee_name = rec['费用名称'] || null;
     data.is_bad_debt = parseBad(rec['坏账']);
+    data.is_lead = parseBad(rec['是否主办']);
+
+    // 各进度节点的实际完成日期（列如「委托完成日期」）
+    data.stage_done = {};
+    for (const s of stageSet) {
+      const key = `${s}完成日期`;
+      const v = rec[key];
+      if (!v) continue;
+      if (!d.isValidDate(v)) errors.push({ column: key, reason: `"${v}" 不是有效日期（应为 YYYY-MM-DD）` });
+      else data.stage_done[s] = v;
+    }
 
     // 文件内重复判重
     const key = data.code || `${data.name}|${data.client_unit || ''}`;
@@ -305,12 +326,26 @@ function doImport(db, { rows, subSheets, duplicateStrategy = 'skip', addNewDicts
       }
       const code = b.code || svc.nextCode(db);
       const insRes = db.prepare(`INSERT INTO projects(code,name,project_type,report_no,region,client_unit,build_unit,construct_unit,
-          entrust_date,deadline_days,deadline_date,submit_cents,audit_cents,area_m2,status,is_bad_debt,bad_debt_at,import_batch,remark,created_at,updated_at)
-          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+          entrust_date,deadline_days,deadline_date,submit_cents,audit_cents,area_m2,status,is_lead,is_bad_debt,bad_debt_at,import_batch,remark,created_at,updated_at)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
         .run(code, b.name, b.project_type, b.report_no, b.region, b.client_unit, b.build_unit, b.construct_unit,
           b.entrust_date, b.deadline_days, deadline, b.submit, b.audit, b.area_m2,
-          b.status, b.is_bad_debt ? 1 : 0, b.is_bad_debt ? now : null, batchNo, b.remark || null, now, now);
+          b.status, b.is_lead ? 1 : 0, b.is_bad_debt ? 1 : 0, b.is_bad_debt ? now : null, batchNo, b.remark || null, now, now);
       const pid = Number(insRes.lastInsertRowid);
+
+      // 回填各节点的实际完成日期（导入模板里的「XX完成日期」列）
+      if (b.stage_done && Object.keys(b.stage_done).length) {
+        const updStage = db.prepare(`UPDATE stages SET actual_date=?, status='已完成' WHERE project_id=? AND name=?`);
+        for (const [stageName, doneDate] of Object.entries(b.stage_done)) {
+          const n = updStage.run(doneDate, pid, stageName).changes;
+          if (!n) {
+            // 模板里没有这个节点（用户自定义阶段）→ 追加一条已完成节点
+            const maxSeq = db.prepare(`SELECT COALESCE(MAX(seq),0) m FROM stages WHERE project_id=?`).get(pid).m;
+            db.prepare(`INSERT INTO stages(project_id,name,seq,plan_date,status,actual_date,is_key) VALUES(?,?,?,?,?,?,?)`)
+              .run(pid, stageName, maxSeq + 1, null, '已完成', doneDate, 0);
+          }
+        }
+      }
 
       // 阶段：子表提供则用，否则按模板生成
       const stageRows = (subSheets.stages || []).filter((s) => matches(s, b));
@@ -386,6 +421,9 @@ function matches(subRow, project) {
 
 module.exports = {
   COLUMNS,
+  allColumns,
+  stageDoneColumns,
+  stageOfColumn,
   buildTemplate,
   readWorkbook,
   readCsv,

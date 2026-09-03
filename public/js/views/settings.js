@@ -8,16 +8,16 @@ import { esc, dash } from '../util/dom.js';
 import { fmt, fmtY } from '../util/money.js';
 import { openModal } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
+import { ensureDicts, options } from '../dicts.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
 export async function load() {
-  const [dict, storage, backups] = await Promise.all([
-    api('/api/settings/dict'),
+  const [storage, backups] = await Promise.all([
     api('/api/settings/storage'),
     api('/api/settings/backups'),
   ]);
-  state.dicts = dict.dict;
+  await ensureDicts(true);   // 设置页是字典编辑入口，总是取最新
   state.storage = storage;
   state.backups = backups.items;
 }
@@ -94,20 +94,62 @@ function renderBackup(el) {
   });
 }
 
-// ---------- 字典 ----------
+// ---------- 字典（3a：各字段都能自定义添加，添加后同步出现在各处下拉） ----------
+const DICT_CATS = [
+  ['project_type', '项目类型', '影响：新建/编辑项目、台账筛选'],
+  ['project_status', '项目状态', '影响：项目状态下拉、筛选'],
+  ['stage_tpl', '阶段模板', '影响：项目六阶段、看板列、导入模板的「XX完成日期」列'],
+  ['major_type', '专业类别', '影响：其他专业经办的专业类别'],
+  ['region', '常用区域', '影响：项目区域自动补全、筛选'],
+  ['attach_cat', '附件分类', '影响：附件的分类下拉'],
+  ['doc_tpl', '资料模板', '影响：资料清单'],
+  ['unit', '常用单位', '影响：委托/建设/施工单位自动补全'],
+  ['corr_direction', '往来方向', '影响：往来记录的方向下拉'],
+  ['corr_channel', '往来渠道', '影响：往来记录的渠道下拉'],
+  ['fee_name', '费用名称', '影响：新增费用时的名称下拉'],
+];
+
 function renderDict(el) {
-  const catNames = { project_type: '项目类型', project_status: '项目状态', major_type: '专业类别', stage_tpl: '阶段模板', region: '常用区域' };
-  el.innerHTML = `<div class="card"><div class="card-head"><h2>字典设置</h2></div><div id="dictBody"></div></div>`;
-  const body = el.querySelector('#dictBody');
-  for (const [cat, label] of Object.entries(catNames)) {
-    const items = (state.dicts[cat] || []).map((x) => `
-      <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border)">
-        <span>${esc(x.value)}</span><button class="btn btn-sm" data-deldict="${x.id}">删除</button>
-      </div>`).join('');
-    body.insertAdjacentHTML('beforeend', `<h3 style="margin:12px 0 4px">${label}</h3>${items || '<span style="color:var(--text-3)">无</span>'}`);
-  }
+  el.innerHTML = `<div class="card">
+    <div class="card-head"><h2>字典设置</h2></div>
+    <p style="color:var(--text-2);font-size:13px;margin-top:0">
+      在这里增删的值，会立即出现在对应的下拉框、筛选项和导入模板里。
+    </p>
+    ${DICT_CATS.map(([cat, label, hint]) => {
+      const items = (state.dicts[cat] || []).map((x) => `
+        <span style="display:inline-flex;align-items:center;gap:4px;background:#F3F5F8;border-radius:14px;padding:3px 6px 3px 12px;margin:0 6px 6px 0">
+          ${esc(x.value)}
+          <button class="icon-btn" data-deldict="${x.id}" title="删除" style="width:22px;height:22px">×</button>
+        </span>`).join('') || '<span style="color:var(--text-3);font-size:12px">（暂无）</span>';
+      return `<div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border)">
+        <div style="font-weight:500;margin-bottom:2px">${label}</div>
+        <div style="font-size:12px;color:var(--text-3);margin-bottom:6px">${hint}</div>
+        <div>${items}</div>
+        <div style="display:flex;gap:6px;margin-top:6px">
+          <input class="input" data-addinput="${cat}" placeholder="输入新值后回车添加" style="flex:1;min-height:36px">
+          <button class="btn btn-sm" data-adddict="${cat}">添加</button>
+        </div>
+      </div>`;
+    }).join('')}
+  </div>`;
+
   el.querySelectorAll('[data-deldict]').forEach((b) => b.addEventListener('click', async () => {
-    await api(`/api/dict/${b.dataset.deldict}`, { method: 'DELETE' }); reload();
+    await api(`/api/dict/${b.dataset.deldict}`, { method: 'DELETE' });
+    await ensureDicts(true);   // 立即刷新，让各处下拉同步
+    reload();
+  }));
+
+  const add = async (cat) => {
+    const inp = el.querySelector(`[data-addinput="${cat}"]`);
+    const v = (inp.value || '').trim();
+    if (!v) return;
+    await api('/api/settings/dict', { method: 'POST', body: { category: cat, value: v } });
+    await ensureDicts(true);
+    reload();
+  };
+  el.querySelectorAll('[data-adddict]').forEach((b) => b.addEventListener('click', () => add(b.dataset.adddict)));
+  el.querySelectorAll('[data-addinput]').forEach((inp) => inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') add(e.target.dataset.addinput);
   }));
 }
 
@@ -149,7 +191,8 @@ function renderStorage(el) {
 function renderImport(el) {
   el.innerHTML = `<div class="card">
     <div class="card-head"><h2>导入旧项目数据</h2></div>
-    <p style="color:var(--text-2);font-size:13px">下载模板（6 张工作表）→ 填好 → 上传 → 校验预览 → 确认导入。导入前会自动备份，可随时撤销整批。</p>
+    <p style="color:var(--text-2);font-size:13px">下载模板（仅「说明 + 项目」两张表）→ 填好 → 上传 → 校验预览 → 确认导入。导入前会自动备份，可随时撤销整批。</p>
+    <p style="color:var(--text-3);font-size:12px">模板里除了基础字段，还含「是否主办」和按你的阶段模板自动生成的各「XX完成日期」列。</p>
     <div style="display:flex;gap:8px;margin-bottom:12px">
       <button class="btn" id="dlTemplate">下载模板</button>
       <input type="file" id="importFile" accept=".xlsx,.csv" style="display:none">

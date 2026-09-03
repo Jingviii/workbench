@@ -36,7 +36,39 @@ const DEFAULT_DICT = [
   ['attach_cat', '图纸'],
   ['attach_cat', '资料'],
   ['attach_cat', '其他'],
+  // 往来记录
+  ['corr_direction', '收文'],
+  ['corr_direction', '发文'],
+  ['corr_channel', '电话'],
+  ['corr_channel', '微信'],
+  ['corr_channel', '邮件'],
+  ['corr_channel', '现场'],
+  ['corr_channel', '其他'],
+  // 费用名称
+  ['fee_name', '咨询费'],
+  ['fee_name', '编制费'],
+  ['fee_name', '审核费'],
 ];
+
+/**
+ * 写入字典默认值。
+ * 采用"缺哪个补哪个"而不是"有数据就跳过"，这样存量库升级时
+ * 新增的字典类别也能自动补齐（不覆盖用户已改过的项）。
+ */
+function seedDict(db) {
+  const ins = db.prepare(`INSERT INTO dict_items(category,value,weight,sort_order,created_at)
+                          VALUES(?,?,?,?,?)`);
+  const exists = db.prepare(`SELECT id FROM dict_items WHERE category=? AND value=?`);
+  let i = 0;
+  const tx = db.transaction(() => {
+    for (const row of DEFAULT_DICT) {
+      const [cat, val, weight] = row;
+      if (exists.get(cat, val)) continue;
+      ins.run(cat, val, weight ?? null, i++, now());
+    }
+  });
+  tx();
+}
 
 /** 按阶段模板权重把总工期分配到各阶段（PRD 5.2 / 附录 A） */
 function planStageDates(entrustDate, deadlineDays, stages) {
@@ -48,21 +80,6 @@ function planStageDates(entrustDate, deadlineDays, stages) {
     const days = total > 0 ? Math.round(deadlineDays * acc / total) : 0;
     return { ...s, plan_date: addDays(entrustDate, days) };
   });
-}
-
-function seedDict(db) {
-  const exist = db.prepare(`SELECT COUNT(*) c FROM dict_items`).get().c;
-  if (exist > 0) return;
-  const ins = db.prepare(`INSERT INTO dict_items(category,value,weight,sort_order,created_at)
-                          VALUES(?,?,?,?,?)`);
-  let i = 0;
-  const tx = db.transaction(() => {
-    for (const row of DEFAULT_DICT) {
-      const [cat, val, weight] = row;
-      ins.run(cat, val, weight ?? null, i++, now());
-    }
-  });
-  tx();
 }
 
 // ---------- 示例数据（FR-SET-09 / AC-8.5/8.6） ----------

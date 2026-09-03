@@ -9,7 +9,8 @@ const d = require('../lib/date.js');
 const filesLib = require('../lib/files.js');
 const activity = require('../lib/activity.js');
 
-const CONTENT_TYPE = { '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png' };
+// 附件上传：任意文件类型，不限制扩展名
+const CONTENT_TYPE = filesLib.contentTypeOf;
 
 const routes = async (app) => {
   app.post('/api/projects/:id/attachments', async (req, reply) => {
@@ -52,8 +53,10 @@ const routes = async (app) => {
     if (!a) return reply.code(404).send({ error: '附件不存在' });
     const abs = filesLib.absolute(a.stored_path);
     if (!fs.existsSync(abs)) return reply.code(404).send({ error: '文件已丢失' });
-    const ct = CONTENT_TYPE[path.extname(a.file_name).toLowerCase()] || 'application/octet-stream';
-    const disposition = req.query.download === '1' ? 'attachment' : 'inline';
+    const ct = CONTENT_TYPE(a.file_name);
+    // 非图片/PDF 一律走下载，避免浏览器直接渲染乱码或执行风险文件
+    const canInline = /^(image\/|application\/pdf|text\/plain)/.test(ct);
+    const disposition = (req.query.download === '1' || !canInline) ? 'attachment' : 'inline';
     reply.type(ct).header('Content-Disposition',
       `${disposition}; filename*=UTF-8''${encodeURIComponent(a.file_name)}`);
     return reply.send(fs.createReadStream(abs));

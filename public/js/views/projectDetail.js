@@ -9,10 +9,12 @@ import { fmt, fmtY } from '../util/money.js';
 import { md } from '../util/date.js';
 import { openModal } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
+import { ensureDicts, options, dict } from '../dicts.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
 export async function load(params) {
+  await ensureDicts();
   state.currentProject = await api(`/api/projects/${params.id}`);
 }
 
@@ -28,7 +30,10 @@ export function render(viewEl, params) {
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
         <div>
-          <div style="font-size:18px;font-weight:500">${esc(p.name)} ${p.is_bad_debt ? '<span class="badge gray">坏账</span>' : ''}</div>
+          <div style="font-size:18px;font-weight:500">${esc(p.name)}
+            ${p.is_lead ? '<span class="badge" style="background:var(--primary-light);color:var(--primary-dark)">主办</span>' : ''}
+            ${p.is_bad_debt ? '<span class="badge gray">坏账</span>' : ''}
+          </div>
           <div style="color:var(--text-3);font-size:12px">${esc(dash(p.code))} · ${esc(dash(p.project_type))} · ${esc(dash(p.region))}</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -104,11 +109,14 @@ function renderOverview(el, p, d) {
 }
 
 function renderStages(el, p, d) {
+  // 实际完成日期：可直接编辑，并显示完整年份（YYYY-MM-DD，不省略年）
   const rows = d.stages.map((s) => `
     <tr>
       <td>${esc(s.name)}</td>
       <td>${md(s.plan_date)}</td>
-      <td>${md(s.actual_date)}</td>
+      <td>
+        <input type="date" class="input" style="min-height:34px;font-size:14px" data-actual="${s.id}" value="${esc(s.actual_date || '')}">
+      </td>
       <td><span class="badge ${s.status === '已完成' ? 'green' : (s.id === p.current_stage_id ? 'orange' : '')}">${esc(s.status)}</span></td>
       <td>
         <button class="btn btn-sm" data-done="${s.id}" data-status="${s.status}">${s.status === '已完成' ? '撤销' : '完成'}</button>
@@ -117,8 +125,19 @@ function renderStages(el, p, d) {
     </tr>`).join('');
   el.innerHTML = `<div class="card">
     <div class="card-head"><h2>进度节点</h2><button class="btn btn-sm" data-add>+ 节点</button></div>
-    <div class="table-wrap"><table class="table"><thead><tr><th>节点</th><th>计划日期</th><th>实际完成</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="table-wrap"><table class="table"><thead><tr><th>节点</th><th>计划日期</th><th>实际完成（可编辑·含年份）</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div>
   </div>`;
+
+  // 修改实际完成日期：有值即视为已完成，清空则回退为进行中
+  el.querySelectorAll('[data-actual]').forEach((inp) => inp.addEventListener('change', async () => {
+    const v = inp.value || null;
+    await api(`/api/stages/${inp.dataset.actual}`, {
+      method: 'PATCH',
+      body: v ? { actual_date: v, status: '已完成' } : { actual_date: null, status: '进行中' },
+    });
+    toast(v ? '已记录完成日期' : '已清空完成日期');
+    reload(p.id);
+  }));
 
   el.querySelectorAll('[data-done]').forEach((b) => b.addEventListener('click', async () => {
     const done = b.dataset.status !== '已完成';
@@ -146,34 +165,138 @@ function renderDocs(el, p, d) {
   const docs = d.docItems.map((x) => `
     <tr><td>${esc(x.name)} ${x.is_required ? '<span class="badge red">必需</span>' : ''}</td>
     <td>${x.received ? '<span class="badge green">已收到</span>' : '<span class="badge orange">缺</span>'}</td>
-    <td><button class="btn btn-sm" data-doc="${x.id}" data-r="${x.received}">${x.received ? '取消' : '标记收到'}</button></td></tr>`).join('');
-  const corr = d.correspondences.slice(0, 8).map((c) => `<div style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="badge">${esc(c.direction || '')}</span> ${esc(c.summary)} <span style="color:var(--text-3);font-size:12px">${esc(String(c.occur_at).slice(0, 16))}</span></div>`).join('') || '<div class="empty">暂无往来记录</div>';
+    <td><button class="btn btn-sm" data-doc="${x.id}" data-r="${x.received}">${x.received ? '取消' : '标记收到'}</button></td></tr>`).join('')
+    || '<tr><td colspan="3"><div class="empty">还没有资料，点右上「+ 增加资料」自己填</div></td></tr>';
+
+  // 往来记录（含截图缩略图）
+  const corr = d.correspondences.slice(0, 20).map((c) => {
+    const imgs = (c.images || []).map((im) =>
+      `<a href="/api/correspondence-images/${im.id}/raw" target="_blank" title="${esc(im.file_name)}">
+         <img src="/api/correspondence-images/${im.id}/raw" loading="lazy"
+              style="width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--border);margin:0 6px 6px 0">
+       </a>`).join('');
+    return `<div style="padding:8px 0;border-bottom:1px solid var(--border)">
+      <div><span class="badge">${esc(c.direction || '')}</span>
+        ${c.channel ? `<span class="badge">${esc(c.channel)}</span>` : ''}
+        ${c.counterpart ? esc(c.counterpart) : ''}
+        <span style="color:var(--text-3);font-size:12px;margin-left:6px">${esc(String(c.occur_at).slice(0, 16))}</span></div>
+      <div style="margin:4px 0">${esc(c.summary)}</div>
+      ${imgs ? `<div style="display:flex;flex-wrap:wrap">${imgs}</div>` : ''}
+    </div>`;
+  }).join('') || '<div class="empty">暂无往来记录</div>';
+
   el.innerHTML = `<div class="grid grid-2">
-    <div class="card"><div class="card-head"><h2>资料清单</h2><button class="btn btn-sm" data-template>套用模板</button></div>
-      <div class="table-wrap"><table class="table"><thead><tr><th>资料</th><th>状态</th><th></th></tr></thead><tbody>${docs || '<tr><td colspan="3">暂无</td></tr>'}</tbody></table></div>
+    <div class="card">
+      <div class="card-head"><h2>资料清单</h2><button class="btn btn-sm" data-adddoc>+ 增加资料</button></div>
+      <div class="table-wrap"><table class="table"><thead><tr><th>资料</th><th>状态</th><th></th></tr></thead><tbody>${docs}</tbody></table></div>
     </div>
-    <div class="card"><div class="card-head"><h2>往来记录</h2><button class="btn btn-sm" data-corr>+ 记录</button></div>${corr}</div>
+    <div class="card">
+      <div class="card-head"><h2>往来记录</h2><button class="btn btn-sm" data-corr>+ 记录</button></div>
+      <div style="font-size:12px;color:var(--text-3);margin-bottom:6px">新增记录时可直接 Ctrl+V 粘贴多张截图</div>
+      ${corr}
+    </div>
   </div>`;
+
   el.querySelectorAll('[data-doc]').forEach((b) => b.addEventListener('click', async () => {
     await api(`/api/docs/${b.dataset.doc}`, { method: 'PATCH', body: { received: b.dataset.r === '0' } });
     reload(p.id);
   }));
-  el.querySelector('[data-template]').addEventListener('click', async () => {
-    const r = await api(`/api/projects/${p.id}/docs/apply-template`, { method: 'POST' });
-    toast(`已套用 ${r.applied} 项`); reload(p.id);
+
+  // 自定义增加资料（替代原来无效的「套用模板」）
+  el.querySelector('[data-adddoc]').addEventListener('click', () => {
+    openModal({
+      title: '增加资料',
+      body: `<div class="form-row"><label>资料名称 <span class="req">*</span></label>
+               <input id="d_name" class="input" placeholder="如：施工合同 / 竣工图纸 / 询价记录">
+             </div>
+             <div class="form-row">
+               <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+                 <input type="checkbox" id="d_req" checked style="width:20px;height:20px"> 必需（缺件会进入筛选）
+               </label>
+             </div>`,
+      footer: [{ text: '取消', class: '' }, { text: '添加', class: 'btn-primary', onClick: async (close) => {
+        const name = document.getElementById('d_name').value.trim();
+        if (!name) { err('资料名称必填'); return; }
+        await api(`/api/projects/${p.id}/docs`, { method: 'POST', body: { name, is_required: document.getElementById('d_req').checked } });
+        close(); toast('已添加'); reload(p.id);
+      } }],
+    });
   });
+
+  // 往来记录：支持粘贴/选择多张截图
   el.querySelector('[data-corr]').addEventListener('click', () => {
     openModal({
       title: '新增往来记录',
-      body: `<div class="form-row"><label>方向</label><select id="c_dir" class="input"><option>收文</option><option>发文</option></select></div>
-        <div class="form-row"><label>渠道</label><select id="c_ch" class="input">${['电话', '微信', '邮件', '现场', '其他'].map((s) => `<option>${s}</option>`).join('')}</select></div>
+      body: `
+        <div class="form-row"><label>方向</label><select id="c_dir" class="input">${options('corr_direction', '收文', '')}</select></div>
+        <div class="form-row"><label>渠道</label><select id="c_ch" class="input">${options('corr_channel', '电话', '')}</select></div>
         <div class="form-row"><label>对方</label><input id="c_who" class="input"></div>
-        <div class="form-row"><label>内容摘要</label><textarea id="c_sum" class="input"></textarea></div>`,
-      footer: [{ text: '取消', class: '' }, { text: '保存', class: 'btn-primary', onClick: async (close) => {
-        await api(`/api/projects/${p.id}/correspondences`, { method: 'POST', body: { direction: document.getElementById('c_dir').value, channel: document.getElementById('c_ch').value, counterpart: document.getElementById('c_who').value, summary: document.getElementById('c_sum').value } });
-        close(); reload(p.id);
-      } }],
+        <div class="form-row"><label>内容摘要 <span class="req">*</span></label><textarea id="c_sum" class="input"></textarea></div>
+        <div class="form-row">
+          <label>截图（可粘贴多张）</label>
+          <div id="c_paste" contenteditable="true" class="input"
+               style="min-height:60px;background:#FAFBFC;color:var(--text-3)">点这里，按 Ctrl+V 粘贴截图</div>
+          <input type="file" id="c_files" multiple accept="image/*" style="margin-top:8px">
+          <div id="c_thumbs" style="display:flex;flex-wrap:wrap;margin-top:8px"></div>
+        </div>`,
+      footer: [{ text: '取消', class: '' }, { text: '保存', class: 'btn-primary', onClick: saveCorr }],
+      onMount: (bodyEl) => bindImagePicker(bodyEl),
     });
+
+    let pendingFiles = [];
+    function renderThumbs(bodyEl) {
+      const box = bodyEl.querySelector('#c_thumbs');
+      box.innerHTML = '';
+      pendingFiles.forEach((f, i) => {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'position:relative;margin:0 8px 8px 0';
+        const img = document.createElement('img');
+        img.src = URL.createObjectURL(f);
+        img.style.cssText = 'width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid #E3E6EA';
+        const del = document.createElement('button');
+        del.textContent = '×';
+        del.style.cssText = 'position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:none;background:#C0392B;color:#fff;cursor:pointer;line-height:1';
+        del.addEventListener('click', () => { pendingFiles.splice(i, 1); renderThumbs(bodyEl); });
+        wrap.appendChild(img); wrap.appendChild(del);
+        box.appendChild(wrap);
+      });
+    }
+    function bindImagePicker(bodyEl) {
+      const pick = (files) => {
+        for (const f of files) if (f.type.startsWith('image/')) pendingFiles.push(f);
+        renderThumbs(bodyEl);
+      };
+      bodyEl.querySelector('#c_paste').addEventListener('paste', (e) => {
+        const items = (e.clipboardData && e.clipboardData.items) || [];
+        const files = [];
+        for (const it of items) {
+          if (it.type.startsWith('image/')) { const f = it.getAsFile(); if (f) files.push(f); }
+        }
+        if (files.length) { pick(files); e.preventDefault(); }
+      });
+      bodyEl.querySelector('#c_files').addEventListener('change', (e) => pick(e.target.files));
+      renderThumbs(bodyEl);
+    }
+    async function saveCorr(close) {
+      const summary = document.getElementById('c_sum').value.trim();
+      if (!summary) { err('内容摘要必填'); return; }
+      const r = await api(`/api/projects/${p.id}/correspondences`, {
+        method: 'POST',
+        body: {
+          direction: document.getElementById('c_dir').value,
+          channel: document.getElementById('c_ch').value,
+          counterpart: document.getElementById('c_who').value.trim(),
+          summary,
+        },
+      });
+      // 上传截图
+      if (pendingFiles.length) {
+        const fd = new FormData();
+        for (const f of pendingFiles) fd.append('file', f);
+        await api(`/api/correspondences/${r.id}/images`, { method: 'POST', formData: fd }).catch((e) => err(e.message));
+      }
+      close(); toast('已保存'); reload(p.id);
+    }
   });
 }
 
@@ -185,16 +308,24 @@ function renderFees(el, p, d) {
       <td><button class="btn btn-sm" data-pay="${f.id}">收款</button></td></tr>`;
   }).join('');
   const atts = d.attachments.map((a) => `<tr><td><a class="link" href="/api/attachments/${a.id}/raw" target="_blank">${esc(a.file_name)}</a></td>
-    <td>${esc(a.category || '')}</td><td>${(a.file_size / 1024).toFixed(1)}KB</td>
+    <td><select class="input" data-cat="${a.id}" style="min-height:30px;font-size:13px">${options('attach_cat', a.category, '未分类')}</select></td>
+    <td>${(a.file_size / 1024).toFixed(1)}KB</td>
     <td><button class="btn btn-sm" data-attdel="${a.id}">删除</button></td></tr>`).join('');
   el.innerHTML = `<div class="grid grid-2">
     <div class="card"><div class="card-head"><h2>收费</h2><button class="btn btn-sm" data-addfee>+ 费用</button></div>
       <div class="table-wrap"><table class="table"><thead><tr><th>费用</th><th class="num">应收</th><th class="num">已收</th><th class="num">未收</th><th></th></tr></thead>
       <tbody>${fees || '<tr><td colspan="5">暂无费用</td></tr>'}</tbody></table></div>
     </div>
-    <div class="card"><div class="card-head"><h2>扫描件</h2><input type="file" id="attInput" multiple accept=".pdf,.jpg,.jpeg,.png" style="display:none"><button class="btn btn-sm" data-upload>上传</button></div>
+    <div class="card">
+      <div class="card-head"><h2>附件上传</h2>
+        <span>
+          <input type="file" id="attInput" multiple style="display:none">
+          <button class="btn btn-sm" data-upload>上传任意文件</button>
+        </span>
+      </div>
+      <div style="font-size:12px;color:var(--text-3);margin-bottom:8px">不限格式（PDF / 图片 / Word / Excel / 压缩包等均可，单文件 ≤ 50MB）</div>
       <div class="table-wrap"><table class="table"><thead><tr><th>文件</th><th>分类</th><th>大小</th><th></th></tr></thead>
-      <tbody>${atts || '<tr><td colspan="4">暂无附件</td></tr>'}</tbody></table></div>
+      <tbody>${atts || '<tr><td colspan="4"><div class="empty">暂无附件</div></td></tr>'}</tbody></table></div>
     </div>
   </div>`;
 
@@ -212,7 +343,10 @@ function renderFees(el, p, d) {
   el.querySelector('[data-addfee]').addEventListener('click', () => {
     openModal({
       title: '新增应收费用',
-      body: `<div class="form-row"><label>费用名称</label><input id="f_name" class="input" value="咨询费"></div>
+      body: `<div class="form-row"><label>费用名称</label>
+        <input id="f_name" class="input" value="咨询费" list="feeNameList" placeholder="可自定义，或从字典里选">
+        <datalist id="feeNameList">${dict('fee_name').map((x) => `<option value="${esc(x.value)}">`).join('')}</datalist>
+      </div>
         <div class="form-row"><label>计费方式</label><select id="f_mode" class="input"><option value="base_rate">基数费率</option><option value="cut_rate">核减提成</option><option value="fixed">固定金额</option></select></div>
         <div class="form-row"><label>计费基数（元，基数费率时填）</label><input id="f_base" class="input" type="number" step="0.01"></div>
         <div class="form-row"><label>费率（%，如 0.3）</label><input id="f_rate" class="input" type="number" step="0.01"></div>
@@ -240,6 +374,10 @@ function renderFees(el, p, d) {
   el.querySelectorAll('[data-attdel]').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm('删除该附件？')) return;
     await api(`/api/attachments/${b.dataset.attdel}`, { method: 'DELETE' });
+    reload(p.id);
+  }));
+  el.querySelectorAll('[data-cat]').forEach((s) => s.addEventListener('change', async () => {
+    await api(`/api/attachments/${s.dataset.cat}`, { method: 'PATCH', body: { category: s.value } });
     reload(p.id);
   }));
 }

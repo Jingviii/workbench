@@ -167,11 +167,13 @@ test('AC-6.6~6.8/6.11/6.12 扫描件上传/预览/路径/删除', async () => {
   await app.close();
 });
 
-test('AC-6.9/6.10 上传类型与大小校验', () => {
-  assert.strictEqual(filesLib.validateUpload({ filename: 'a.docx', size: 100 }).ok, false);
+test('附件上传：放开任意文件类型，仅保留 50MB 大小限制', () => {
+  // 需求变更：不再限制 PDF/JPG/PNG，任何文件都能传
+  for (const f of ['a.docx', 'a.xlsx', 'a.zip', 'a.dwg', 'a.pdf', 'a.png', 'a.jpg']) {
+    assert.strictEqual(filesLib.validateUpload({ filename: f, size: 100 }).ok, true, `${f} 应允许上传`);
+  }
   assert.strictEqual(filesLib.validateUpload({ filename: 'a.pdf', size: 60 * 1024 * 1024 }).ok, false, '超 50MB 拒绝');
-  assert.strictEqual(filesLib.validateUpload({ filename: 'a.png', size: 100 }).ok, true);
-  assert.strictEqual(filesLib.validateUpload({ filename: 'a.jpg', size: 100 }).ok, true);
+  assert.strictEqual(filesLib.validateUpload({ filename: 'a.pdf', size: 1024 }).ok, true);
 });
 
 test('AC-5.2 资料勾选已收到自动填日期，缺资料筛选消失', async () => {
