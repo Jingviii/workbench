@@ -1,0 +1,19 @@
+# 依赖
+node_modules/
+
+# 构建产物
+*.tar
+*.log
+
+# 运行时数据（不要提交数据库/备份/附件）
+data/
+tmp/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# 系统/编辑器
+.DS_Store
+Thumbs.db
+*.swp

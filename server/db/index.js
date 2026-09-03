@@ -1,0 +1,96 @@
+'use strict';
+
+// 数据库连接与初始化：WAL、外键、建表、迁移
+
+const fs = require('node:fs');
+const path = require('node:path');
+const Database = require('better-sqlite3');
+const config = require('../config.js');
+
+let db = null;
+
+function dbPath() {
+  return path.join(config.dataDir(), 'app.db');
+}
+
+function open() {
+  if (db) return db;
+  if (!fs.existsSync(config.dataDir())) fs.mkdirSync(config.dataDir(), { recursive: true });
+  db = new Database(dbPath());
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  db.pragma('busy_timeout = 5000');
+  migrate(db);
+  return db;
+}
+
+/** 关闭当前连接并按现有数据目录重开（恢复数据后使用） */
+function reopen() {
+  close();
+  return open();
+}
+
+function get() {
+  if (!db) throw new Error('数据库尚未初始化');
+  return db;
+}
+
+function schemaVersion(db) {
+  const row = db.prepare(`SELECT value FROM meta WHERE key='schema_version'`).get();
+  return row ? Number(row.value) : 0;
+}
+
+function setSchemaVersion(db, v) {
+  db.prepare(`INSERT INTO meta(key,value) VALUES('schema_version',?)
+              ON CONFLICT(key) DO UPDATE SET value=excluded.value`).run(String(v));
+}
+
+function ensureBase(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+}
+
+function migrate(db) {
+  ensureBase(db);
+  const current = schemaVersion(db);
+  const LATEST = 1;
+  if (current >= LATEST) return { from: current, to: current, migrated: false };
+
+  if (current === 0) {
+    // 全新库：直接执行完整 schema
+    const sql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+    db.exec(sql);
+    setSchemaVersion(db, LATEST);
+    return { from: 0, to: LATEST, migrated: true, fresh: true };
+  }
+
+  // 增量迁移：后续版本在此追加 { 2: [sql...], 3: [sql...] }
+  const steps = [];
+  for (let v = current + 1; v <= LATEST; v++) steps.push(v);
+  const run = db.transaction(() => {
+    for (const v of steps) {
+      const sqls = MIGRATIONS[v] || [];
+      for (const sql of sqls) db.exec(sql);
+      setSchemaVersion(db, v);
+    }
+  });
+  run();
+  return { from: current, to: LATEST, migrated: true };
+}
+
+const MIGRATIONS = {};
+
+function close() {
+  if (db) { db.close(); db = null; }
+}
+
+/** 供测试使用：内存库 + 完整 schema */
+function openMemory() {
+  const mem = new Database(':memory:');
+  mem.pragma('foreign_keys = ON');
+  const sql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+  mem.exec(sql);
+  mem.prepare(`INSERT INTO meta(key,value) VALUES('schema_version','1')`).run();
+  return mem;
+}
+
+module.exports = { open, reopen, get, close, openMemory, migrate, schemaVersion };

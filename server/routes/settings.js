@@ -1,0 +1,174 @@
+'use strict';
+
+// 数据与设置 —— 备份 / 恢复 / 存储用量（阶段2）
+// 字典 / 附件位置 / 迁移 / 导入 在阶段 6 追加到本文件
+
+const fs = require('node:fs');
+const path = require('node:path');
+const config = require('../config.js');
+const d = require('../lib/date.js');
+const filesLib = require('../lib/files.js');
+const backup = require('../lib/backup.js');
+const attachMigrate = require('../lib/attachMigrate.js');
+
+function humanBytes(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  if (n < 1024 * 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB';
+  return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+}
+
+const routes = async (app) => {
+  // ---------- 备份（FR-SET-01 / AC-7.1） ----------
+  app.post('/api/settings/backup', async (req, reply) => {
+    try {
+      const r = await backup.createBackup(app.db, { label: 'backup' });
+      return { ok: true, filename: r.filename, counts: r.counts };
+    } catch (e) {
+      if (e.code === 'NO_SPACE') return reply.code(507).send({ error: e.message });
+      return reply.code(500).send({ error: '备份失败：' + e.message });
+    }
+  });
+
+  app.get('/api/settings/backups', async () => {
+    const list = backup.listBackups().map((b) => ({ name: b.name, size: b.size, mtime: b.mtime }));
+    return { items: list };
+  });
+
+  app.get('/api/settings/backups/:file', async (req, reply) => {
+    const p = backup.backupPath(path.basename(req.params.file));
+    if (!fs.existsSync(p)) return reply.code(404).send({ error: '备份文件不存在' });
+    return reply.type('application/zip').header('Content-Disposition',
+      `attachment; filename="${path.basename(p)}"`).send(fs.createReadStream(p));
+  });
+
+  app.delete('/api/settings/backups/:file', async (req, reply) => {
+    try {
+      backup.deleteBackup(req.params.file);
+      return { ok: true };
+    } catch (e) {
+      return reply.code(400).send({ error: e.message });
+    }
+  });
+
+  // ---------- 恢复（FR-SET-02 / AC-7.4~7.8） ----------
+  app.post('/api/settings/restore', async (req, reply) => {
+    let buffer = null;
+    try {
+      const part = await req.file();
+      if (!part) return reply.code(400).send({ error: '未收到文件' });
+      const chunks = [];
+      for await (const chunk of part.file) chunks.push(chunk);
+      buffer = Buffer.concat(chunks);
+    } catch {
+      return reply.code(400).send({ error: '读取上传文件失败' });
+    }
+    if (!buffer || buffer.length === 0) return reply.code(400).send({ error: '文件为空' });
+
+    const targetRoot = (req.body && req.body.targetRoot) || undefined;
+    try {
+      const r = await backup.restoreFromBuffer(app.db, buffer, { targetRoot });
+      return { ok: true, counts: r.counts, attachments: r.attachments };
+    } catch (e) {
+      const code = e.code === 'VERSION_MISMATCH' ? 422 : 500;
+      return reply.code(code).send({ error: e.message });
+    }
+  });
+
+  // ---------- 存储用量（FR-SET-07 / AC-8.4） ----------
+  app.get('/api/settings/storage', async () => {
+    const dbPath = path.join(config.dataDir(), 'app.db');
+    const dbSize = fs.existsSync(dbPath) ? fs.statSync(dbPath).size : 0;
+    const root = filesLib.configuredRoot();
+    const att = filesLib.dirUsage(root);
+    const bak = filesLib.dirUsage(backup.backupsDir());
+    const dataDir = config.dataDir();
+    const dataUsage = filesLib.dirUsage(dataDir);
+    return {
+      dbSize, dbHuman: humanBytes(dbSize),
+      attach: { root, files: att.files, bytes: att.bytes, human: humanBytes(att.bytes) },
+      backups: { files: bak.files, bytes: bak.bytes, human: humanBytes(bak.bytes) },
+      dataDir: { bytes: dataUsage.bytes, human: humanBytes(dataUsage.bytes) },
+      twoLocations: root !== path.join(dataDir, 'files'),
+    };
+  });
+
+  // ---------- 字典管理（FR-SET-04，AC-8.1/8.2/8.7/8.8） ----------
+  app.get('/api/settings/dict', async () => {
+    const rows = app.db.prepare(`SELECT * FROM dict_items ORDER BY category, sort_order, id`).all();
+    const byCat = {};
+    for (const r of rows) { (byCat[r.category] = byCat[r.category] || []).push(r); }
+    return { dict: byCat };
+  });
+
+  app.post('/api/settings/dict', async (req, reply) => {
+    const b = req.body || {};
+    if (!b.category || !b.value || !String(b.value).trim()) return reply.code(400).send({ error: '类别与值必填' });
+    const max = app.db.prepare(`SELECT COALESCE(MAX(sort_order),-1) m FROM dict_items WHERE category=?`).get(b.category).m;
+    const r = app.db.prepare(`INSERT INTO dict_items(category,value,parent,weight,sort_order,created_at) VALUES(?,?,?,?,?,?)`)
+      .run(b.category, String(b.value).trim(), b.parent || null, b.weight ?? null, max + 1, d.nowStr());
+    return { id: Number(r.lastInsertRowid) };
+  });
+
+  app.patch('/api/dict/:id', async (req, reply) => {
+    const id = Number(req.params.id);
+    const row = app.db.prepare(`SELECT * FROM dict_items WHERE id=?`).get(id);
+    if (!row) return reply.code(404).send({ error: '字典项不存在' });
+    const b = req.body || {};
+    app.db.prepare(`UPDATE dict_items SET value=?, parent=?, weight=?, sort_order=? WHERE id=?`)
+      .run((b.value ?? row.value).trim(), b.parent ?? row.parent, b.weight ?? row.weight, b.sort_order ?? row.sort_order, id);
+    return { ok: true };
+  });
+
+  app.delete('/api/dict/:id', async (req, reply) => {
+    app.db.prepare(`DELETE FROM dict_items WHERE id=?`).run(Number(req.params.id));
+    return { ok: true };
+  });
+
+  // ---------- 附件路径配置（FR-SET-11/13） ----------
+  app.get('/api/settings/attach-root', async () => {
+    const cfg = config.load();
+    const current = filesLib.configuredRoot();
+    return { current, configured: cfg.attachRoot || '', check: filesLib.checkRoot() };
+  });
+
+  app.post('/api/settings/attach-root/check', async (req) => {
+    const root = (req.body || {}).root;
+    return filesLib.ensureRoot(root);
+  });
+
+  app.put('/api/settings/attach-root', async (req, reply) => {
+    const root = String((req.body || {}).root || '').trim();
+    if (!root) return reply.code(400).send({ error: '路径不能为空' });
+    const ensure = filesLib.ensureRoot(root);
+    if (!ensure.ok) return reply.code(400).send({ error: ensure.reason });
+    config.save({ attachRoot: root });
+    return { ok: true, root };
+  });
+
+  // ---------- 附件迁移（FR-SET-12 / AC-1.12~1.14c） ----------
+  app.post('/api/settings/migrate', async (req, reply) => {
+    const toRoot = (req.body || {}).to_root;
+    try {
+      const r = await attachMigrate.migrate(app.db, { toRoot });
+      return { ok: true, ...r };
+    } catch (e) {
+      return reply.code(400).send({ error: '迁移失败：' + e.message });
+    }
+  });
+
+  // ---------- 示例数据（FR-SET-09 / AC-8.5/8.6） ----------
+  app.post('/api/settings/seed-demo', async () => {
+    const { seedDemo } = require('../db/seed.js');
+    const n = seedDemo(app.db);
+    return { ok: true, seeded: n };
+  });
+
+  app.post('/api/settings/clear-demo', async () => {
+    const { clearDemo } = require('../db/seed.js');
+    const n = clearDemo(app.db);
+    return { ok: true, cleared: n };
+  });
+};
+
+module.exports = { routes };

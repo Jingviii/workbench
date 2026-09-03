@@ -1,0 +1,313 @@
+'use strict';
+
+// 项目台账：列表/搜索/筛选/排序/看板/CRUD/软删除/还原/阶段推进/坏账/补全/文号查重
+// 对应 FR-PRJ-* / FR-DET-*（概览字段） / R14 / R15
+
+const d = require('../lib/date.js');
+const m = require('../lib/money.js');
+const svc = require('../lib/projectService.js');
+const activity = require('../lib/activity.js');
+
+const SORTS = {
+  entrust_date: 'entrust_date',
+  deadline_date: 'deadline_date',
+  audit_amount: 'audit_cents',
+  region: 'region',
+  created: 'id',
+};
+
+function mapProject(row, handlersMap) {
+  const der = svc.derived(row, d.today());
+  return {
+    ...row,
+    cut_cents: der.cut_cents,
+    cut_rate: der.cut_rate,
+    unit_price: der.unit_price,
+    remaining_days: der.remaining_days,
+    is_bad_debt: row.is_bad_debt === 1,
+    handlers: handlersMap ? (handlersMap.get(row.id) || []) : undefined,
+    handler_summary: handlersMap ? svc.handlerSummary(handlersMap.get(row.id) || []) : undefined,
+  };
+}
+
+const routes = async (app) => {
+  // ---------- 列表（FR-PRJ-01/05/06/07/08/12） ----------
+  app.get('/api/projects', async (req) => {
+    const q = req.query;
+    const where = ['p.deleted_at IS NULL'];
+    const params = [];
+    const add = (sql, v) => { where.push(sql); params.push(v); };
+
+    if (q.q) {
+      const like = `%${q.q}%`;
+      add(`(p.name LIKE ? OR p.code LIKE ? OR p.report_no LIKE ? OR p.client_unit LIKE ?
+            OR p.build_unit LIKE ? OR p.construct_unit LIKE ? OR p.region LIKE ?
+            OR p.id IN (SELECT project_id FROM other_handlers WHERE handler_name LIKE ? OR major_type LIKE ?))`,
+        [like, like, like, like, like, like, like, like, like]);
+    }
+    if (q.status) add('p.status = ?', q.status);
+    if (q.type) add('p.project_type = ?', q.type);
+    if (q.region) add('p.region = ?', q.region);
+    if (q.client) add('p.client_unit = ?', q.client);
+    if (q.bad === '1') where.push('p.is_bad_debt = 1');
+    if (q.bad === '0') where.push('p.is_bad_debt = 0');
+    if (q.unpaid === '1') {
+      where.push(`p.id IN (SELECT f.project_id FROM fees f GROUP BY f.project_id
+            HAVING SUM(f.fee_cents) > COALESCE((SELECT SUM(pm.amount_cents) FROM payments pm
+              JOIN fees f2 ON f2.id=pm.fee_id WHERE f2.project_id=f.project_id),0))`);
+    }
+    if (q.missing === '1') {
+      where.push(`p.id IN (SELECT project_id FROM doc_items WHERE is_required=1 AND received=0)`);
+    }
+
+    const whereSql = where.join(' AND ');
+    const sortCol = SORTS[q.sort] || 'entrust_date';
+    const dir = q.dir === 'asc' ? 'ASC' : 'DESC';
+    const total = app.db.prepare(`SELECT COUNT(*) c FROM projects p WHERE ${whereSql}`).get(...params).c;
+
+    const rows = app.db.prepare(`
+      SELECT p.*, s.name AS current_stage_name
+      FROM projects p
+      LEFT JOIN stages s ON s.id = p.current_stage_id
+      WHERE ${whereSql}
+      ORDER BY p.${sortCol} ${dir}, p.id DESC
+    `).all(...params);
+
+    const ids = rows.map((r) => r.id);
+    const handlersMap = new Map();
+    if (ids.length) {
+      const hs = app.db.prepare(
+        `SELECT * FROM other_handlers WHERE project_id IN (${ids.map(() => '?').join(',')}) ORDER BY sort_order`
+      ).all(...ids);
+      for (const h of hs) {
+        if (!handlersMap.has(h.project_id)) handlersMap.set(h.project_id, []);
+        handlersMap.get(h.project_id).push(h);
+      }
+    }
+    return { items: rows.map((r) => mapProject(r, handlersMap)), total };
+  });
+
+  // ---------- 看板（FR-PRJ-02 / AC-4.5） ----------
+  app.get('/api/projects/board', async () => {
+    const stageTpl = app.db.prepare(`SELECT value FROM dict_items WHERE category='stage_tpl' ORDER BY sort_order`).all();
+    const rows = app.db.prepare(`
+      SELECT p.*, s.name AS current_stage_name
+      FROM projects p LEFT JOIN stages s ON s.id = p.current_stage_id
+      WHERE p.deleted_at IS NULL
+      ORDER BY p.updated_at DESC`).all();
+    const cols = stageTpl.map((t) => ({ name: t.value, projects: [] }));
+    const nameIdx = new Map(cols.map((c, i) => [c.name, i]));
+    for (const r of rows) {
+      const der = svc.derived(r, d.today());
+      const item = { ...r, remaining_days: der.remaining_days, is_bad_debt: r.is_bad_debt === 1 };
+      const i = nameIdx.get(r.current_stage_name);
+      if (i !== undefined) cols[i].projects.push(item);
+      else if (cols.length) cols[0].projects.push(item);
+    }
+    return { columns: cols };
+  });
+
+  // ---------- 自动补全候选（FR-PRJ-10 / FR-SET-05/10） ----------
+  app.get('/api/projects/autocomplete', async (req) => {
+    const { field, q } = req.query;
+    const like = `%${q || ''}%`;
+    let dictCat = null, col = null;
+    if (field === 'region') { dictCat = 'region'; col = 'region'; }
+    else if (field === 'unit') { dictCat = 'unit'; col = null; }
+    else if (field === 'client') col = 'client_unit';
+    else if (field === 'build') col = 'build_unit';
+    else if (field === 'construct') col = 'construct_unit';
+
+    const set = new Set();
+    if (dictCat) {
+      for (const r of app.db.prepare(`SELECT value FROM dict_items WHERE category=? AND value LIKE ? ORDER BY sort_order`).all(dictCat, like)) {
+        set.add(r.value);
+      }
+    }
+    if (col) {
+      const sql = `SELECT DISTINCT ${col} v FROM projects WHERE deleted_at IS NULL AND ${col} IS NOT NULL AND ${col} <> '' AND ${col} LIKE ? ORDER BY 1 LIMIT 20`;
+      for (const r of app.db.prepare(sql).all(like)) set.add(r.v);
+    }
+    return { items: [...set].slice(0, 20) };
+  });
+
+  // ---------- 文号查重（FR-PRJ-09：仅提示不拦截） ----------
+  app.get('/api/projects/check-report-no', async (req) => {
+    const no = (req.query.no || '').trim();
+    if (!no) return { exists: false };
+    const row = app.db.prepare(`SELECT id, name FROM projects WHERE report_no=? AND deleted_at IS NULL LIMIT 1`).get(no);
+    return { exists: !!row, project: row ? { id: row.id, name: row.name } : null };
+  });
+
+  // ---------- 详情（FR-DET-01~07） ----------
+  app.get('/api/projects/:id', async (req, reply) => {
+    const id = Number(req.params.id);
+    const p = app.db.prepare(`SELECT * FROM projects WHERE id=?`).get(id);
+    if (!p || p.deleted_at) return reply.code(404).send({ error: '项目不存在' });
+    const stages = app.db.prepare(`SELECT * FROM stages WHERE project_id=? ORDER BY seq`).all(id);
+    const docItems = app.db.prepare(`SELECT * FROM doc_items WHERE project_id=? ORDER BY sort_order, id`).all(id);
+    const correspondences = app.db.prepare(`SELECT * FROM correspondences WHERE project_id=? ORDER BY occur_at DESC, id DESC`).all(id);
+    const contacts = app.db.prepare(`SELECT * FROM contacts WHERE project_id=? ORDER BY id`).all(id);
+    const handlers = app.db.prepare(`SELECT * FROM other_handlers WHERE project_id=? ORDER BY sort_order, id`).all(id);
+    const fees = app.db.prepare(`SELECT * FROM fees WHERE project_id=? ORDER BY id`).all(id);
+    const payments = app.db.prepare(`
+      SELECT pm.* FROM payments pm JOIN fees f ON f.id=pm.fee_id WHERE f.project_id=? ORDER BY pm.pay_date DESC`).all(id);
+    const attachments = app.db.prepare(`SELECT * FROM attachments WHERE project_id=? ORDER BY uploaded_at DESC`).all(id);
+
+    return { project: mapProject(p, new Map([[p.id, handlers]])), stages, docItems, correspondences, contacts, handlers, fees, payments, attachments };
+  });
+
+  // ---------- 新建（FR-PRJ-03，AC-4.1 委托+时限自动算） ----------
+  app.post('/api/projects', async (req, reply) => {
+    const b = req.body || {};
+    if (!b.name || !String(b.name).trim()) return reply.code(400).send({ error: '项目名称必填' });
+    if (b.entrust_date && !d.isValidDate(b.entrust_date)) return reply.code(400).send({ error: '委托时间格式不正确' });
+    if (b.deadline_date && !d.isValidDate(b.deadline_date)) return reply.code(400).send({ error: '应完成日期格式不正确' });
+
+    const now = d.nowStr();
+    let deadline = b.deadline_date || null;
+    const days = b.deadline_days != null && b.deadline_days !== '' ? Number(b.deadline_days) : null;
+    if (!deadline && b.entrust_date && days != null) {
+      deadline = d.calcDeadline(b.entrust_date, days);   // AC-4.1
+    }
+
+    const id = app.db.transaction(() => {
+      const code = (b.code && String(b.code).trim()) ? String(b.code).trim() : svc.nextCode(app.db);
+      const r = app.db.prepare(`
+        INSERT INTO projects(code,name,project_type,report_no,region,client_unit,build_unit,construct_unit,
+          entrust_date,deadline_days,deadline_date,submit_cents,audit_cents,area_m2,status,is_bad_debt,remark,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        code, b.name.trim(), b.project_type || null, b.report_no || null, b.region || null,
+        b.client_unit || null, b.build_unit || null, b.construct_unit || null,
+        b.entrust_date || null, days, deadline,
+        m.parseYuan(b.submit_amount) , m.parseYuan(b.audit_amount), b.area_m2 != null && b.area_m2 !== '' ? Number(b.area_m2) : null,
+        b.status || '进行中', b.is_bad_debt ? 1 : 0, b.remark || null, now, now);
+      const pid = Number(r.lastInsertRowid);
+      // 自动生成六阶段并排期
+      const stages = svc.generateStages(app.db, pid, b.entrust_date || null, days);
+      if (stages.length) {
+        app.db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(stages[0].id, pid);
+      }
+      // 可选套用资料模板
+      if (b.apply_doc_template) svc.applyDocTemplate(app.db, pid, b.project_type);
+      activity.log(app.db, pid, 'create', '新建项目');
+      return pid;
+    })();
+
+    return { id };
+  });
+
+  // ---------- 编辑（PRJ-04 / DET-04） ----------
+  app.patch('/api/projects/:id', async (req, reply) => {
+    const id = Number(req.params.id);
+    const p = app.db.prepare(`SELECT * FROM projects WHERE id=?`).get(id);
+    if (!p || p.deleted_at) return reply.code(404).send({ error: '项目不存在' });
+    const b = req.body || {};
+    if (b.entrust_date && !d.isValidDate(b.entrust_date)) return reply.code(400).send({ error: '委托时间格式不正确' });
+    const now = d.nowStr();
+    const cur = p;
+    const next = {
+      name: b.name !== undefined ? String(b.name).trim() : cur.name,
+      project_type: b.project_type !== undefined ? b.project_type : cur.project_type,
+      report_no: b.report_no !== undefined ? b.report_no : cur.report_no,
+      region: b.region !== undefined ? b.region : cur.region,
+      client_unit: b.client_unit !== undefined ? b.client_unit : cur.client_unit,
+      build_unit: b.build_unit !== undefined ? b.build_unit : cur.build_unit,
+      construct_unit: b.construct_unit !== undefined ? b.construct_unit : cur.construct_unit,
+      entrust_date: b.entrust_date !== undefined ? b.entrust_date : cur.entrust_date,
+      deadline_days: b.deadline_days !== undefined ? (b.deadline_days === '' ? null : Number(b.deadline_days)) : cur.deadline_days,
+      submit_cents: b.submit_amount !== undefined ? m.parseYuan(b.submit_amount) : cur.submit_cents,
+      audit_cents: b.audit_amount !== undefined ? m.parseYuan(b.audit_amount) : cur.audit_cents,
+      area_m2: b.area_m2 !== undefined ? (b.area_m2 === '' ? null : Number(b.area_m2)) : cur.area_m2,
+      status: b.status !== undefined ? b.status : cur.status,
+      remark: b.remark !== undefined ? b.remark : cur.remark,
+      code: b.code !== undefined ? (b.code === '' ? null : String(b.code).trim()) : cur.code,
+      updated_at: now,
+    };
+    if (!next.name) return reply.code(400).send({ error: '项目名称必填' });
+    // 时限重算
+    if (b.deadline_date !== undefined) {
+      next.deadline_date = b.deadline_date || null;
+    } else if (next.entrust_date && next.deadline_days != null && (b.entrust_date !== undefined || b.deadline_days !== undefined)) {
+      next.deadline_date = d.calcDeadline(next.entrust_date, next.deadline_days);
+    } else if (b.deadline_date === undefined) {
+      next.deadline_date = cur.deadline_date;
+    }
+    app.db.prepare(`
+      UPDATE projects SET code=?,name=?,project_type=?,report_no=?,region=?,client_unit=?,build_unit=?,construct_unit=?,
+        entrust_date=?,deadline_days=?,deadline_date=?,submit_cents=?,audit_cents=?,area_m2=?,status=?,remark=?,updated_at=?
+      WHERE id=?`).run(next.code, next.name, next.project_type, next.report_no, next.region, next.client_unit, next.build_unit,
+        next.construct_unit, next.entrust_date, next.deadline_days, next.deadline_date, next.submit_cents, next.audit_cents,
+        next.area_m2, next.status, next.remark, now, id);
+    activity.log(app.db, id, 'edit', '编辑项目');
+    return { ok: true };
+  });
+
+  // ---------- 软删除 / 还原（FR-PRJ-04 / FR-SET-08 / R5） ----------
+  app.delete('/api/projects/:id', async (req, reply) => {
+    const id = Number(req.params.id);
+    const p = app.db.prepare(`SELECT * FROM projects WHERE id=?`).get(id);
+    if (!p || p.deleted_at) return reply.code(404).send({ error: '项目不存在' });
+    app.db.prepare(`UPDATE projects SET deleted_at=? WHERE id=?`).run(d.nowStr(), id);
+    activity.log(app.db, id, 'delete', '删除项目（进回收站）');
+    return { ok: true };
+  });
+
+  app.post('/api/projects/:id/restore', async (req, reply) => {
+    const id = Number(req.params.id);
+    const p = app.db.prepare(`SELECT * FROM projects WHERE id=?`).get(id);
+    if (!p) return reply.code(404).send({ error: '项目不存在' });
+    app.db.prepare(`UPDATE projects SET deleted_at=NULL, updated_at=? WHERE id=?`).run(d.nowStr(), id);
+    activity.log(app.db, id, 'restore', '还原项目');
+    return { ok: true };
+  });
+
+  // ---------- 阶段推进（看板拖拽，FR-PRJ-02 / R15 / AC-4.5） ----------
+  app.post('/api/projects/:id/stage', async (req, reply) => {
+    const id = Number(req.params.id);
+    const targetId = Number((req.body || {}).stage_id);
+    const p = app.db.prepare(`SELECT * FROM projects WHERE id=?`).get(id);
+    if (!p || p.deleted_at) return reply.code(404).send({ error: '项目不存在' });
+    const target = app.db.prepare(`SELECT * FROM stages WHERE id=? AND project_id=?`).get(targetId, id);
+    if (!target) return reply.code(400).send({ error: '目标阶段不存在' });
+
+    app.db.transaction(() => {
+      const tseq = target.seq;
+      // C3：目标之前的未完成阶段一并标记完成；目标本身进行中；其后未开始
+      app.db.prepare(`UPDATE stages SET status='已完成', actual_date=?
+                      WHERE project_id=? AND seq < ? AND status <> '已完成'`).run(d.today(), id, tseq);
+      app.db.prepare(`UPDATE stages SET status='进行中', actual_date=NULL WHERE id=?`).run(targetId);
+      app.db.prepare(`UPDATE stages SET status='未开始', actual_date=NULL
+                      WHERE project_id=? AND seq > ?`).run(id, tseq);
+      app.db.prepare(`UPDATE projects SET current_stage_id=?, updated_at=? WHERE id=?`).run(targetId, d.nowStr(), id);
+      const maxSeq = app.db.prepare(`SELECT MAX(seq) m FROM stages WHERE project_id=?`).get(id).m;
+      if (tseq >= maxSeq) {
+        app.db.prepare(`UPDATE projects SET status='已完成', updated_at=? WHERE id=?`).run(d.nowStr(), id);
+      } else {
+        app.db.prepare(`UPDATE projects SET status='进行中', updated_at=? WHERE id=?`).run(d.nowStr(), id);
+      }
+    })();
+    activity.log(app.db, id, 'stage', `推进到「${target.name}」`);
+    return { ok: true };
+  });
+
+  // ---------- 坏账开关（FR-PRJ-13 / DET-09 / R14 / AC-2.8~2.10） ----------
+  app.patch('/api/projects/:id/bad-debt', async (req, reply) => {
+    const id = Number(req.params.id);
+    const p = app.db.prepare(`SELECT * FROM projects WHERE id=?`).get(id);
+    if (!p || p.deleted_at) return reply.code(404).send({ error: '项目不存在' });
+    const flag = (req.body || {}).is_bad_debt ? 1 : 0;
+    app.db.prepare(`UPDATE projects SET is_bad_debt=?, bad_debt_at=?, updated_at=? WHERE id=?`)
+      .run(flag, flag ? d.nowStr() : null, d.nowStr(), id);
+    activity.log(app.db, id, flag ? 'bad_debt' : 'unbad', flag ? '标记坏账' : '取消坏账');
+    return { ok: true, is_bad_debt: flag === 1 };
+  });
+
+  // ---------- 回收站（FR-SET-08） ----------
+  app.get('/api/projects/recycle', async () => {
+    const rows = app.db.prepare(`SELECT id,name,code,deleted_at FROM projects WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC`).all();
+    return { items: rows };
+  });
+};
+
+module.exports = { routes };

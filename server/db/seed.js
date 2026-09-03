@@ -1,0 +1,119 @@
+'use strict';
+
+// 字典默认值（PRD 附录 A）
+
+const now = require('../lib/date.js').nowStr;
+
+const DEFAULT_DICT = [
+  // 项目类型
+  ['project_type', '预算编制'],
+  ['project_type', '预算审核'],
+  ['project_type', '结算编制'],
+  ['project_type', '结算审核'],
+  // 项目状态
+  ['project_status', '进行中'],
+  ['project_status', '已完成'],
+  ['project_status', '已归档'],
+  ['project_status', '已终止'],
+  // 专业类别（Q6）
+  ['major_type', '土建'],
+  ['major_type', '安装'],
+  ['major_type', '市政'],
+  ['major_type', '园林'],
+  ['major_type', '装饰'],
+  ['major_type', '智能化'],
+  ['major_type', '其他'],
+  // 阶段模板（含工期权重，C3）
+  ['stage_tpl', '委托', 5],
+  ['stage_tpl', '收资', 20],
+  ['stage_tpl', '编制', 45],
+  ['stage_tpl', '复核', 15],
+  ['stage_tpl', '出具', 10],
+  ['stage_tpl', '归档', 5],
+  // 附件分类
+  ['attach_cat', '报告'],
+  ['attach_cat', '合同'],
+  ['attach_cat', '图纸'],
+  ['attach_cat', '资料'],
+  ['attach_cat', '其他'],
+];
+
+/** 按阶段模板权重把总工期分配到各阶段（PRD 5.2 / 附录 A） */
+function planStageDates(entrustDate, deadlineDays, stages) {
+  const { addDays } = require('../lib/date.js');
+  const total = stages.reduce((a, s) => a + (s.weight || 0), 0);
+  let acc = 0;
+  return stages.map((s) => {
+    acc += s.weight || 0;
+    const days = total > 0 ? Math.round(deadlineDays * acc / total) : 0;
+    return { ...s, plan_date: addDays(entrustDate, days) };
+  });
+}
+
+function seedDict(db) {
+  const exist = db.prepare(`SELECT COUNT(*) c FROM dict_items`).get().c;
+  if (exist > 0) return;
+  const ins = db.prepare(`INSERT INTO dict_items(category,value,weight,sort_order,created_at)
+                          VALUES(?,?,?,?,?)`);
+  let i = 0;
+  const tx = db.transaction(() => {
+    for (const row of DEFAULT_DICT) {
+      const [cat, val, weight] = row;
+      ins.run(cat, val, weight ?? null, i++, now());
+    }
+  });
+  tx();
+}
+
+// ---------- 示例数据（FR-SET-09 / AC-8.5/8.6） ----------
+const DEMO_BATCH = '__demo__';
+
+/** 首次启动无项目时生成 5 条示例：1 超期 / 1 临期 / 1 坏账 / 2 常规 */
+function seedDemo(db) {
+  const { addDays, today, nowStr } = require('../lib/date.js');
+  const svc = require('../lib/projectService.js');
+  const exist = db.prepare(`SELECT COUNT(*) c FROM projects WHERE import_batch=?`).get(DEMO_BATCH).c;
+  if (exist > 0) return 0;
+
+  const demo = [
+    { name: '示例·人民医院综合楼结算审核', type: '结算审核', region: '高新区', client: '市人民医院', entrust: addDays(today(), -25), days: 20, submit: 58000000, audit: 51200000, area: 32000, status: '进行中' },
+    { name: '示例·市政道路工程预算编制', type: '预算编制', region: '经开区', client: '城投集团', entrust: addDays(today(), -3), days: 12, submit: null, audit: null, area: null, status: '进行中' },
+    { name: '示例·商业综合体预算审核（坏账）', type: '预算审核', region: '高新区', client: '某置业公司', entrust: addDays(today(), -60), days: 30, submit: 120000000, audit: 108000000, area: 60000, status: '已终止', bad: true },
+    { name: '示例·学校教学楼结算编制', type: '结算编制', region: '城东片区', client: '教育局', entrust: addDays(today(), -10), days: 25, submit: null, audit: null, area: 15000, status: '进行中' },
+    { name: '示例·老旧小区改造概算审核', type: '预算审核', region: '城西片区', client: '住建局', entrust: addDays(today(), -40), days: 15, submit: 30000000, audit: 28600000, area: 22000, status: '已完成' },
+  ];
+
+  const insP = db.prepare(`INSERT INTO projects(code,name,project_type,region,client_unit,entrust_date,deadline_days,deadline_date,
+      submit_cents,audit_cents,area_m2,status,is_bad_debt,bad_debt_at,import_batch,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const insFee = db.prepare(`INSERT INTO fees(project_id,fee_name,calc_mode,fee_cents) VALUES(?,?,?,?)`);
+
+  let n = 0;
+  db.transaction(() => {
+    for (const s of demo) {
+      const code = svc.nextCode(db);
+      const deadline = s.entrust && s.days ? addDays(s.entrust, s.days) : null;
+      const r = insP.run(code, s.name, s.type, s.region, s.client, s.entrust, s.days, deadline,
+        s.submit != null ? s.submit * 100 : null, s.audit != null ? s.audit * 100 : null, s.area,
+        s.status, s.bad ? 1 : 0, s.bad ? nowStr() : null, DEMO_BATCH, nowStr(), nowStr());
+      const pid = Number(r.lastInsertRowid);
+      const stages = svc.generateStages(db, pid, s.entrust, s.days);
+      if (stages.length) db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(stages[0].id, pid);
+      if (s.audit != null) {
+        // 示例收费：结算/预算审核按核减提成 5% 计一笔
+        const cut = (s.submit - s.audit) * 100;
+        insFee.run(pid, s.type.includes('编制') ? '编制咨询费' : '审核咨询费', 'cut_rate', Math.round(cut * 0.05));
+      }
+      n++;
+    }
+  })();
+  return n;
+}
+
+function clearDemo(db) {
+  const n = db.prepare(`SELECT COUNT(*) c FROM projects WHERE import_batch=?`).get(DEMO_BATCH).c;
+  db.prepare(`DELETE FROM projects WHERE import_batch=?`).run(DEMO_BATCH);
+  return n;
+}
+
+module.exports = { DEFAULT_DICT, seedDict, planStageDates, seedDemo, clearDemo, DEMO_BATCH };

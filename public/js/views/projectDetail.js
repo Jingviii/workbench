@@ -1,0 +1,245 @@
+'use strict';
+
+// 项目详情（FR-DET-* / FR-STG-* / FR-DOC-* / FR-FEE-* / FR-ATT-*）
+
+import { api } from '../api.js';
+import { state } from '../state.js';
+import { esc, dash } from '../util/dom.js';
+import { fmt, fmtY } from '../util/money.js';
+import { md } from '../util/date.js';
+import { openModal } from '../components/modal.js';
+import { toast, err } from '../components/toast.js';
+
+const refresh = () => window.__zj && window.__zj.refreshAll();
+
+export async function load(params) {
+  state.currentProject = await api(`/api/projects/${params.id}`);
+}
+
+async function reload(id) { await load({ id }); refresh(); }
+
+export function render(viewEl, params) {
+  const d = state.currentProject;
+  if (!d) { viewEl.innerHTML = `<div class="empty">项目不存在</div>`; return; }
+  const p = d.project;
+  const tab = params.tab || 'overview';
+
+  const cut = p.cut_cents != null ? fmt(p.cut_cents) : '—';
+  const cutRate = p.cut_rate != null ? p.cut_rate + '%' : '—';
+
+  viewEl.innerHTML = `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
+        <div>
+          <div style="font-size:18px;font-weight:500">${esc(p.name)} ${p.is_bad_debt ? '<span class="badge gray">坏账</span>' : ''}</div>
+          <div style="color:var(--text-3);font-size:12px">${esc(dash(p.code))} · ${esc(dash(p.project_type))} · ${esc(dash(p.region))}</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-sm" data-action="edit">编辑</button>
+          <button class="btn btn-sm" data-action="baddebt">${p.is_bad_debt ? '取消坏账' : '标记坏账'}</button>
+          <button class="btn btn-sm btn-danger" data-action="delete">删除</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:14px;margin:14px 0 0;flex-wrap:wrap">
+        <a class="link" data-tab="overview" href="#/projects/${p.id}/overview">概览</a>
+        <a class="link" data-tab="stages" href="#/projects/${p.id}/stages">进度节点</a>
+        <a class="link" data-tab="docs" href="#/projects/${p.id}/docs">资料与往来</a>
+        <a class="link" data-tab="fees" href="#/projects/${p.id}/fees">收费与扫描件</a>
+      </div>
+    </div>
+    <div id="tabBody"></div>`;
+
+  const tabBody = viewEl.querySelector('#tabBody');
+  if (tab === 'stages') renderStages(tabBody, p, d);
+  else if (tab === 'docs') renderDocs(tabBody, p, d);
+  else if (tab === 'fees') renderFees(tabBody, p, d);
+  else renderOverview(tabBody, p, d);
+
+  viewEl.querySelector('[data-action="edit"]').addEventListener('click', async () => {
+    const { openProjectModal } = await import('./projects.js');
+    openProjectModal(p.id);
+  });
+  viewEl.querySelector('[data-action="baddebt"]').addEventListener('click', async () => {
+    await api(`/api/projects/${p.id}/bad-debt`, { method: 'PATCH', body: { is_bad_debt: !p.is_bad_debt } });
+    toast('已更新坏账标记'); reload(p.id);
+  });
+  viewEl.querySelector('[data-action="delete"]').addEventListener('click', async () => {
+    if (!confirm('确定删除该项目？可到「数据与设置 → 回收站」还原')) return;
+    await api(`/api/projects/${p.id}`, { method: 'DELETE' });
+    location.hash = '#/projects';
+  });
+}
+
+function progressBar(p, stages) {
+  const done = stages.filter((s) => s.status === '已完成').length;
+  const total = stages.length || 1;
+  const labels = stages.map((s) => `<span class="${s.status === '已完成' ? 'done' : (s.id === p.current_stage_id ? 'current' : '')}">${esc(s.name)}</span>`).join('');
+  const bars = stages.map((s) => `<div class="step ${s.status === '已完成' ? 'done' : (s.id === p.current_stage_id ? 'current' : '')}"></div>`).join('');
+  return `<div class="progress">${bars}</div><div class="progress-labels">${labels}</div><div style="color:var(--text-3);font-size:12px;margin-top:6px">已完成 ${done}/${stages.length} 阶段</div>`;
+}
+
+function renderOverview(el, p, d) {
+  const row = (label, val) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)"><span style="color:var(--text-2)">${label}</span><span>${val}</span></div>`;
+  const handlers = d.handlers.length ? d.handlers.map((h) => `${esc(dash(h.major_type))}:${esc(h.handler_name)}`).join('、') : '—';
+  el.innerHTML = `<div class="grid grid-2">
+    <div class="card"><div class="card-head"><h2>基础信息</h2></div>
+      ${row('报告文号', esc(dash(p.report_no)))}
+      ${row('委托单位', esc(dash(p.client_unit)))}
+      ${row('建设单位', esc(dash(p.build_unit)))}
+      ${row('施工单位', esc(dash(p.construct_unit)))}
+      ${row('委托时间', md(p.entrust_date))}
+      ${row('应完成日期', md(p.deadline_date))}
+      ${row('其他专业经办', handlers)}
+    </div>
+    <div class="card"><div class="card-head"><h2>造价数据</h2></div>
+      ${row('送审造价', p.submit_cents != null ? fmtY(p.submit_cents) : '—')}
+      ${row('审定造价', p.audit_cents != null ? fmtY(p.audit_cents) : '—')}
+      ${row('核减额', cut)}
+      ${row('核减率', cutRate)}
+      ${row('单方造价', p.unit_price != null ? p.unit_price + ' 元/m²' : '—')}
+      ${row('建筑面积', p.area_m2 != null ? p.area_m2 + ' m²' : '—')}
+    </div>
+    <div class="card" style="grid-column:1/-1"><div class="card-head"><h2>进度</h2></div>${progressBar(p, d.stages)}</div>
+  </div>`;
+}
+
+function renderStages(el, p, d) {
+  const rows = d.stages.map((s) => `
+    <tr>
+      <td>${esc(s.name)}</td>
+      <td>${md(s.plan_date)}</td>
+      <td>${md(s.actual_date)}</td>
+      <td><span class="badge ${s.status === '已完成' ? 'green' : (s.id === p.current_stage_id ? 'orange' : '')}">${esc(s.status)}</span></td>
+      <td>
+        <button class="btn btn-sm" data-done="${s.id}" data-status="${s.status}">${s.status === '已完成' ? '撤销' : '完成'}</button>
+        <button class="btn btn-sm" data-join="${s.id}">加入今日</button>
+      </td>
+    </tr>`).join('');
+  el.innerHTML = `<div class="card">
+    <div class="card-head"><h2>进度节点</h2><button class="btn btn-sm" data-add>+ 节点</button></div>
+    <div class="table-wrap"><table class="table"><thead><tr><th>节点</th><th>计划日期</th><th>实际完成</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div>
+  </div>`;
+
+  el.querySelectorAll('[data-done]').forEach((b) => b.addEventListener('click', async () => {
+    const done = b.dataset.status !== '已完成';
+    await api(`/api/stages/${b.dataset.done}`, { method: 'PATCH', body: { status: done ? '已完成' : '进行中' } });
+    reload(p.id);
+  }));
+  el.querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', async () => {
+    await api('/api/todos/from-stage', { method: 'POST', body: { stage_id: Number(b.dataset.join) } });
+    toast('已加入今日计划'); 
+  }));
+  el.querySelector('[data-add]').addEventListener('click', () => {
+    openModal({
+      title: '新增节点',
+      body: `<div class="form-row"><label>节点名称</label><input id="s_name" class="input"></div>
+             <div class="form-row"><label>计划日期</label><input id="s_date" class="input" type="date"></div>`,
+      footer: [{ text: '取消', class: '' }, { text: '添加', class: 'btn-primary', onClick: async (close) => {
+        await api(`/api/projects/${p.id}/stages`, { method: 'POST', body: { name: document.getElementById('s_name').value, plan_date: document.getElementById('s_date').value } });
+        close(); reload(p.id);
+      } }],
+    });
+  });
+}
+
+function renderDocs(el, p, d) {
+  const docs = d.docItems.map((x) => `
+    <tr><td>${esc(x.name)} ${x.is_required ? '<span class="badge red">必需</span>' : ''}</td>
+    <td>${x.received ? '<span class="badge green">已收到</span>' : '<span class="badge orange">缺</span>'}</td>
+    <td><button class="btn btn-sm" data-doc="${x.id}" data-r="${x.received}">${x.received ? '取消' : '标记收到'}</button></td></tr>`).join('');
+  const corr = d.correspondences.slice(0, 8).map((c) => `<div style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="badge">${esc(c.direction || '')}</span> ${esc(c.summary)} <span style="color:var(--text-3);font-size:12px">${esc(String(c.occur_at).slice(0, 16))}</span></div>`).join('') || '<div class="empty">暂无往来记录</div>';
+  el.innerHTML = `<div class="grid grid-2">
+    <div class="card"><div class="card-head"><h2>资料清单</h2><button class="btn btn-sm" data-template>套用模板</button></div>
+      <div class="table-wrap"><table class="table"><thead><tr><th>资料</th><th>状态</th><th></th></tr></thead><tbody>${docs || '<tr><td colspan="3">暂无</td></tr>'}</tbody></table></div>
+    </div>
+    <div class="card"><div class="card-head"><h2>往来记录</h2><button class="btn btn-sm" data-corr>+ 记录</button></div>${corr}</div>
+  </div>`;
+  el.querySelectorAll('[data-doc]').forEach((b) => b.addEventListener('click', async () => {
+    await api(`/api/docs/${b.dataset.doc}`, { method: 'PATCH', body: { received: b.dataset.r === '0' } });
+    reload(p.id);
+  }));
+  el.querySelector('[data-template]').addEventListener('click', async () => {
+    const r = await api(`/api/projects/${p.id}/docs/apply-template`, { method: 'POST' });
+    toast(`已套用 ${r.applied} 项`); reload(p.id);
+  });
+  el.querySelector('[data-corr]').addEventListener('click', () => {
+    openModal({
+      title: '新增往来记录',
+      body: `<div class="form-row"><label>方向</label><select id="c_dir" class="input"><option>收文</option><option>发文</option></select></div>
+        <div class="form-row"><label>渠道</label><select id="c_ch" class="input">${['电话', '微信', '邮件', '现场', '其他'].map((s) => `<option>${s}</option>`).join('')}</select></div>
+        <div class="form-row"><label>对方</label><input id="c_who" class="input"></div>
+        <div class="form-row"><label>内容摘要</label><textarea id="c_sum" class="input"></textarea></div>`,
+      footer: [{ text: '取消', class: '' }, { text: '保存', class: 'btn-primary', onClick: async (close) => {
+        await api(`/api/projects/${p.id}/correspondences`, { method: 'POST', body: { direction: document.getElementById('c_dir').value, channel: document.getElementById('c_ch').value, counterpart: document.getElementById('c_who').value, summary: document.getElementById('c_sum').value } });
+        close(); reload(p.id);
+      } }],
+    });
+  });
+}
+
+function renderFees(el, p, d) {
+  const fees = d.fees.map((f) => {
+    const received = d.payments.filter((pm) => pm.fee_id === f.id).reduce((a, pm) => a + pm.amount_cents, 0);
+    const unpaid = f.fee_cents - received;
+    return `<tr><td>${esc(f.fee_name)}</td><td class="num">${fmt(f.fee_cents)}</td><td class="num">${fmt(received)}</td><td class="num" style="color:var(--red)">${fmt(unpaid)}</td>
+      <td><button class="btn btn-sm" data-pay="${f.id}">收款</button></td></tr>`;
+  }).join('');
+  const atts = d.attachments.map((a) => `<tr><td><a class="link" href="/api/attachments/${a.id}/raw" target="_blank">${esc(a.file_name)}</a></td>
+    <td>${esc(a.category || '')}</td><td>${(a.file_size / 1024).toFixed(1)}KB</td>
+    <td><button class="btn btn-sm" data-attdel="${a.id}">删除</button></td></tr>`).join('');
+  el.innerHTML = `<div class="grid grid-2">
+    <div class="card"><div class="card-head"><h2>收费</h2><button class="btn btn-sm" data-addfee>+ 费用</button></div>
+      <div class="table-wrap"><table class="table"><thead><tr><th>费用</th><th class="num">应收</th><th class="num">已收</th><th class="num">未收</th><th></th></tr></thead>
+      <tbody>${fees || '<tr><td colspan="5">暂无费用</td></tr>'}</tbody></table></div>
+    </div>
+    <div class="card"><div class="card-head"><h2>扫描件</h2><input type="file" id="attInput" multiple accept=".pdf,.jpg,.jpeg,.png" style="display:none"><button class="btn btn-sm" data-upload>上传</button></div>
+      <div class="table-wrap"><table class="table"><thead><tr><th>文件</th><th>分类</th><th>大小</th><th></th></tr></thead>
+      <tbody>${atts || '<tr><td colspan="4">暂无附件</td></tr>'}</tbody></table></div>
+    </div>
+  </div>`;
+
+  el.querySelectorAll('[data-pay]').forEach((b) => b.addEventListener('click', () => {
+    openModal({
+      title: '登记收款',
+      body: `<div class="form-row"><label>金额（元）</label><input id="p_amt" class="input" type="number" step="0.01"></div>
+        <div class="form-row"><label>方式</label><select id="p_m" class="input">${['转账', '现金', '其他'].map((s) => `<option>${s}</option>`).join('')}</select></div>`,
+      footer: [{ text: '取消', class: '' }, { text: '登记', class: 'btn-primary', onClick: async (close) => {
+        await api(`/api/fees/${b.dataset.pay}/payments`, { method: 'POST', body: { amount: document.getElementById('p_amt').value, method: document.getElementById('p_m').value } });
+        close(); reload(p.id);
+      } }],
+    });
+  }));
+  el.querySelector('[data-addfee]').addEventListener('click', () => {
+    openModal({
+      title: '新增应收费用',
+      body: `<div class="form-row"><label>费用名称</label><input id="f_name" class="input" value="咨询费"></div>
+        <div class="form-row"><label>计费方式</label><select id="f_mode" class="input"><option value="base_rate">基数费率</option><option value="cut_rate">核减提成</option><option value="fixed">固定金额</option></select></div>
+        <div class="form-row"><label>计费基数（元，基数费率时填）</label><input id="f_base" class="input" type="number" step="0.01"></div>
+        <div class="form-row"><label>费率（%，如 0.3）</label><input id="f_rate" class="input" type="number" step="0.01"></div>
+        <div class="form-row"><label>固定金额（元，固定金额时填）</label><input id="f_fixed" class="input" type="number" step="0.01"></div>`,
+      footer: [{ text: '取消', class: '' }, { text: '保存', class: 'btn-primary', onClick: async (close) => {
+        const mode = document.getElementById('f_mode').value;
+        const body = { fee_name: document.getElementById('f_name').value, calc_mode: mode };
+        if (mode === 'base_rate') { body.base_cents = document.getElementById('f_base').value; body.rate = document.getElementById('f_rate').value; }
+        else if (mode === 'cut_rate') body.rate = document.getElementById('f_rate').value;
+        else body.fee_cents = document.getElementById('f_fixed').value;
+        await api(`/api/projects/${p.id}/fees`, { method: 'POST', body });
+        close(); reload(p.id);
+      } }],
+    });
+  });
+  const attInput = el.querySelector('#attInput');
+  el.querySelector('[data-upload]').addEventListener('click', () => attInput.click());
+  attInput.addEventListener('change', async () => {
+    for (const file of attInput.files) {
+      const fd = new FormData(); fd.append('file', file);
+      await api(`/api/projects/${p.id}/attachments`, { method: 'POST', formData: fd }).catch((e) => err(e.message));
+    }
+    toast('上传完成'); reload(p.id);
+  });
+  el.querySelectorAll('[data-attdel]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('删除该附件？')) return;
+    await api(`/api/attachments/${b.dataset.attdel}`, { method: 'DELETE' });
+    reload(p.id);
+  }));
+}

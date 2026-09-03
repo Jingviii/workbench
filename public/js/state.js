@@ -1,0 +1,28 @@
+'use strict';
+
+// 全局状态。视图渲染只读这里的数据，绝不自行发请求（开发计划 5.2 三禁令）
+
+export const state = {
+  initialized: null,      // 是否已设置密码
+  attach: { ok: true, root: '', reason: null },
+  route: { name: 'home', params: {} },
+  today: null,
+
+  // 首页
+  home: null,
+
+  // 今日计划
+  planDate: null,         // 当前查看的日期
+  todos: { today: [], future: [] },
+
+  // 台账
+  projects: { items: [], total: 0 },
+  projectQuery: { q: '', status: '', type: '', region: '', client: '', bad: '', unpaid: '', missing: '', sort: 'entrust_date', dir: 'desc', view: 'list' },
+  currentProject: null,   // 详情（含子表）
+
+  // 设置
+  dicts: {},
+  backups: [],
+  storage: null,
+  imports: [],
+};

@@ -1,0 +1,207 @@
+'use strict';
+
+// 项目台账（FR-PRJ-*，列表/看板/筛选/搜索）
+
+import { api } from '../api.js';
+import { state } from '../state.js';
+import { esc, dash } from '../util/dom.js';
+import { fmt, fmtY } from '../util/money.js';
+import { md } from '../util/date.js';
+import { openModal } from '../components/modal.js';
+import { toast, err } from '../components/toast.js';
+
+const refresh = () => window.__zj && window.__zj.refreshAll();
+
+async function load() {
+  const q = state.projectQuery;
+  const usp = new URLSearchParams();
+  if (q.q) usp.set('q', q.q);
+  if (q.status) usp.set('status', q.status);
+  if (q.type) usp.set('type', q.type);
+  if (q.region) usp.set('region', q.region);
+  if (q.bad) usp.set('bad', q.bad);
+  if (q.unpaid) usp.set('unpaid', q.unpaid);
+  if (q.missing) usp.set('missing', q.missing);
+  usp.set('sort', q.sort); usp.set('dir', q.dir);
+  state.projects = await api(`/api/projects?${usp}`);
+}
+
+async function reload() { await load(); refresh(); }
+
+function statusBadge(p) {
+  if (p.is_bad_debt) return `<span class="badge gray">坏账</span>`;
+  return `<span class="badge">${esc(p.status || '')}</span>`;
+}
+
+function deadlineBadge(p) {
+  if (!p.deadline_date) return '';
+  const d = p.remaining_days;
+  if (d == null) return '';
+  if (d < 0) return `<span class="badge red">超期 ${-d} 天</span>`;
+  if (d === 0) return `<span class="badge orange">今天到期</span>`;
+  if (d <= 3) return `<span class="badge orange">${d} 天后到期</span>`;
+  return `<span class="badge">${d} 天</span>`;
+}
+
+export function render(viewEl) {
+  const items = state.projects.items || [];
+  const q = state.projectQuery;
+
+  viewEl.innerHTML = `
+    <div class="card">
+      <div class="card-head">
+        <h2>项目台账（${state.projects.total || 0}）</h2>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-sm ${q.view === 'list' ? 'btn-primary' : ''}" data-view="list">列表</button>
+          <button class="btn btn-sm ${q.view === 'board' ? 'btn-primary' : ''}" data-view="board">看板</button>
+          <button class="btn btn-primary btn-sm" data-new>+ 新建项目</button>
+        </div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+        <select class="input" data-filter="status" style="width:auto;min-height:36px">
+          <option value="">状态：全部</option>
+          ${['进行中', '已完成', '已归档', '已终止'].map((s) => `<option ${q.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+        </select>
+        <select class="input" data-filter="type" style="width:auto;min-height:36px">
+          <option value="">类型：全部</option>
+          ${['预算编制', '预算审核', '结算编制', '结算审核'].map((s) => `<option ${q.type === s ? 'selected' : ''}>${s}</option>`).join('')}
+        </select>
+        <select class="input" data-filter="bad" style="width:auto;min-height:36px">
+          <option value="">坏账：全部</option>
+          <option value="1" ${q.bad === '1' ? 'selected' : ''}>坏账</option>
+          <option value="0" ${q.bad === '0' ? 'selected' : ''}>非坏账</option>
+        </select>
+        <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-filter="unpaid" ${q.unpaid ? 'checked' : ''}>有未收款</label>
+        <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-filter="missing" ${q.missing ? 'checked' : ''}>缺资料</label>
+      </div>
+      <div id="projectContent"></div>
+    </div>`;
+
+  const content = viewEl.querySelector('#projectContent');
+  if (q.view === 'board') renderBoard(content);
+  else renderList(content);
+
+  viewEl.querySelector('[data-new]').addEventListener('click', () => openProjectModal());
+  viewEl.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+    q.view = b.dataset.view; refresh();
+  }));
+  viewEl.querySelectorAll('[data-filter]').forEach((c) => c.addEventListener('change', () => {
+    const k = c.dataset.filter;
+    if (k === 'unpaid' || k === 'missing') q[k] = c.checked ? '1' : '';
+    else q[k] = c.value;
+    reload();
+  }));
+}
+
+function renderList(container) {
+  if (!state.projects.items.length) {
+    container.innerHTML = `<div class="empty">暂无项目，点右上角「新建项目」开始</div>`;
+    return;
+  }
+  const rows = state.projects.items.map((p) => `
+    <tr>
+      <td><a class="link" href="#/projects/${p.id}">${esc(p.name)}</a></td>
+      <td>${esc(dash(p.code))}</td>
+      <td>${esc(dash(p.project_type))}</td>
+      <td>${esc(dash(p.region))}</td>
+      <td>${esc(dash(p.client_unit))}</td>
+      <td>${esc(dash(p.current_stage_name))}</td>
+      <td>${md(p.deadline_date)}${deadlineBadge(p)}</td>
+      <td class="num">${p.audit_cents != null ? fmt(p.audit_cents) : '—'}</td>
+      <td>${statusBadge(p)}</td>
+    </tr>`).join('');
+  container.innerHTML = `<div class="table-wrap"><table class="table">
+    <thead><tr>
+      <th>项目名称</th><th>编号</th><th>类型</th><th>区域</th><th>委托单位</th><th>当前阶段</th><th>应完成</th><th class="num">审定造价</th><th>状态</th>
+    </tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function renderBoard(container) {
+  container.innerHTML = `<div class="empty">加载看板…</div>`;
+  api('/api/projects/board').then((b) => {
+    container.innerHTML = `<div class="board">${b.columns.map((col) => `
+      <div class="board-col" data-stage="${esc(col.name)}">
+        <h3>${esc(col.name)} <span style="color:var(--text-3)">${col.projects.length}</span></h3>
+        ${col.projects.map((p) => `
+          <div class="board-card ${p.remaining_days < 0 ? 'overdue' : (p.remaining_days <= 3 ? 'duesoon' : '')}" draggable="true" data-id="${p.id}">
+            <div class="name"><a class="link" href="#/projects/${p.id}">${esc(p.name)}</a></div>
+            <div class="meta">${esc(dash(p.client_unit))}${p.remaining_days != null ? ` · ${p.remaining_days < 0 ? '超' + -p.remaining_days + '天' : p.remaining_days + '天'}` : ''}</div>
+          </div>`).join('')}
+      </div>`).join('')}</div>`;
+    // 拖拽推进阶段
+    let dragId = null;
+    container.querySelectorAll('.board-card').forEach((card) => {
+      card.addEventListener('dragstart', () => { dragId = card.dataset.id; });
+    });
+    container.querySelectorAll('.board-col').forEach((col) => {
+      col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('drag-over'); });
+      col.addEventListener('dragleave', () => col.classList.remove('drag-over'));
+      col.addEventListener('drop', async (e) => {
+        e.preventDefault(); col.classList.remove('drag-over');
+        if (!dragId) return;
+        const stageName = col.dataset.stage;
+        // 找该项目的目标 stage id
+        const det = await api(`/api/projects/${dragId}`);
+        const stage = det.stages.find((s) => s.name === stageName);
+        if (!stage) return;
+        await api(`/api/projects/${dragId}/stage`, { method: 'POST', body: { stage_id: stage.id } });
+        toast('已推进阶段');
+        reload();
+      });
+    });
+  }).catch((e) => { container.innerHTML = `<div class="empty">看板加载失败：${e.message}</div>`; });
+}
+
+export function openProjectModal(id) {
+  const isEdit = !!id;
+  const p = state.projects.items.find((x) => x.id === id);
+  const f = (k) => (isEdit && p ? (p[k] ?? '') : '');
+  openModal({
+    title: isEdit ? '编辑项目' : '新建项目',
+    body: `
+      <div class="form-grid">
+        <div class="form-row" style="grid-column:1/-1"><label>项目名称 <span class="req">*</span></label><input id="f_name" class="input" value="${esc(f('name'))}"></div>
+        <div class="form-row"><label>项目编号（留空自动生成）</label><input id="f_code" class="input" value="${esc(f('code'))}"></div>
+        <div class="form-row"><label>项目类型</label><select id="f_type" class="input"><option value="">—</option>${['预算编制', '预算审核', '结算编制', '结算审核'].map((s) => `<option ${f('project_type') === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+        <div class="form-row"><label>报告文号</label><input id="f_report" class="input" value="${esc(f('report_no'))}"></div>
+        <div class="form-row"><label>项目区域</label><input id="f_region" class="input" value="${esc(f('region'))}"></div>
+        <div class="form-row"><label>委托单位</label><input id="f_client" class="input" value="${esc(f('client_unit'))}"></div>
+        <div class="form-row"><label>建设单位</label><input id="f_build" class="input" value="${esc(f('build_unit'))}"></div>
+        <div class="form-row"><label>施工单位</label><input id="f_construct" class="input" value="${esc(f('construct_unit'))}"></div>
+        <div class="form-row"><label>委托时间</label><input id="f_entrust" class="input" type="date" value="${f('entrust_date')}"></div>
+        <div class="form-row"><label>时限（天）</label><input id="f_days" class="input" type="number" value="${f('deadline_days')}"></div>
+        <div class="form-row"><label>送审造价（元）</label><input id="f_submit" class="input" value="${p && p.submit_cents != null ? (p.submit_cents / 100) : ''}"></div>
+        <div class="form-row"><label>审定造价（元）</label><input id="f_audit" class="input" value="${p && p.audit_cents != null ? (p.audit_cents / 100) : ''}"></div>
+        <div class="form-row"><label>建筑面积（m²）</label><input id="f_area" class="input" value="${f('area_m2')}"></div>
+        <div class="form-row"><label>项目状态</label><select id="f_status" class="input">${['进行中', '已完成', '已归档', '已终止'].map((s) => `<option ${f('status') === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+        <div class="form-row" style="grid-column:1/-1"><label>备注</label><textarea id="f_remark" class="input">${esc(f('remark'))}</textarea></div>
+      </div>`,
+    footer: [
+      { text: '取消', class: '' },
+      { text: '保存', class: 'btn-primary', onClick: async (close) => {
+        const body = {
+          name: document.getElementById('f_name').value.trim(),
+          code: document.getElementById('f_code').value.trim(),
+          project_type: document.getElementById('f_type').value,
+          report_no: document.getElementById('f_report').value.trim(),
+          region: document.getElementById('f_region').value.trim(),
+          client_unit: document.getElementById('f_client').value.trim(),
+          build_unit: document.getElementById('f_build').value.trim(),
+          construct_unit: document.getElementById('f_construct').value.trim(),
+          entrust_date: document.getElementById('f_entrust').value,
+          deadline_days: document.getElementById('f_days').value,
+          submit_amount: document.getElementById('f_submit').value,
+          audit_amount: document.getElementById('f_audit').value,
+          area_m2: document.getElementById('f_area').value,
+          status: document.getElementById('f_status').value,
+          remark: document.getElementById('f_remark').value.trim(),
+        };
+        try {
+          if (isEdit) await api(`/api/projects/${id}`, { method: 'PATCH', body });
+          else await api('/api/projects', { method: 'POST', body });
+          close(); toast('已保存'); reload();
+        } catch (e) { err(e.message); }
+      } },
+    ],
+  });
+}

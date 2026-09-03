@@ -1,0 +1,219 @@
+-- 造价个人工作台 数据库结构（schema_version = 1）
+-- 约定：金额一律存「分」(INTEGER *_cents)；日期存 TEXT 'YYYY-MM-DD'（本地时间）；删除走软删除
+
+PRAGMA journal_mode = WAL;
+
+CREATE TABLE IF NOT EXISTS meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token      TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+  ip           TEXT PRIMARY KEY,
+  fail_count   INTEGER NOT NULL DEFAULT 0,
+  locked_until TEXT,
+  updated_at   TEXT NOT NULL
+);
+
+-- 统一字典：project_type|project_status|major_type|stage_tpl|doc_tpl|region|unit
+CREATE TABLE IF NOT EXISTS dict_items (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  category   TEXT NOT NULL,
+  value      TEXT NOT NULL,
+  parent     TEXT,
+  weight     REAL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_dict_cat ON dict_items(category, sort_order);
+
+CREATE TABLE IF NOT EXISTS projects (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  code             TEXT,
+  name             TEXT NOT NULL,
+  project_type     TEXT,
+  report_no        TEXT,
+  region           TEXT,
+  client_unit      TEXT,
+  build_unit       TEXT,
+  construct_unit   TEXT,
+  entrust_date     TEXT,
+  deadline_days    INTEGER,
+  deadline_date    TEXT,
+  submit_cents     INTEGER,
+  audit_cents      INTEGER,
+  area_m2          REAL,
+  status           TEXT NOT NULL DEFAULT '进行中',
+  is_bad_debt      INTEGER NOT NULL DEFAULT 0,
+  bad_debt_at      TEXT,
+  current_stage_id INTEGER,
+  import_batch     TEXT,
+  remark           TEXT,
+  deleted_at       TEXT,
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_prj_status   ON projects(status, deleted_at);
+CREATE INDEX IF NOT EXISTS idx_prj_deadline ON projects(deadline_date);
+CREATE INDEX IF NOT EXISTS idx_prj_type     ON projects(project_type);
+CREATE INDEX IF NOT EXISTS idx_prj_region   ON projects(region);
+CREATE INDEX IF NOT EXISTS idx_prj_baddebt  ON projects(is_bad_debt);
+CREATE INDEX IF NOT EXISTS idx_prj_batch    ON projects(import_batch);
+
+CREATE TABLE IF NOT EXISTS stages (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id  INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,
+  seq         INTEGER NOT NULL,
+  plan_date   TEXT,
+  actual_date TEXT,
+  status      TEXT NOT NULL DEFAULT '未开始',
+  is_key      INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_stg_project ON stages(project_id, seq);
+
+CREATE TABLE IF NOT EXISTS doc_items (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id    INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name          TEXT NOT NULL,
+  is_required   INTEGER NOT NULL DEFAULT 1,
+  received      INTEGER NOT NULL DEFAULT 0,
+  received_date TEXT,
+  from_whom     TEXT,
+  remark        TEXT,
+  sort_order    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_doc_project ON doc_items(project_id, sort_order);
+
+CREATE TABLE IF NOT EXISTS correspondences (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id  INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  occur_at    TEXT NOT NULL,
+  direction   TEXT,
+  channel     TEXT,
+  counterpart TEXT,
+  summary     TEXT NOT NULL,
+  need_reply  INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_cor_project ON correspondences(project_id, occur_at DESC);
+
+CREATE TABLE IF NOT EXISTS contacts (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  unit       TEXT,
+  role       TEXT,
+  phone      TEXT,
+  wechat     TEXT,
+  email      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_con_project ON contacts(project_id);
+
+-- 其他专业经办（Q6 子表）
+CREATE TABLE IF NOT EXISTS other_handlers (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  major_type   TEXT,
+  handler_name TEXT NOT NULL,
+  remark       TEXT,
+  sort_order   INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_oh_project ON other_handlers(project_id, sort_order);
+
+-- 应收费用（无发票表）
+CREATE TABLE IF NOT EXISTS fees (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id  INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  fee_name    TEXT NOT NULL,
+  calc_mode   TEXT NOT NULL,
+  base_cents  INTEGER,
+  rate        REAL,
+  fee_cents   INTEGER NOT NULL DEFAULT 0,
+  due_date    TEXT,
+  remark      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_fee_project ON fees(project_id);
+
+CREATE TABLE IF NOT EXISTS payments (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  fee_id       INTEGER NOT NULL REFERENCES fees(id) ON DELETE CASCADE,
+  pay_date     TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  method       TEXT,
+  remark       TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_pay_fee ON payments(fee_id, pay_date DESC);
+
+-- 扫描件（stored_path 为相对路径）
+CREATE TABLE IF NOT EXISTS attachments (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id  INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  file_name   TEXT NOT NULL,
+  stored_path TEXT NOT NULL,
+  file_size   INTEGER NOT NULL,
+  file_type   TEXT NOT NULL,
+  category    TEXT,
+  uploaded_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_att_project ON attachments(project_id, uploaded_at DESC);
+
+CREATE TABLE IF NOT EXISTS todos (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  title       TEXT NOT NULL,
+  plan_date   TEXT NOT NULL,
+  source_type TEXT NOT NULL,
+  source_id   INTEGER,
+  project_id  INTEGER,
+  due_date    TEXT,
+  done        INTEGER NOT NULL DEFAULT 0,
+  done_at     TEXT,
+  sort_order  INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_todo_stage ON todos(source_type, source_id)
+  WHERE source_type = 'stage';
+CREATE INDEX IF NOT EXISTS idx_todo_plan ON todos(plan_date, done);
+
+CREATE TABLE IF NOT EXISTS notes (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  content    TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS activity_logs (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER,
+  action     TEXT NOT NULL,
+  detail     TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_act_time ON activity_logs(created_at DESC);
+
+-- 导入批次（v1.5）
+CREATE TABLE IF NOT EXISTS import_batches (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  batch_no    TEXT NOT NULL UNIQUE,
+  file_name   TEXT,
+  imported    INTEGER NOT NULL DEFAULT 0,
+  skipped     INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL,
+  revoked_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_prj_import_batch ON projects(import_batch);
+
+-- 附件迁移状态（断点续传）
+CREATE TABLE IF NOT EXISTS migration_state (
+  id          INTEGER PRIMARY KEY CHECK (id = 1),
+  from_root   TEXT NOT NULL,
+  to_root     TEXT NOT NULL,
+  total_files INTEGER NOT NULL,
+  done_files  INTEGER NOT NULL DEFAULT 0,
+  status      TEXT NOT NULL,
+  started_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);

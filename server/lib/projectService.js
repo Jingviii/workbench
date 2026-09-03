@@ -1,0 +1,105 @@
+'use strict';
+
+// 项目业务服务：编号生成、阶段自动排期、资料模板套用、派生字段
+// 供 projects 路由与导入模块复用（保持口径唯一）
+
+const d = require('./date.js');
+const m = require('./money.js');
+
+/** 生成项目编号 XM-YYYYMM-NNN（PRD 5.1 / 附录 D Q1） */
+function nextCode(db) {
+  const ym = d.today().slice(0, 7).replace('-', '');
+  const row = db.prepare(`
+    SELECT code FROM projects
+    WHERE code LIKE ? ORDER BY code DESC LIMIT 1`).get(`XM-${ym}-%`);
+  let n = 1;
+  if (row && row.code) {
+    const last = Number(row.code.split('-').pop());
+    if (Number.isFinite(last)) n = last + 1;
+  }
+  return `XM-${ym}-${String(n).padStart(3, '0')}`;
+}
+
+/** 阶段模板（含权重，按 sort_order） */
+function stageTemplate(db) {
+  return db.prepare(`SELECT value, weight FROM dict_items
+                     WHERE category='stage_tpl' ORDER BY sort_order`).all();
+}
+
+/** 项目类型对应的资料模板 */
+function docTemplate(db, projectType) {
+  return db.prepare(`SELECT value FROM dict_items
+                     WHERE category='doc_tpl' AND parent=? ORDER BY sort_order`).all(projectType);
+}
+
+/**
+ * 为项目生成六阶段并排期（PRD 5.2 / 附录 A，AC-3.3 关联）
+ * 委托时间 + 时限 -> 按权重分配 plan_date；缺任一则 plan_date 为空
+ */
+function generateStages(db, projectId, entrustDate, deadlineDays) {
+  const tpl = stageTemplate(db);
+  if (tpl.length === 0) return [];
+  const total = tpl.reduce((a, s) => a + (s.weight || 0), 0);
+  const hasRange = d.isValidDate(entrustDate) && Number.isFinite(Number(deadlineDays));
+  let acc = 0;
+  const ins = db.prepare(`INSERT INTO stages(project_id,name,seq,plan_date,status,is_key)
+                          VALUES(?,?,?,?,?,?)`);
+  const out = [];
+  tpl.forEach((s, i) => {
+    acc += s.weight || 0;
+    let plan = null;
+    if (hasRange) {
+      const days = total > 0 ? Math.round(Number(deadlineDays) * acc / total) : 0;
+      plan = d.addDays(entrustDate, days);
+    }
+    const r = ins.run(projectId, s.value, i + 1, plan, i === 0 ? '进行中' : '未开始', 1);
+    out.push({ id: Number(r.lastInsertRowid), name: s.value, seq: i + 1, plan_date: plan });
+  });
+  return out;
+}
+
+/** 套用资料模板（FR-DOC-03 / AC-5.1） */
+function applyDocTemplate(db, projectId, projectType) {
+  const tpl = docTemplate(db, projectType);
+  if (tpl.length === 0) return 0;
+  const ins = db.prepare(`INSERT INTO doc_items(project_id,name,is_required,sort_order)
+                          VALUES(?,?,1,?)`);
+  const tx = db.transaction(() => tpl.forEach((t, i) => ins.run(projectId, t.value, i)));
+  tx();
+  return tpl.length;
+}
+
+/** 派生字段（PRD 5.1）：核减额/核减率/单方造价/剩余天数 */
+function derived(p, refDate) {
+  const cut = m.calcCut(p.submit_cents, p.audit_cents);
+  return {
+    cut_cents: cut.cut_cents,
+    cut_rate: cut.cut_rate,
+    unit_price: m.unitPricePerM2(p.audit_cents, p.area_m2),
+    remaining_days: p.deadline_date && d.isValidDate(p.deadline_date)
+      ? d.diffDays(refDate, p.deadline_date) : null,
+  };
+}
+
+/** 汇总其他专业经办为摘要（FR-PRJ-01） */
+function handlerSummary(handlers) {
+  if (!handlers || handlers.length === 0) return null;
+  return handlers.map((h) => `${h.major_type || ''}:${h.handler_name}`.replace(/^:/, '')).join('、');
+}
+
+/** 当前阶段名 */
+function stageName(stages, currentStageId) {
+  const s = stages.find((x) => x.id === currentStageId);
+  return s ? s.name : (stages[0] ? stages[0].name : '—');
+}
+
+module.exports = {
+  nextCode,
+  stageTemplate,
+  docTemplate,
+  generateStages,
+  applyDocTemplate,
+  derived,
+  handlerSummary,
+  stageName,
+};

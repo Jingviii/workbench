@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#185FA5">
+<title>造价个人工作台</title>
+<link rel="stylesheet" href="/css/app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23185FA5'/%3E%3Cpath d='M8 22V10h3.5v9H20v3H8z' fill='%23fff'/%3E%3C/svg%3E">
+</head>
+<body>
+<div id="app" class="app">
+  <!-- 登录/初始化覆盖层 -->
+  <div id="authOverlay" class="auth-overlay hidden">
+    <div class="auth-card">
+      <div class="auth-logo" aria-hidden="true"></div>
+      <h1 id="authTitle">造价个人工作台</h1>
+      <p id="authHint" class="auth-hint">首次使用，请设置登录密码（至少 8 位）</p>
+      <input id="authPassword" class="input" type="password" placeholder="密码" autocomplete="new-password">
+      <input id="authPassword2" class="input" type="password" placeholder="再输入一次" autocomplete="new-password">
+      <button id="authSubmit" class="btn btn-primary btn-block">设置密码并进入</button>
+      <p id="authError" class="auth-error"></p>
+    </div>
+  </div>
+
+  <!-- 附件目录不可用横幅（FR-BASE-10） -->
+  <div id="attachBanner" class="attach-banner hidden" role="alert">
+    附件目录不可访问，附件功能已禁用，其余功能正常。请到「数据与设置」重新指定路径。
+  </div>
+
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <button id="menuBtn" class="icon-btn sidebar-toggle" aria-label="菜单"></button>
+    <div class="brand">造价个人工作台</div>
+    <input id="globalSearch" class="search" type="search" placeholder="搜索项目 / 编号 / 文号 / 单位…">
+    <button id="logoutBtn" class="icon-btn" title="退出登录" aria-label="退出登录"></button>
+  </header>
+
+  <div class="layout">
+    <!-- PC 侧边栏 -->
+    <nav class="sidebar" id="sidebar">
+      <a class="nav-item" href="#/home" data-nav="home"><span class="nav-ic" data-ic="home"></span>首页总览</a>
+      <a class="nav-item" href="#/plan" data-nav="plan"><span class="nav-ic" data-ic="plan"></span>今日计划</a>
+      <a class="nav-item" href="#/projects" data-nav="projects"><span class="nav-ic" data-ic="projects"></span>项目台账</a>
+      <a class="nav-item" href="#/settings" data-nav="settings"><span class="nav-ic" data-ic="settings"></span>数据与设置</a>
+    </nav>
+
+    <!-- 主内容区 -->
+    <main id="view" class="view" aria-live="polite"></main>
+  </div>
+
+  <!-- 移动端底部 Tab（FR-BASE-08 / AC-1.10） -->
+  <nav class="bottom-tabs">
+    <a href="#/home" data-nav="home"><span class="nav-ic" data-ic="home"></span><span>首页</span></a>
+    <a href="#/plan" data-nav="plan"><span class="nav-ic" data-ic="plan"></span><span>计划</span></a>
+    <a href="#/projects" data-nav="projects"><span class="nav-ic" data-ic="projects"></span><span>台账</span></a>
+    <a href="#/settings" data-nav="settings"><span class="nav-ic" data-ic="settings"></span><span>设置</span></a>
+  </nav>
+
+  <div id="toast" class="toast hidden"></div>
+  <div id="modalRoot"></div>
+</div>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>
