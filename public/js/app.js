@@ -9,6 +9,7 @@ import { state } from './state.js';
 import { icon, hydrateIcons } from './icons.js';
 import { qs, qsa, delegate } from './util/dom.js';
 import { today } from './util/date.js';
+import { parseHash } from './router.js';
 
 import * as homeView from './views/home.js';
 import * as planView from './views/plan.js';
@@ -23,21 +24,6 @@ const views = {
   projectDetail: projectDetailView,
   settings: settingsView,
 };
-
-function parseHash() {
-  const h = (location.hash || '#/home').replace(/^#\/?/, '');
-  const [path, query] = h.split('?');
-  const seg = path.split('/').filter(Boolean);
-  if (seg[0] === 'projects' && seg[1]) {
-    const params = { id: Number(seg[1]), tab: seg[2] || 'overview' };
-    if (query) for (const [k, v] of new URLSearchParams(query)) params[k] = v;
-    return { name: 'projectDetail', params };
-  }
-  const name = ['home', 'plan', 'projects', 'settings'].includes(seg[0]) ? seg[0] : 'home';
-  const params = {};
-  if (query) for (const [k, v] of new URLSearchParams(query)) params[k] = v;
-  return { name, params };
-}
 
 function renderShell() {
   const r = state.route;

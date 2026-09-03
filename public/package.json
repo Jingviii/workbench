@@ -1,0 +1,4 @@
+{
+  "//": "声明 public/ 下的 .js 为 ES Module，供 node --test 直接加载前端模块做渲染冒烟测试；浏览器端靠 <script type=\"module\"> 识别，与此文件无关",
+  "type": "module"
+}

@@ -24,9 +24,6 @@ export function render(viewEl, params) {
   const p = d.project;
   const tab = params.tab || 'overview';
 
-  const cut = p.cut_cents != null ? fmt(p.cut_cents) : '—';
-  const cutRate = p.cut_rate != null ? p.cut_rate + '%' : '—';
-
   viewEl.innerHTML = `
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
@@ -79,6 +76,9 @@ function progressBar(p, stages) {
 }
 
 function renderOverview(el, p, d) {
+  // 核减额/核减率在此函数内计算（此前在 render() 里定义，此处引用会 ReferenceError）
+  const cut = p.cut_cents != null ? fmt(p.cut_cents) : '—';
+  const cutRate = p.cut_rate != null ? p.cut_rate + '%' : '—';
   const row = (label, val) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)"><span style="color:var(--text-2)">${label}</span><span>${val}</span></div>`;
   const handlers = d.handlers.length ? d.handlers.map((h) => `${esc(dash(h.major_type))}:${esc(h.handler_name)}`).join('、') : '—';
   el.innerHTML = `<div class="grid grid-2">

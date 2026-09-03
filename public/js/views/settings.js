@@ -28,16 +28,16 @@ function bytes(n) { return n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' M
 
 export function render(viewEl, params) {
   const section = params.section || 'backup';
+  const nav = [
+    ['backup', '备份恢复'], ['dict', '字典设置'], ['storage', '存储与附件'],
+    ['import', '导入旧数据'], ['fees', '收费视图'], ['recycle', '回收站'], ['account', '账号'],
+  ];
   viewEl.innerHTML = `
     <div class="card">
       <div style="display:flex;gap:12px;flex-wrap:wrap">
-        <a class="link" href="#/settings/backup">备份恢复</a>
-        <a class="link" href="#/settings/dict">字典设置</a>
-        <a class="link" href="#/settings/storage">存储与附件</a>
-        <a class="link" href="#/settings/import">导入旧数据</a>
-        <a class="link" href="#/settings/fees">收费视图</a>
-        <a class="link" href="#/settings/recycle">回收站</a>
-        <a class="link" href="#/settings/account">账号</a>
+        ${nav.map(([key, label]) =>
+          `<a class="link" href="#/settings/${key}"${section === key ? ' style="color:var(--primary);font-weight:500"' : ''}>${label}</a>`
+        ).join('')}
       </div>
     </div>
     <div id="settingsBody"></div>`;

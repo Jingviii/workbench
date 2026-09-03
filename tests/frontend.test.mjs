@@ -1,0 +1,212 @@
+'use strict';
+
+// 前端运行时测试（.mjs，因为 public/ 下的视图是 ES Module）
+// 目的：
+//   1) 路由解析：修复前 #/settings/xxx 的第二段被丢弃，导致设置页子链接点了没反应
+//   2) 视图渲染冒烟：捕获 "cut is not defined" 这类作用域引用错误
+//      （这类 bug 语法合法，静态检查拦不住，只能跑起来才暴露）
+
+import test from 'node:test';
+import assert from 'node:assert';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import path from 'node:path';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+// Windows 下动态 import 需要 file:// URL，不能直接给 C:\ 路径
+const P = (p) => pathToFileURL(path.join(here, '..', p)).href;
+
+// ---------- 环境桩 ----------
+globalThis.window = { __zj: { refreshAll: () => {} }, scrollTo: () => {} };
+globalThis.document = {
+  getElementById: () => null,
+  createElement: () => ({ appendChild() {}, remove() {} }),
+  addEventListener: () => {},
+  body: { appendChild() {}, removeChild() {} },
+};
+// 拦截网络：视图里的异步请求不应真的发请求
+// 注意 api.js 对非 JSON 响应会走 res.text()，桩必须同时提供 json 与 text
+globalThis.fetch = async () => ({
+  ok: true,
+  status: 200,
+  json: async () => ({ items: [], total: 0, counts: {}, ok: true }),
+  text: async () => '',
+  headers: { get: () => 'application/json' },
+});
+
+// 极简 DOM 桩：同一个选择器返回同一个子节点对象，
+// 这样视图往子元素写入内容后，测试能读回来做断言
+function fakeEl() {
+  const children = new Map();
+  return {
+    innerHTML: '',
+    dataset: {},
+    value: '',
+    checked: false,
+    files: [],
+    style: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    querySelector(sel) {
+      if (!children.has(sel)) children.set(sel, fakeEl());
+      return children.get(sel);
+    },
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+    insertAdjacentHTML: () => {},
+    appendChild: () => {},
+    remove: () => {},
+    click: () => {},
+    closest: () => fakeEl(),
+  };
+}
+const innerOf = (el, sel) => el.querySelector(sel).innerHTML;
+
+// ---------- 1. 路由解析 ----------
+const { parseHash } = await import(P('public/js/router.js'));
+
+test('路由：设置页二级分页能被正确解析（修复点）', () => {
+  assert.deepStrictEqual(parseHash('#/settings/dict').params.section, 'dict');
+  assert.deepStrictEqual(parseHash('#/settings/storage').params.section, 'storage');
+  assert.deepStrictEqual(parseHash('#/settings/import').params.section, 'import');
+  assert.deepStrictEqual(parseHash('#/settings/fees').params.section, 'fees');
+  assert.deepStrictEqual(parseHash('#/settings/recycle').params.section, 'recycle');
+  assert.deepStrictEqual(parseHash('#/settings/account').params.section, 'account');
+  assert.strictEqual(parseHash('#/settings/dict').name, 'settings');
+});
+
+test('路由：设置页不带分页时落回默认 backup', () => {
+  const r = parseHash('#/settings');
+  assert.strictEqual(r.name, 'settings');
+  assert.strictEqual(r.params.section, undefined);
+});
+
+test('路由：项目详情 id / tab', () => {
+  assert.deepStrictEqual(parseHash('#/projects/5').params, { id: 5, tab: 'overview' });
+  assert.deepStrictEqual(parseHash('#/projects/5/fees').params, { id: 5, tab: 'fees' });
+  assert.strictEqual(parseHash('#/projects/5').name, 'projectDetail');
+});
+
+test('路由：一级页面与兜底', () => {
+  assert.strictEqual(parseHash('#/home').name, 'home');
+  assert.strictEqual(parseHash('#/plan').name, 'plan');
+  assert.strictEqual(parseHash('#/projects').name, 'projects');
+  assert.strictEqual(parseHash('#/bogus').name, 'home', '未知路径兜底到首页');
+  assert.strictEqual(parseHash('').name, 'home');
+});
+
+test('路由：query 参数并入 params', () => {
+  const r = parseHash('#/settings/fees?unpaid=1');
+  assert.strictEqual(r.params.section, 'fees');
+  assert.strictEqual(r.params.unpaid, '1');
+});
+
+// ---------- 2. 视图渲染冒烟 ----------
+const { state } = await import(P('public/js/state.js'));
+const home = await import(P('public/js/views/home.js'));
+const plan = await import(P('public/js/views/plan.js'));
+const projects = await import(P('public/js/views/projects.js'));
+const detail = await import(P('public/js/views/projectDetail.js'));
+const settings = await import(P('public/js/views/settings.js'));
+
+function sampleDetail() {
+  return {
+    project: {
+      id: 7, name: '测试项目', code: 'XM-202609-001', project_type: '结算审核',
+      report_no: 'ZA-2026-0001', region: '高新区', client_unit: '委托单位',
+      build_unit: '建设单位', construct_unit: '施工单位',
+      entrust_date: '2026-09-01', deadline_date: '2026-09-16',
+      submit_cents: 120000000, audit_cents: 100000000,
+      cut_cents: 20000000, cut_rate: 16.67, unit_price: 200, area_m2: 5000,
+      status: '进行中', is_bad_debt: false, current_stage_id: 2,
+    },
+    stages: [
+      { id: 1, name: '委托', seq: 1, plan_date: '2026-09-01', actual_date: null, status: '已完成' },
+      { id: 2, name: '收资', seq: 2, plan_date: '2026-09-05', actual_date: null, status: '进行中' },
+    ],
+    docItems: [{ id: 1, name: '施工合同', is_required: 1, received: 0 }],
+    correspondences: [{ id: 1, occur_at: '2026-09-02 10:00:00', direction: '收文', summary: '对方来电' }],
+    contacts: [],
+    handlers: [{ id: 1, major_type: '安装', handler_name: '李工' }],
+    fees: [{ id: 1, fee_name: '审核费', fee_cents: 1000000 }],
+    payments: [{ id: 1, fee_id: 1, amount_cents: 400000 }],
+    attachments: [{ id: 1, file_name: '报告.pdf', category: '报告', file_size: 1024 }],
+  };
+}
+
+test('渲染冒烟：项目详情默认 tab（回归 cut is not defined）', () => {
+  state.currentProject = sampleDetail();
+  const el = fakeEl();
+  assert.doesNotThrow(() => detail.render(el, { id: 7 }));
+  assert.ok(el.innerHTML.includes('测试项目'), '应渲染出项目名');
+  const overview = innerOf(el, '#tabBody');
+  assert.ok(overview.includes('核减率'), '概览应含核减率');
+  assert.ok(overview.includes('16.67%'), '核减率值应正确渲染');
+});
+
+test('渲染冒烟：项目详情各 tab 均不报错', () => {
+  state.currentProject = sampleDetail();
+  for (const tab of ['overview', 'stages', 'docs', 'fees']) {
+    const el = fakeEl();
+    assert.doesNotThrow(() => detail.render(el, { id: 7, tab }), `tab=${tab} 渲染失败`);
+  }
+});
+
+test('渲染冒烟：首页 / 今日计划 / 台账 / 设置各分页', () => {
+  state.today = '2026-09-03';
+  state.home = {
+    today: '2026-09-03',
+    groups: {
+      overdue: [{ id: 1, title: '超期项', source_type: 'stage', due_date: '2026-09-01', project_name: 'P' }],
+      duetoday: [{ id: 2, title: '今天到期', source_type: 'stage', due_date: '2026-09-03', project_name: 'P' }],
+      manual: [{ id: 3, title: '手动项', source_type: 'manual', plan_date: '2026-09-03' }],
+      deferred: [{ id: 4, title: '顺延项', source_type: 'manual', plan_date: '2026-09-01', deferred_days: 2 }],
+    },
+    stats: { in_progress: 3, total_receivable: 1000000, total_unpaid: 600000, missing_docs: 1 },
+    recent: [{ project_id: 7, project_name: 'P', action: 'edit', created_at: '2026-09-02 10:00:00' }],
+  };
+  assert.doesNotThrow(() => home.render(fakeEl()));
+
+  state.planDate = '2026-09-03';
+  state.todos.current = [{ id: 1, title: '今天的事', source_type: 'manual', plan_date: '2026-09-03', deferred_days: 0 }];
+  state.todos.future = [{ id: 2, title: '未来的事', source_type: 'manual', plan_date: '2026-09-10' }];
+  state.todos.past = [
+    { id: 3, title: '昨天完成', source_type: 'manual', plan_date: '2026-09-02', done: 1 },
+    { id: 4, title: '前天未完成', source_type: 'manual', plan_date: '2026-09-01', done: 0 },
+  ];
+  const planEl = fakeEl();
+  assert.doesNotThrow(() => plan.render(planEl));
+  // 确认新的三段结构都在
+  assert.ok(planEl.innerHTML.includes('未来日程'), '应有未来日程');
+  assert.ok(planEl.innerHTML.includes('往期日程'), '应有往期日程');
+  assert.ok(planEl.innerHTML.includes('type="date"'), '应有日历选择器');
+
+  state.projects = { items: [{ id: 7, name: '测试项目', code: 'XM-1', status: '进行中', deadline_date: '2026-09-16', remaining_days: 13, audit_cents: 100000000, current_stage_name: '收资', is_bad_debt: false }], total: 1 };
+  state.projectQuery = { q: '', status: '', type: '', region: '', bad: '', unpaid: '', missing: '', sort: 'entrust_date', dir: 'desc', view: 'list' };
+  assert.doesNotThrow(() => projects.render(fakeEl()));
+
+  state.dicts = { project_type: [{ id: 1, value: '结算审核' }], region: [] };
+  state.storage = { dbSize: 1024, attach: { root: '/data/files', files: 0, bytes: 0, human: '0 B' }, twoLocations: false };
+  state.backups = [{ name: 'backup-1.zip', size: 1024 }];
+  for (const section of ['backup', 'dict', 'storage', 'import', 'fees', 'recycle', 'account']) {
+    const el = fakeEl();
+    assert.doesNotThrow(() => settings.render(el, { section }), `设置分页 ${section} 渲染失败`);
+  }
+});
+
+test('设置页分页确实渲染出不同内容（不是都回到备份页）', () => {
+  state.dicts = { project_type: [{ id: 1, value: '结算审核' }] };
+  state.storage = { dbSize: 1024, attach: { root: '/data/files', files: 0, bytes: 0, human: '0 B' }, twoLocations: false };
+  state.backups = [];
+
+  const backupEl = fakeEl(); settings.render(backupEl, { section: 'backup' });
+  const dictEl = fakeEl(); settings.render(dictEl, { section: 'dict' });
+  const accountEl = fakeEl(); settings.render(accountEl, { section: 'account' });
+
+  const backupBody = innerOf(backupEl, '#settingsBody');
+  const dictBody = innerOf(dictEl, '#settingsBody');
+  const accountBody = innerOf(accountEl, '#settingsBody');
+
+  assert.notStrictEqual(backupBody, dictBody, '备份页与字典页内容应不同');
+  assert.ok(backupBody.includes('立即备份'), '备份页应有备份按钮');
+  assert.ok(dictBody.includes('项目类型') || dictBody.includes('字典'), '字典页应含字典内容');
+  assert.ok(accountBody.includes('修改密码'), '账号页应含修改密码');
+});

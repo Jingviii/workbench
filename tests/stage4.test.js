@@ -121,6 +121,39 @@ test('AC-3.9/3.10/3.11 未来事项不进今日，改到今天自动出现（R11
   await app.close();
 });
 
+test('往期日程：今天之前的事项（含已完成）按日期倒序返回', async () => {
+  const { app, cookie } = await setup();
+  const d2 = dt.addDays(dt.today(), -2);
+  const d1 = dt.addDays(dt.today(), -1);
+  const a = await app.inject({ method: 'POST', url: '/api/todos', headers: H(cookie), payload: { title: '前天的事', plan_date: d2 } });
+  const b = await app.inject({ method: 'POST', url: '/api/todos', headers: H(cookie), payload: { title: '昨天的事', plan_date: d1 } });
+  await app.inject({ method: 'POST', url: '/api/todos', headers: H(cookie), payload: { title: '今天的事' } });
+  // 把昨天的标记完成
+  await app.inject({ method: 'PATCH', url: `/api/todos/${b.json().id}`, headers: H(cookie), payload: { done: true } });
+
+  const past = await app.inject({ method: 'GET', url: '/api/todos?mode=past', headers: H(cookie) });
+  const items = past.json().items;
+  assert.strictEqual(items.length, 2, '往期只含今天之前的');
+  assert.deepStrictEqual(items.map((t) => t.title), ['昨天的事', '前天的事'], '日期倒序');
+  assert.ok(items.some((t) => t.done === 1), '含已完成事项（历史记录）');
+
+  // 今天的事不出现在往期
+  assert.ok(!items.some((t) => t.title === '今天的事'));
+  await app.close();
+});
+
+test('按精确日期查看（含已完成），便于回看往期某天', async () => {
+  const { app, cookie } = await setup();
+  const y = dt.addDays(dt.today(), -1);
+  const t = await app.inject({ method: 'POST', url: '/api/todos', headers: H(cookie), payload: { title: '昨天完成项', plan_date: y } });
+  await app.inject({ method: 'PATCH', url: `/api/todos/${t.json().id}`, headers: H(cookie), payload: { done: true } });
+
+  const r = await app.inject({ method: 'GET', url: `/api/todos?mode=date&date=${y}`, headers: H(cookie) });
+  assert.strictEqual(r.json().items.length, 1, '已完成项也能看到');
+  assert.strictEqual(r.json().items[0].done, 1);
+  await app.close();
+});
+
 test('AC-2.6/2.8/2.9/2.10 首页数字卡：合计应收/未收合计排除坏账', async () => {
   const { app, cookie } = await setup();
   // 3 个项目，各 1 万应收

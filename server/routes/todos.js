@@ -46,9 +46,12 @@ const routes = async (app) => {
     let rows;
     if (mode === 'future') {
       rows = app.db.prepare(`${BASE_SELECT} WHERE t.done=0 AND t.plan_date > ? ORDER BY t.plan_date, t.sort_order, t.id`).all(today);
+    } else if (mode === 'past') {
+      // 往期日程：今天之前的事项（含已完成，作为历史记录），按日期倒序
+      rows = app.db.prepare(`${BASE_SELECT} WHERE t.plan_date < ? ORDER BY t.plan_date DESC, t.sort_order, t.id`).all(today);
     } else if (mode === 'date') {
       const day = date || today;
-      rows = app.db.prepare(`${BASE_SELECT} WHERE t.done=0 AND t.plan_date = ? ORDER BY t.sort_order, t.id`).all(day);
+      rows = app.db.prepare(`${BASE_SELECT} WHERE t.plan_date = ? ORDER BY t.sort_order, t.id`).all(day);
     } else {
       // 今日列表：plan_date <= today 且未完成（含顺延，R6/R11）
       rows = app.db.prepare(`${BASE_SELECT} WHERE t.done=0 AND t.plan_date <= ? ORDER BY t.plan_date, t.sort_order, t.id`).all(today);
