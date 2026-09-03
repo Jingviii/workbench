@@ -85,6 +85,17 @@ function renderOverview(el, p, d) {
   const cut = p.cut_cents != null ? fmt(p.cut_cents) : '—';
   const cutRate = p.cut_rate != null ? p.cut_rate + '%' : '—';
   const row = (label, val) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)"><span style="color:var(--text-2)">${label}</span><span>${val}</span></div>`;
+
+  // 编制类任务（预算编制/结算编制）只显示编制金额，不显示送审/审定与核减额、核减率；
+  // 审核类任务（预算审核/结算审核）才显示送审、审定、核减额、核减率
+  const isPrep = String(p.project_type || '').includes('编制');
+  const fmtAmt = (cents) => (cents != null ? fmtY(cents) : '—');
+  const amountRows = isPrep
+    ? `${row('编制金额', fmtAmt(p.audit_cents))}`
+    : `${row('送审造价', fmtAmt(p.submit_cents))}
+       ${row('审定造价', fmtAmt(p.audit_cents))}
+       ${row('核减额', cut)}
+       ${row('核减率', cutRate)}`;
   const handlers = d.handlers.length ? d.handlers.map((h) => `${esc(dash(h.major_type))}:${esc(h.handler_name)}`).join('、') : '—';
   el.innerHTML = `<div class="grid grid-2">
     <div class="card"><div class="card-head"><h2>基础信息</h2></div>
@@ -97,10 +108,7 @@ function renderOverview(el, p, d) {
       ${row('其他专业经办', handlers)}
     </div>
     <div class="card"><div class="card-head"><h2>造价数据</h2></div>
-      ${row('送审造价', p.submit_cents != null ? fmtY(p.submit_cents) : '—')}
-      ${row('审定造价', p.audit_cents != null ? fmtY(p.audit_cents) : '—')}
-      ${row('核减额', cut)}
-      ${row('核减率', cutRate)}
+      ${amountRows}
       ${row('单方造价', p.unit_price != null ? p.unit_price + ' 元/m²' : '—')}
       ${row('建筑面积', p.area_m2 != null ? p.area_m2 + ' m²' : '—')}
     </div>
@@ -110,23 +118,36 @@ function renderOverview(el, p, d) {
 
 function renderStages(el, p, d) {
   // 实际完成日期：可直接编辑，并显示完整年份（YYYY-MM-DD，不省略年）
+  const DATE_STYLE = 'min-height:30px;font-size:13px;padding:2px 6px;width:132px';
   const rows = d.stages.map((s) => `
     <tr>
       <td>${esc(s.name)}</td>
-      <td>${md(s.plan_date)}</td>
+      <td>${esc(s.plan_date || '—')}</td>
       <td>
-        <input type="date" class="input" style="min-height:34px;font-size:14px" data-actual="${s.id}" value="${esc(s.actual_date || '')}">
+        <input type="date" class="input" style="${DATE_STYLE}" data-actual="${s.id}" value="${esc(s.actual_date || '')}">
+      </td>
+      <td>
+        <input class="input" style="min-height:30px;font-size:13px;padding:2px 8px;min-width:140px"
+               data-remark="${s.id}" value="${esc(s.remark || '')}" placeholder="随手记录…">
       </td>
       <td><span class="badge ${s.status === '已完成' ? 'green' : (s.id === p.current_stage_id ? 'orange' : '')}">${esc(s.status)}</span></td>
-      <td>
+      <td style="white-space:nowrap">
         <button class="btn btn-sm" data-done="${s.id}" data-status="${s.status}">${s.status === '已完成' ? '撤销' : '完成'}</button>
         <button class="btn btn-sm" data-join="${s.id}">加入今日</button>
       </td>
     </tr>`).join('');
   el.innerHTML = `<div class="card">
     <div class="card-head"><h2>进度节点</h2><button class="btn btn-sm" data-add>+ 节点</button></div>
-    <div class="table-wrap"><table class="table"><thead><tr><th>节点</th><th>计划日期</th><th>实际完成（可编辑·含年份）</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="table-wrap"><table class="table"><thead><tr>
+      <th>节点</th><th>计划日期</th><th>实际完成（可编辑）</th><th>备注</th><th>状态</th><th>操作</th>
+    </tr></thead><tbody>${rows}</tbody></table></div>
   </div>`;
+
+  // 备注随手记（失焦即存）
+  el.querySelectorAll('[data-remark]').forEach((inp) => inp.addEventListener('change', async () => {
+    await api(`/api/stages/${inp.dataset.remark}`, { method: 'PATCH', body: { remark: inp.value.trim() } });
+    toast('备注已保存'); reload(p.id);
+  }));
 
   // 修改实际完成日期：有值即视为已完成，清空则回退为进行中
   el.querySelectorAll('[data-actual]').forEach((inp) => inp.addEventListener('change', async () => {
@@ -176,10 +197,15 @@ function renderDocs(el, p, d) {
               style="width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--border);margin:0 6px 6px 0">
        </a>`).join('');
     return `<div style="padding:8px 0;border-bottom:1px solid var(--border)">
-      <div><span class="badge">${esc(c.direction || '')}</span>
-        ${c.channel ? `<span class="badge">${esc(c.channel)}</span>` : ''}
-        ${c.counterpart ? esc(c.counterpart) : ''}
-        <span style="color:var(--text-3);font-size:12px;margin-left:6px">${esc(String(c.occur_at).slice(0, 16))}</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <div>
+          <span class="badge">${esc(c.direction || '')}</span>
+          ${c.channel ? `<span class="badge">${esc(c.channel)}</span>` : ''}
+          ${c.counterpart ? esc(c.counterpart) : ''}
+          <span style="color:var(--text-3);font-size:12px;margin-left:6px">${esc(String(c.occur_at).slice(0, 16))}</span>
+        </div>
+        <button class="btn btn-sm btn-danger" data-delcorr="${c.id}">删除</button>
+      </div>
       <div style="margin:4px 0">${esc(c.summary)}</div>
       ${imgs ? `<div style="display:flex;flex-wrap:wrap">${imgs}</div>` : ''}
     </div>`;
@@ -223,8 +249,19 @@ function renderDocs(el, p, d) {
     });
   });
 
+  // 删除往来记录（含其截图）
+  el.querySelectorAll('[data-delcorr]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('删除这条往来记录？其中的截图也会一并删除。')) return;
+    await api(`/api/correspondences/${b.dataset.delcorr}`, { method: 'DELETE' });
+    toast('已删除'); reload(p.id);
+  }));
+
   // 往来记录：支持粘贴/选择多张截图
   el.querySelector('[data-corr]').addEventListener('click', () => {
+    // 关键：pendingFiles 必须在 openModal 之前声明，
+    // 否则 onMount 里访问它会触发 TDZ 报错（Cannot access before initialization）
+    let pendingFiles = [];
+
     openModal({
       title: '新增往来记录',
       body: `
@@ -243,7 +280,6 @@ function renderDocs(el, p, d) {
       onMount: (bodyEl) => bindImagePicker(bodyEl),
     });
 
-    let pendingFiles = [];
     function renderThumbs(bodyEl) {
       const box = bodyEl.querySelector('#c_thumbs');
       box.innerHTML = '';
@@ -305,7 +341,10 @@ function renderFees(el, p, d) {
     const received = d.payments.filter((pm) => pm.fee_id === f.id).reduce((a, pm) => a + pm.amount_cents, 0);
     const unpaid = f.fee_cents - received;
     return `<tr><td>${esc(f.fee_name)}</td><td class="num">${fmt(f.fee_cents)}</td><td class="num">${fmt(received)}</td><td class="num" style="color:var(--red)">${fmt(unpaid)}</td>
-      <td><button class="btn btn-sm" data-pay="${f.id}">收款</button></td></tr>`;
+      <td style="white-space:nowrap">
+        <button class="btn btn-sm" data-pay="${f.id}">收款</button>
+        <button class="btn btn-sm btn-danger" data-delfee="${f.id}">删除</button>
+      </td></tr>`;
   }).join('');
   const atts = d.attachments.map((a) => `<tr><td><a class="link" href="/api/attachments/${a.id}/raw" target="_blank">${esc(a.file_name)}</a></td>
     <td><select class="input" data-cat="${a.id}" style="min-height:30px;font-size:13px">${options('attach_cat', a.category, '未分类')}</select></td>
@@ -340,6 +379,13 @@ function renderFees(el, p, d) {
       } }],
     });
   }));
+  // 删除费用（连同其收款流水）
+  el.querySelectorAll('[data-delfee]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('删除这笔费用？已登记的收款流水也会一并删除。')) return;
+    await api(`/api/fees/${b.dataset.delfee}`, { method: 'DELETE' });
+    toast('已删除'); reload(p.id);
+  }));
+
   el.querySelector('[data-addfee]').addEventListener('click', () => {
     openModal({
       title: '新增应收费用',

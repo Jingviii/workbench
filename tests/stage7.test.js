@@ -71,15 +71,21 @@ test('迁移 v1->v2：新增是否主办字段与往来截图表，且原有数�
   assert.strictEqual(beforeCount, 1);
   dbm.close();
 
-  // 3) 重新打开 -> 自动迁移到 v2
+  // 3) 重新打开 -> 自动迁移到最新版
   db = dbm.open();
-  assert.strictEqual(dbm.schemaVersion(db), 2, '应已迁移到 v2');
+  assert.strictEqual(dbm.schemaVersion(db), 3, '应已迁移到最新版 v3');
 
   // 列与表都回来
   const cols = db.prepare(`PRAGMA table_info(projects)`).all().map((c) => c.name);
   assert.ok(cols.includes('is_lead'), 'is_lead 列应已添加');
   const tbl = db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name='correspondence_images'`).get();
   assert.ok(tbl, 'correspondence_images 表应已创建');
+  // v3 的进度节点备注
+  const stageCols = db.prepare(`PRAGMA table_info(stages)`).all().map((c) => c.name);
+  assert.ok(stageCols.includes('remark'), 'stages.remark 列应已添加');
+
+  // 幂等性：再迁移一次不应报错（列已存在时必须跳过）
+  assert.doesNotThrow(() => dbm.migrate(db));
 
   // 原有数据完好，且新列有默认值
   const row = db.prepare(`SELECT * FROM projects WHERE name='老项目'`).get();
@@ -169,6 +175,90 @@ test('附件上传：docx/xlsx/zip 等任意类型都能传', async () => {
   }
   const det = await app.inject({ method: 'GET', url: `/api/projects/${pid}`, headers: H(cookie) });
   assert.strictEqual(det.json().attachments.length, 3);
+  await app.close();
+});
+
+// ---------- 进度节点备注（优化 2） ----------
+test('进度节点备注可保存与清空', async () => {
+  const { app, cookie } = await setup();
+  const pid = await mkProject(app, cookie, { name: '备注项目', entrust_date: '2026-09-01', deadline_days: 15 });
+  let det = await app.inject({ method: 'GET', url: `/api/projects/${pid}`, headers: H(cookie) });
+  const sid = det.json().stages[0].id;
+
+  await app.inject({ method: 'PATCH', url: `/api/stages/${sid}`, headers: H(cookie), payload: { remark: '甲方要求加急' } });
+  det = await app.inject({ method: 'GET', url: `/api/projects/${pid}`, headers: H(cookie) });
+  assert.strictEqual(det.json().stages[0].remark, '甲方要求加急');
+
+  // 改实际完成日期时备注不应被清掉
+  await app.inject({ method: 'PATCH', url: `/api/stages/${sid}`, headers: H(cookie), payload: { actual_date: '2026-09-03', status: '已完成' } });
+  det = await app.inject({ method: 'GET', url: `/api/projects/${pid}`, headers: H(cookie) });
+  assert.strictEqual(det.json().stages[0].remark, '甲方要求加急', '改日期不该冲掉备注');
+  assert.strictEqual(det.json().stages[0].actual_date, '2026-09-03');
+
+  await app.inject({ method: 'PATCH', url: `/api/stages/${sid}`, headers: H(cookie), payload: { remark: '' } });
+  det = await app.inject({ method: 'GET', url: `/api/projects/${pid}`, headers: H(cookie) });
+  assert.ok(!det.json().stages[0].remark, '可清空备注');
+  await app.close();
+});
+
+// ---------- 未来日程含已完成（bug 4） ----------
+test('未来日程：误勾选完成后仍留在列表里，可取消恢复', async () => {
+  const { app, cookie } = await setup();
+  const f = '2099-01-01';
+  const t = await app.inject({ method: 'POST', url: '/api/todos', headers: H(cookie), payload: { title: '未来的事', plan_date: f } });
+  const id = t.json().id;
+
+  let fut = await app.inject({ method: 'GET', url: '/api/todos?mode=future', headers: H(cookie) });
+  assert.strictEqual(fut.json().items.length, 1, '未来能看到');
+
+  // 误勾选完成
+  await app.inject({ method: 'PATCH', url: `/api/todos/${id}`, headers: H(cookie), payload: { done: true } });
+  fut = await app.inject({ method: 'GET', url: '/api/todos?mode=future', headers: H(cookie) });
+  assert.strictEqual(fut.json().items.length, 1, '完成后仍要在未来日程里（否则无处取消）');
+  assert.strictEqual(fut.json().items[0].done, 1);
+
+  // 取消勾选 -> 恢复
+  await app.inject({ method: 'PATCH', url: `/api/todos/${id}`, headers: H(cookie), payload: { done: false } });
+  fut = await app.inject({ method: 'GET', url: '/api/todos?mode=future', headers: H(cookie) });
+  assert.strictEqual(fut.json().items.length, 1);
+  assert.strictEqual(fut.json().items[0].done, 0, '已恢复为未完成');
+
+  // 未来事项不应出现在今日
+  const today = await app.inject({ method: 'GET', url: '/api/todos?mode=today', headers: H(cookie) });
+  assert.strictEqual(today.json().items.length, 0);
+  await app.close();
+});
+
+// ---------- 收费删除（bug 2） ----------
+test('收费：可删除费用，连带收款流水一起清掉', async () => {
+  const { app, cookie } = await setup();
+  const pid = await mkProject(app, cookie, { name: '删除费用' });
+  const fee = await app.inject({ method: 'POST', url: `/api/projects/${pid}/fees`, headers: H(cookie), payload: { fee_name: '咨询费', calc_mode: 'fixed', fee_cents: 5000 } });
+  const fid = fee.json().fee ? fee.json().fee.id : fee.json().id;
+  await app.inject({ method: 'POST', url: `/api/fees/${fid}/payments`, headers: H(cookie), payload: { amount: 2000 } });
+  assert.strictEqual(app.db.prepare('SELECT COUNT(*) c FROM payments').get().c, 1);
+
+  const del = await app.inject({ method: 'DELETE', url: `/api/fees/${fid}`, headers: H(cookie) });
+  assert.strictEqual(del.statusCode, 200);
+  assert.strictEqual(app.db.prepare('SELECT COUNT(*) c FROM fees').get().c, 0, '费用已删');
+  assert.strictEqual(app.db.prepare('SELECT COUNT(*) c FROM payments').get().c, 0, '流水级联删除');
+  await app.close();
+});
+
+// ---------- 往来记录删除（bug 3） ----------
+test('往来记录：可删除，截图一并清理', async () => {
+  const { app, cookie } = await setup();
+  const pid = await mkProject(app, cookie, { name: '往来删除' });
+  const cor = await app.inject({ method: 'POST', url: `/api/projects/${pid}/correspondences`, headers: H(cookie), payload: { summary: '待删除' } });
+  const cid = cor.json().id;
+  const png = Buffer.from([0x89, 0x50, 0x4E, 0x47]);
+  const { body, boundary } = multipartBody({}, [{ name: 'a.png', type: 'image/png', data: png }]);
+  await app.inject({ method: 'POST', url: `/api/correspondences/${cid}/images`, headers: { 'content-type': `multipart/form-data; boundary=${boundary}`, cookie }, payload: body });
+  assert.strictEqual(app.db.prepare('SELECT COUNT(*) c FROM correspondence_images').get().c, 1);
+
+  await app.inject({ method: 'DELETE', url: `/api/correspondences/${cid}`, headers: H(cookie) });
+  assert.strictEqual(app.db.prepare('SELECT COUNT(*) c FROM correspondences').get().c, 0);
+  assert.strictEqual(app.db.prepare('SELECT COUNT(*) c FROM correspondence_images').get().c, 0, '截图级联清理');
   await app.close();
 });
 

@@ -109,15 +109,31 @@ export function render(viewEl) {
   const futureList = viewEl.querySelector('#futureList');
   futureList.innerHTML = future.length
     ? future.map((t) => `<div class="todo-item" data-id="${t.id}">
-        <span class="todo-title"><span class="t">${esc(t.title)}</span>
+        <input type="checkbox" data-fdone ${t.done ? 'checked' : ''}>
+        <span class="todo-title ${t.done ? 'strikethrough' : ''}"><span class="t">${esc(t.title)}</span>
           <span class="sub" style="margin-left:8px">${esc(t.plan_date)} · ${weekday(t.plan_date)}</span></span>
+        ${t.done ? '<span class="badge green">已完成</span>' : ''}
         <button class="btn btn-sm" data-bring="${t.id}">移到今天</button>
+        <button class="icon-btn" data-fdel title="删除"></button>
       </div>`).join('')
     : `<div class="empty">暂无未来安排</div>`;
   futureList.querySelectorAll('[data-bring]').forEach((b) => b.addEventListener('click', async () => {
     await api(`/api/todos/${b.dataset.bring}`, { method: 'PATCH', body: { plan_date: state.today } });
     reload();
   }));
+  // 取消勾选即可恢复（误勾选的补救入口）
+  futureList.querySelectorAll('[data-fdone]').forEach((cb) => cb.addEventListener('change', async () => {
+    await api(`/api/todos/${cb.closest('.todo-item').dataset.id}`, { method: 'PATCH', body: { done: cb.checked } });
+    toast(cb.checked ? '已标记完成' : '已恢复');
+    reload();
+  }));
+  futureList.querySelectorAll('[data-fdel]').forEach((b) => {
+    b.innerHTML = SVG_TRASH;
+    b.addEventListener('click', async () => {
+      await api(`/api/todos/${b.closest('.todo-item').dataset.id}`, { method: 'DELETE' });
+      reload();
+    });
+  });
 
   // ---------- 往期日程（按日期分组，含已完成） ----------
   const pastList = viewEl.querySelector('#pastList');

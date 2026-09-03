@@ -13,7 +13,9 @@ import { ensureDicts, options } from '../dicts.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
-async function load() {
+// 注意：必须 export，否则导航切换时 app.js 的 navigate() 调不到，
+// 列表会一直停在初始的空数据（这是"点台账显示 0 条"的根因）
+export async function load() {
   await ensureDicts();   // 筛选项/编辑表单的下拉都依赖字典
   const q = state.projectQuery;
   const usp = new URLSearchParams();

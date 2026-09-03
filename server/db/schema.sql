@@ -75,7 +75,8 @@ CREATE TABLE IF NOT EXISTS stages (
   plan_date   TEXT,
   actual_date TEXT,
   status      TEXT NOT NULL DEFAULT '未开始',
-  is_key      INTEGER NOT NULL DEFAULT 1
+  is_key      INTEGER NOT NULL DEFAULT 1,
+  remark      TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_stg_project ON stages(project_id, seq);
 

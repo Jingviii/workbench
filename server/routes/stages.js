@@ -14,8 +14,8 @@ const routes = async (app) => {
     if (!b.name || !String(b.name).trim()) return reply.code(400).send({ error: '节点名称必填' });
     if (b.plan_date && !d.isValidDate(b.plan_date)) return reply.code(400).send({ error: '计划日期格式不正确' });
     const maxSeq = app.db.prepare(`SELECT COALESCE(MAX(seq),0) m FROM stages WHERE project_id=?`).get(id).m;
-    const r = app.db.prepare(`INSERT INTO stages(project_id,name,seq,plan_date,status,is_key)
-                              VALUES(?,?,?,?,?,?)`).run(id, b.name.trim(), maxSeq + 1, b.plan_date || null, '未开始', b.is_key ? 1 : 0);
+    const r = app.db.prepare(`INSERT INTO stages(project_id,name,seq,plan_date,status,is_key,remark)
+                              VALUES(?,?,?,?,?,?,?)`).run(id, b.name.trim(), maxSeq + 1, b.plan_date || null, '未开始', b.is_key ? 1 : 0, b.remark || null);
     return { id: Number(r.lastInsertRowid) };
   });
 
@@ -31,14 +31,15 @@ const routes = async (app) => {
       plan_date: b.plan_date !== undefined ? b.plan_date : s.plan_date,
       status: b.status !== undefined ? b.status : s.status,
       actual_date: b.actual_date !== undefined ? b.actual_date : s.actual_date,
+      remark: b.remark !== undefined ? (b.remark || null) : (s.remark || null),
     };
     if (!next.name) return reply.code(400).send({ error: '节点名称必填' });
     if (next.plan_date && !d.isValidDate(next.plan_date)) return reply.code(400).send({ error: '计划日期格式不正确' });
     // 状态与完成日期联动
     if (b.status === '已完成' && !next.actual_date) next.actual_date = d.today();
     if (b.status === '进行中' || b.status === '未开始') next.actual_date = null;
-    app.db.prepare(`UPDATE stages SET name=?,plan_date=?,status=?,actual_date=? WHERE id=?`)
-      .run(next.name, next.plan_date, next.status, next.actual_date, id);
+    app.db.prepare(`UPDATE stages SET name=?,plan_date=?,status=?,actual_date=?,remark=? WHERE id=?`)
+      .run(next.name, next.plan_date, next.status, next.actual_date, next.remark, id);
     // 若该节点是项目当前阶段且被标记完成，推进 current_stage 到下一未完成阶段（R1 简化）
     const proj = app.db.prepare(`SELECT * FROM projects WHERE id=?`).get(s.project_id);
     if (proj && proj.current_stage_id === id && next.status === '已完成') {

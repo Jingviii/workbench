@@ -83,6 +83,22 @@ const innerOf = (el, sel) => el.querySelector(sel).innerHTML;
 // 逐层下钻（假 DOM 不记录嵌套关系，需显式按路径取）
 const deep = (el, ...sels) => sels.reduce((e, s) => e.querySelector(s), el);
 
+// ---------- 0. 视图契约（防回归） ----------
+// bug：projects.js 的 load 漏了 export，导致导航切换时数据不加载，列表一直显示 0 条
+test('所有视图都必须导出 load 与 render（导航切换依赖它们）', async () => {
+  const mods = {
+    home: await import(P('public/js/views/home.js')),
+    plan: await import(P('public/js/views/plan.js')),
+    projects: await import(P('public/js/views/projects.js')),
+    projectDetail: await import(P('public/js/views/projectDetail.js')),
+    settings: await import(P('public/js/views/settings.js')),
+  };
+  for (const [name, m] of Object.entries(mods)) {
+    assert.strictEqual(typeof m.load, 'function', `${name} 必须导出 load`);
+    assert.strictEqual(typeof m.render, 'function', `${name} 必须导出 render`);
+  }
+});
+
 // ---------- 1. 路由解析 ----------
 const { parseHash } = await import(P('public/js/router.js'));
 
@@ -275,6 +291,32 @@ test('资料清单改为自定义「增加资料」，不再是无效的套用�
   assert.ok(!body.includes('套用模板'), '不应再有「套用模板」');
 });
 
+test('造价数据：编制类只显示编制金额，审核类才显示核减额/核减率', () => {
+  state.dicts = {};
+  // 结算编制 → 只有编制金额
+  const prep = { ...sampleDetail(), project: { ...sampleDetail().project, project_type: '结算编制' } };
+  state.currentProject = prep;
+  const el1 = fakeEl();
+  detail.render(el1, { id: 7, tab: 'overview' });
+  const b1 = innerOf(el1, '#tabBody');
+  assert.ok(b1.includes('编制金额'), '编制类应显示「编制金额」');
+  assert.ok(!b1.includes('核减额'), '编制类不应显示核减额');
+  assert.ok(!b1.includes('核减率'), '编制类不应显示核减率');
+  assert.ok(!b1.includes('送审造价'), '编制类不应显示送审造价');
+
+  // 结算审核 → 送审/审定/核减额/核减率全显示
+  const audit = { ...sampleDetail(), project: { ...sampleDetail().project, project_type: '结算审核' } };
+  state.currentProject = audit;
+  const el2 = fakeEl();
+  detail.render(el2, { id: 7, tab: 'overview' });
+  const b2 = innerOf(el2, '#tabBody');
+  assert.ok(b2.includes('送审造价'), '审核类应显示送审造价');
+  assert.ok(b2.includes('审定造价'), '审核类应显示审定造价');
+  assert.ok(b2.includes('核减额'), '审核类应显示核减额');
+  assert.ok(b2.includes('核减率'), '审核类应显示核减率');
+  assert.ok(!b2.includes('编制金额'), '审核类不应显示编制金额');
+});
+
 test('进度节点实际完成日期可编辑且带年份（需求 1a）', () => {
   state.dicts = {};
   state.currentProject = sampleDetail();
@@ -282,7 +324,9 @@ test('进度节点实际完成日期可编辑且带年份（需求 1a）', () =>
   detail.render(el, { id: 7, tab: 'stages' });
   const body = innerOf(el, '#tabBody');
   assert.ok(body.includes('type="date"'), '实际完成应为日期输入控件');
-  assert.ok(body.includes('含年份'), '表头应标明含年份');
+  assert.ok(body.includes('备注'), '应有备注列');
+  // sampleDetail 的委托节点计划日期是 2026-09-01，应原样显示（含年份）
+  assert.ok(body.includes('2026-09-01'), '计划日期应显示完整年份（不再只显示月日）');
   // 概览应显示是否主办
   const ov = fakeEl();
   detail.render(ov, { id: 7, tab: 'overview' });

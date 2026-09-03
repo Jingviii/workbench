@@ -52,7 +52,7 @@ function ensureBase(db) {
 function migrate(db) {
   ensureBase(db);
   const current = schemaVersion(db);
-  const LATEST = 2;
+  const LATEST = 3;
   if (current >= LATEST) return { from: current, to: current, migrated: false };
 
   if (current === 0) {
@@ -68,8 +68,8 @@ function migrate(db) {
   for (let v = current + 1; v <= LATEST; v++) steps.push(v);
   const run = db.transaction(() => {
     for (const v of steps) {
-      const sqls = MIGRATIONS[v] || [];
-      for (const sql of sqls) db.exec(sql);
+      const fns = MIGRATIONS[v] || [];
+      for (const fn of fns) fn(db);
       setSchemaVersion(db, v);
     }
   });
@@ -77,19 +77,36 @@ function migrate(db) {
   return { from: current, to: LATEST, migrated: true };
 }
 
+/**
+ * 加列（列已存在时跳过）。
+ * 必须幂等：迁移中断后重试、或不同库结构不完全一致时，
+ * 直接 ALTER TABLE ADD COLUMN 会报 duplicate column name 而启动失败。
+ */
+function addColumnIfMissing(db, table, column, ddl) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (cols.includes(column)) return false;
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+  return true;
+}
+
+// 每一步都是「可重复执行」的函数，而不是裸 SQL
 const MIGRATIONS = {
   // v1 -> v2：项目「是否主办」字段 + 往来记录截图
   2: [
-    `ALTER TABLE projects ADD COLUMN is_lead INTEGER NOT NULL DEFAULT 0`,
-    `CREATE TABLE IF NOT EXISTS correspondence_images (
+    (db) => addColumnIfMissing(db, 'projects', 'is_lead', 'is_lead INTEGER NOT NULL DEFAULT 0'),
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS correspondence_images (
         id                INTEGER PRIMARY KEY AUTOINCREMENT,
         correspondence_id INTEGER NOT NULL REFERENCES correspondences(id) ON DELETE CASCADE,
         file_name         TEXT NOT NULL,
         stored_path       TEXT NOT NULL,
         file_size         INTEGER NOT NULL,
         uploaded_at       TEXT NOT NULL
-      )`,
-    `CREATE INDEX IF NOT EXISTS idx_corimg ON correspondence_images(correspondence_id)`,
+      )`),
+    (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_corimg ON correspondence_images(correspondence_id)`),
+  ],
+  // v2 -> v3：进度节点备注
+  3: [
+    (db) => addColumnIfMissing(db, 'stages', 'remark', 'remark TEXT'),
   ],
 };
 

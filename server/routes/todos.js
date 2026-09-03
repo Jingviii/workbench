@@ -45,7 +45,8 @@ const routes = async (app) => {
     const { mode, date } = req.query;
     let rows;
     if (mode === 'future') {
-      rows = app.db.prepare(`${BASE_SELECT} WHERE t.done=0 AND t.plan_date > ? ORDER BY t.plan_date, t.sort_order, t.id`).all(today);
+      // 含已完成：误勾选的未来事项仍要留在列表里，方便取消勾选恢复
+      rows = app.db.prepare(`${BASE_SELECT} WHERE t.plan_date > ? ORDER BY t.plan_date, t.sort_order, t.id`).all(today);
     } else if (mode === 'past') {
       // 往期日程：今天之前的事项（含已完成，作为历史记录），按日期倒序
       rows = app.db.prepare(`${BASE_SELECT} WHERE t.plan_date < ? ORDER BY t.plan_date DESC, t.sort_order, t.id`).all(today);
