@@ -120,8 +120,28 @@ const MIGRATIONS = {
       // 阶段模板改为「接收/进行中/初稿/调整稿/报告/归档/完成」后，
       // 老库升级时把旧默认阶段从字典里清掉（归档新旧同名，保留）。
       // 只动字典，不动各项目已有的阶段行，避免破坏真实数据。
-      const del = db.prepare(`DELETE FROM dict_items WHERE category='stage_tpl' AND value IN (?,?,?,?,?)`);
-      del.run('委托', '收资', '编制', '复核', '出具');
+      db.prepare(`DELETE FROM dict_items WHERE category='stage_tpl' AND value IN (?,?,?,?,?)`)
+        .run('委托', '收资', '编制', '复核', '出具');
+
+      // 若剩余阶段恰好就是新 7 阶段（顺序可能乱），按规范顺序重排
+      const CANON = ['接收', '进行中', '初稿', '调整稿', '报告', '归档', '完成'];
+      const cur = db.prepare(`SELECT id,value FROM dict_items WHERE category='stage_tpl' ORDER BY sort_order,id`).all();
+      const vals = cur.map((x) => x.value).sort().join('|');
+      if (vals === [...CANON].sort().join('|')) {
+        const upd = db.prepare(`UPDATE dict_items SET sort_order=? WHERE id=?`);
+        db.transaction(() => {
+          CANON.forEach((name, i) => {
+            const hit = cur.find((x) => x.value === name);
+            if (hit) upd.run(i, hit.id);
+          });
+        })();
+      }
+
+      // 旧状态「已归档」不在新状态列表里，且没有项目在用时清掉
+      const used = db.prepare(`SELECT COUNT(*) c FROM projects WHERE status='已归档'`).get().c;
+      if (!used) {
+        db.prepare(`DELETE FROM dict_items WHERE category='project_status' AND value='已归档'`).run();
+      }
     },
   ],
 };
