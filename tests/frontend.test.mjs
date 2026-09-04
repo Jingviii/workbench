@@ -44,6 +44,9 @@ function stubResponse(url) {
   if (url.includes('/api/import/batches')) return { ...base, json: async () => ({ items: [] }) };
   if (url.includes('/api/projects/recycle')) return { ...base, json: async () => ({ items: [] }) };
   if (url.includes('/api/notes')) return { ...base, json: async () => ({ items: [{ id: 1, content: '一条备忘', created_at: '2026-09-02 10:00:00' }] }) };
+  if (url.includes('/api/life-events')) return { ...base, json: async () => ({ items: [
+    { id: 1, title: '妈妈生日', event_date: '2026-10-15', category: '生日', repeat_mode: 'yearly', note: '', color: 'red', next_date: '2026-10-15', days_left: 30 },
+  ], today: '2026-09-15', categories: [{ id: 1, name: '生日', color: 'red' }, { id: 2, name: '纪念日', color: 'orange' }, { id: 3, name: '考试', color: 'green' }, { id: 4, name: '其他', color: 'gray' }] }) };
   return { ...base, json: async () => ({ items: [], total: 0, counts: {}, ok: true }) };
 }
 globalThis.fetch = async (url) => stubResponse(String(url));
@@ -92,6 +95,7 @@ test('所有视图都必须导出 load 与 render（导航切换依赖它们）'
     projects: await import(P('public/js/views/projects.js')),
     projectDetail: await import(P('public/js/views/projectDetail.js')),
     settings: await import(P('public/js/views/settings.js')),
+    'super-calendar': await import(P('public/js/views/superCalendar.js')),
   };
   for (const [name, m] of Object.entries(mods)) {
     assert.strictEqual(typeof m.load, 'function', `${name} 必须导出 load`);
@@ -103,16 +107,19 @@ test('所有视图都必须导出 load 与 render（导航切换依赖它们）'
 const { parseHash } = await import(P('public/js/router.js'));
 
 test('路由：设置页二级分页能被正确解析（修复点）', () => {
+  // 注意：2026-09-05 UI 改版后，backup/storage/import 已合并进 data / account；
+  // 但为兼容旧链接，解析层仍然接受这些路径，渲染层会按新菜单做兜底。
   assert.deepStrictEqual(parseHash('#/settings/dict').params.section, 'dict');
   assert.deepStrictEqual(parseHash('#/settings/storage').params.section, 'storage');
   assert.deepStrictEqual(parseHash('#/settings/import').params.section, 'import');
   assert.deepStrictEqual(parseHash('#/settings/fees').params.section, 'fees');
   assert.deepStrictEqual(parseHash('#/settings/recycle').params.section, 'recycle');
   assert.deepStrictEqual(parseHash('#/settings/account').params.section, 'account');
+  assert.deepStrictEqual(parseHash('#/settings/data').params.section, 'data');
   assert.strictEqual(parseHash('#/settings/dict').name, 'settings');
 });
 
-test('路由：设置页不带分页时落回默认 backup', () => {
+test('路由：设置页不带分页时落回默认 data（合并后新默认；之前是 backup）', () => {
   const r = parseHash('#/settings');
   assert.strictEqual(r.name, 'settings');
   assert.strictEqual(r.params.section, undefined);
@@ -128,6 +135,7 @@ test('路由：一级页面与兜底', () => {
   assert.strictEqual(parseHash('#/home').name, 'home');
   assert.strictEqual(parseHash('#/plan').name, 'plan');
   assert.strictEqual(parseHash('#/projects').name, 'projects');
+  assert.strictEqual(parseHash('#/super-calendar').name, 'super-calendar');
   assert.strictEqual(parseHash('#/bogus').name, 'home', '未知路径兜底到首页');
   assert.strictEqual(parseHash('').name, 'home');
 });
@@ -217,7 +225,7 @@ test('渲染冒烟：首页 / 今日计划 / 台账 / 设置各分页', () => {
   // 确认新的三段结构都在
   assert.ok(planEl.innerHTML.includes('未来日程'), '应有未来日程');
   assert.ok(planEl.innerHTML.includes('往期日程'), '应有往期日程');
-  assert.ok(planEl.innerHTML.includes('type="date"'), '应有日历选择器');
+  assert.ok(planEl.innerHTML.includes('datepicker'), '应有自定义日期选择器');
 
   state.projects = { items: [{ id: 7, name: '测试项目', code: 'XM-1', status: '进行中', deadline_date: '2026-09-16', remaining_days: 13, audit_cents: 100000000, current_stage_name: '收资', is_bad_debt: false }], total: 1 };
   state.projectQuery = { q: '', status: '', type: '', region: '', bad: '', unpaid: '', missing: '', sort: 'entrust_date', dir: 'desc', view: 'list' };
@@ -226,10 +234,73 @@ test('渲染冒烟：首页 / 今日计划 / 台账 / 设置各分页', () => {
   state.dicts = { project_type: [{ id: 1, value: '结算审核' }], region: [] };
   state.storage = { dbSize: 1024, attach: { root: '/data/files', files: 0, bytes: 0, human: '0 B' }, twoLocations: false };
   state.backups = [{ name: 'backup-1.zip', size: 1024 }];
-  for (const section of ['backup', 'dict', 'storage', 'import', 'fees', 'recycle', 'account']) {
+  // 新设置页 4 个 section：data（备份+导入）、account（账号+存储）、dict、recycle
+  for (const section of ['data', 'dict', 'account', 'recycle']) {
     const el = fakeEl();
     assert.doesNotThrow(() => settings.render(el, { section }), `设置分页 ${section} 渲染失败`);
   }
+});
+
+test('渲染冒烟：超级日历列表 + 即将到来分组', async () => {
+  const cal = await import(P('public/js/views/superCalendar.js'));
+  state.lifeEvents = [
+    { id: 1, title: '妈妈生日', event_date: '1990-10-15', category: '生日', repeat_mode: 'yearly', note: '', color: 'red', next_date: '2026-10-15', days_left: 30 },
+    { id: 2, title: '结婚纪念日', event_date: '2020-09-10', category: '纪念日', repeat_mode: 'yearly', note: '5周年', color: 'orange', next_date: '2026-09-10', days_left: 5 },
+    { id: 3, title: '一建考试', event_date: '2026-09-01', category: '考试', repeat_mode: 'none', note: '', color: 'green', next_date: '2026-09-01', days_left: -10 },
+  ];
+  state.lifeToday = '2026-09-05';
+  state.lifeCategories = [{ id: 1, name: '生日', color: 'red' }, { id: 2, name: '纪念日', color: 'orange' }, { id: 3, name: '考试', color: 'green' }, { id: 4, name: '其他', color: 'gray' }];
+  const el = fakeEl();
+  assert.doesNotThrow(() => cal.render(el));
+  assert.ok(el.innerHTML.includes('超级日历'), '应渲染标题');
+  assert.ok(el.innerHTML.includes('妈妈生日'), '应渲染事件名');
+  assert.ok(el.innerHTML.includes('还有 30 天'), '应显示倒数');
+  assert.ok(el.innerHTML.includes('已过 10 天'), '应显示已过事件');
+  assert.ok(el.innerHTML.includes('添加倒计时'), '应有倒计时添加按钮');
+  assert.ok(el.innerHTML.includes('添加重复提醒'), '应有重复提醒添加按钮');
+  // 两个方框：重复提醒 / 倒计时
+  assert.ok(el.innerHTML.includes('重复提醒'), '应有重复提醒方框');
+  assert.ok(el.innerHTML.includes('倒计时'), '应有倒计时方框');
+  // 类型区分：每年提醒 vs 倒计时 徽章
+  assert.ok(el.innerHTML.includes('每年'), '重复事件应显示"每年"徽章');
+  assert.ok(el.innerHTML.includes('>倒计时<'), '一次性事件应显示"倒计时"徽章');
+});
+
+test('冒烟：健身计划渲染（月历 + 身体数据）', async () => {
+  const fit = await import(P('public/js/views/fitness.js'));
+  state.fitnessPlans = [
+    { id: 1, name: '晨跑', detail: '3 公里', color: 'blue', weekdays: '1', start_date: null, streak: 3, total: 10, today_done: true, today_checkin_id: 5, archived: 0 },
+    { id: 2, name: '深蹲', detail: '', color: 'red', weekdays: '', start_date: null, streak: 0, total: 0, today_done: false, today_checkin_id: null, archived: 0 },
+    { id: 3, name: '旧计划', detail: '', color: 'gray', weekdays: '', start_date: null, streak: 0, total: 2, today_done: false, today_checkin_id: null, archived: 1 },
+  ];
+  state.fitnessToday = '2026-09-05';
+  state.fitnessCal = { year: 2026, month: 9, today: '2026-09-05', plans: state.fitnessPlans.filter((x) => !x.archived), checkins: [{ checkin_date: '2026-09-05', plan_id: 1 }] };
+  state.fitnessBody = [];
+  state.fitnessLatest = null;
+  const el = fakeEl();
+  assert.doesNotThrow(() => fit.render(el));
+  assert.ok(el.innerHTML.includes('健身日历'), '应有月历视图');
+  assert.ok(el.innerHTML.includes('晨跑'), '应渲染计划名');
+  assert.ok(el.innerHTML.includes('身体数据'), '应有身体数据区');
+  assert.ok(el.innerHTML.includes('记录'), '应有记录身体数据按钮');
+  assert.ok(el.innerHTML.includes('添加计划'), '应有添加计划按钮');
+});
+
+test('冒烟：休闲娱乐渲染（出游 + 奖励分区）', async () => {
+  const leis = await import(P('public/js/views/leisure.js'));
+  state.leisureTrips = [
+    { id: 1, title: '周末露营', plan_date: '2026-09-12', note: '', status: 'pending' },
+  ];
+  state.leisureToday = '2026-09-05';
+  state.leisureRewards = [
+    { id: 2, condition_txt: '连续打卡 7 天', reward: '吃顿好的', note: '', status: 'pending' },
+  ];
+  const el = fakeEl();
+  assert.doesNotThrow(() => leis.render(el));
+  assert.ok(el.innerHTML.includes('出游计划'), '应有出游分区');
+  assert.ok(el.innerHTML.includes('奖励计划'), '应有奖励分区');
+  assert.ok(el.innerHTML.includes('周末露营'), '应渲染出游计划名');
+  assert.ok(el.innerHTML.includes('吃顿好的'), '应渲染奖励内容');
 });
 
 test('看板视图渲染（异步路径）不报错且分出阶段列', async () => {
@@ -247,18 +318,20 @@ test('设置各分页的异步数据加载不报错（导入/收费/回收站）
   state.dicts = { project_type: [{ id: 1, value: '结算审核' }] };
   state.storage = { dbSize: 1024, attach: { root: '/data/files', files: 0, bytes: 0, human: '0 B' }, twoLocations: false };
   state.backups = [];
-  for (const section of ['import', 'recycle']) {
+  // 新设置页：data 页包含备份/恢复/导入/示例；account 页包含账号/存储；dict/recycle 独立
+  for (const section of ['data', 'account', 'dict', 'recycle']) {
     const el = fakeEl();
     settings.render(el, { section });
     await settle();
-    const body = innerOf(el, '#settingsBody');
-    assert.ok(!body.includes('未捕获') && !body.includes('undefined'), `${section} 页不应渲染出 undefined`);
+    // 桩 DOM 的 innerHTML 是唯一真实落盘的内容
+    const html = el.innerHTML;
+    assert.ok(!html.includes('未捕获') && !html.includes('undefined'), `${section} 页不应渲染出 undefined`);
   }
-  // 收费视图已移到独立「费用台账」页，不再属于设置
-  const feesEl = fakeEl();
-  settings.render(feesEl, { section: 'fees' });
+  // 兼容旧链接：backup/import 也应该正常显示（合并进 data 页）
+  const legacyEl = fakeEl();
+  settings.render(legacyEl, { section: 'backup' });
   await settle();
-  assert.ok(innerOf(feesEl, '#settingsBody').includes('立即备份'), 'fees 分页已移除，应回落到默认备份页');
+  assert.ok(legacyEl.innerHTML.includes('立即备份'), '旧 backup 链接仍然能进入并显示数据面板内容');
 });
 
 test('字典新增项会同步出现在台账筛选下拉里（需求 3a）', () => {
@@ -380,7 +453,8 @@ test('进度节点实际完成日期可编辑且带年份（需求 1a）', () =>
   const el = fakeEl();
   detail.render(el, { id: 7, tab: 'stages' });
   const body = innerOf(el, '#tabBody');
-  assert.ok(body.includes('type="date"'), '实际完成应为日期输入控件');
+  assert.ok(body.includes('data-actual'), '实际完成应为日期输入控件');
+  assert.ok(body.includes('datepicker'), '实际完成日期使用自定义选择器');
   assert.ok(body.includes('备注'), '应有备注列');
   // sampleDetail 的委托节点计划日期是 2026-09-01，应原样显示（含年份）
   assert.ok(body.includes('2026-09-01'), '计划日期应显示完整年份（不再只显示月日）');
@@ -390,21 +464,33 @@ test('进度节点实际完成日期可编辑且带年份（需求 1a）', () =>
   assert.ok(innerOf(ov, '#tabBody').includes('核减率'));
 });
 
-test('设置页分页确实渲染出不同内容（不是都回到备份页）', () => {
+test('设置页分页确实渲染出不同内容（不是都回到默认页）', () => {
   state.dicts = { project_type: [{ id: 1, value: '结算审核' }] };
   state.storage = { dbSize: 1024, attach: { root: '/data/files', files: 0, bytes: 0, human: '0 B' }, twoLocations: false };
   state.backups = [];
 
-  const backupEl = fakeEl(); settings.render(backupEl, { section: 'backup' });
-  const dictEl = fakeEl(); settings.render(dictEl, { section: 'dict' });
+  // 新四分区：data（备份+导入+示例）、account（主题+密码+存储）、dict（字典卡）、recycle（回收站）
+  const dataEl = fakeEl();    settings.render(dataEl,    { section: 'data' });
+  const dictEl = fakeEl();    settings.render(dictEl,    { section: 'dict' });
   const accountEl = fakeEl(); settings.render(accountEl, { section: 'account' });
+  const recycleEl = fakeEl(); settings.render(recycleEl, { section: 'recycle' });
 
-  const backupBody = innerOf(backupEl, '#settingsBody');
-  const dictBody = innerOf(dictEl, '#settingsBody');
-  const accountBody = innerOf(accountEl, '#settingsBody');
+  // fakeEl 桩只保证 innerHTML 写入有效（子 querySelector 返回的是新桩、与父节点不连通），
+  // 所以用根节点的 innerHTML 做内容判断即可。
+  const dataHTML    = dataEl.innerHTML;
+  const dictHTML    = dictEl.innerHTML;
+  const accountHTML = accountEl.innerHTML;
+  const recycleHTML = recycleEl.innerHTML;
 
-  assert.notStrictEqual(backupBody, dictBody, '备份页与字典页内容应不同');
-  assert.ok(backupBody.includes('立即备份'), '备份页应有备份按钮');
-  assert.ok(dictBody.includes('项目类型') || dictBody.includes('字典'), '字典页应含字典内容');
-  assert.ok(accountBody.includes('修改密码'), '账号页应含修改密码');
+  assert.notStrictEqual(dataHTML,    dictHTML,       '数据页与字典页内容应不同');
+  assert.notStrictEqual(dictHTML,    accountHTML,    '字典页与账号页内容应不同');
+  assert.notStrictEqual(accountHTML, recycleHTML,    '账号页与回收站内容应不同');
+
+  assert.ok(dataHTML.includes('立即备份'),                 '数据页应含「立即备份」按钮');
+  assert.ok(dataHTML.includes('导入旧项目数据'),           '数据页应含导入板块标题（合并）');
+  assert.ok(dictHTML.includes('项目类型') && dictHTML.includes('dict-cats'), '字典页应有字典卡片网格（含项目类型 + 栅格）');
+  assert.ok(accountHTML.includes('修改密码'),              '账号页应含修改密码');
+  assert.ok(accountHTML.includes('界面主题'),              '账号页应含界面主题（合并）');
+  assert.ok(accountHTML.includes('存储用量'),              '账号页应含存储用量（合并）');
+  assert.ok(recycleHTML.includes('回收站'),                '回收站应含「回收站」标题');
 });

@@ -1,0 +1,217 @@
+/* ==========================================================
+   主题：Aqua 拟物 · Retro Mac OS X Tiger · 重设计
+   设计语言：Mac OS X 10.4 Tiger Aqua（2005 水滴塑料 UI）
+   核心特征：
+     · 糖果按钮（Aqua Candy Button）：垂直渐变 + 顶部高光 + 底部暗影
+     · 金属拉丝底（Brushed Metal）：横向线性渐变模拟拉丝纹理
+     · 蓝白条纹（Pinstripe）：浅蓝白横条背景（经典 Mac 对话框）
+     · 圆角偏大（Aqua 标志性胶囊形）
+     · 主色用 Apple Blue 渐变（不是扁平蓝，是立体水滴蓝）
+     · 选中态用 Apple Blue 渐变 + 白字
+   ========================================================== */
+
+/* ---------- Light Mode · Aqua 拟物 ---------- */
+html[data-theme="apple"] {
+  /* Primary — Apple Blue 渐变（Aqua 标志性水滴蓝） */
+  --primary:        #2A9BE8;            /* Aqua Blue 中调 */
+  --primary-dark:   #1A6DD0;
+  --primary-600:    #1A6DD0;
+  --primary-light:  rgba(42, 155, 232, 0.18);
+  --primary-soft:   rgba(42, 155, 232, 0.10);
+
+  /* Surface（金属拉丝 + 蓝白条纹） */
+  --bg:             #E6EBF2;       /* 金属拉丝底 */
+  --surface-sunken: #D6DDE8;
+  --card:           #FFFFFF;       /* 纯白卡片（Aqua 对话框白） */
+  --card-hover:     #F5F8FC;
+  --card-foreground: var(--text);
+
+  /* 控件交互底 */
+  --secondary:        #DDE3ED;
+  --secondary-hover:  #CDD5E2;
+  --secondary-foreground: var(--text-2);
+
+  /* 分隔线（深蓝灰，Aqua Hairline） */
+  --border-hair:    #C5CDD8;
+  --border:         #1F2937;       /* Aqua 深灰黑边框 */
+  --border-strong:  #1F2937;
+
+  /* 文本（Apple 灰阶） */
+  --text:           #1F2937;
+  --text-2:         #4B5563;
+  --text-3:         #6B7280;
+  --text-4:         #9CA3AF;
+
+  /* 语义色（Apple System Colors 暖调化） */
+  --red:      #D63384;       /* 用粉红替代正红，更 Aqua */
+  --red-bg:   #FCE7F3;
+  --orange:   #E8590C;
+  --orange-bg:#FFE8CC;
+  --green:    #2F9E44;
+  --green-bg: #EBFBEE;
+  --purple:   #7048E8;
+  --gray:     #6B7280;
+
+  /* 形态（Aqua 标志性胶囊大圆角） */
+  --radius-xs: 6px;
+  --radius:    10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-full: 999px;
+  --border-w: 2px;
+
+  /* 阴影（Aqua 软调硬投影，略带蓝灰） */
+  --shadow-1:   2px 2px 0 #1F2937;
+  --shadow:     4px 4px 0 #1F2937;
+  --shadow-2:   6px 6px 0 #1F2937;
+  --shadow-3:   8px 8px 0 #1F2937;
+  --shadow-inset: inset 2px 2px 0 rgba(31,41,55,.12);
+  --shadow-press: inset 3px 3px 0 rgba(31,41,55,.20);
+
+  /* 字体（Lucida Grande 风 → 回退系统无衬线） */
+  --font:         "Lucida Grande", "Lucida Sans Unicode", "PingFang SC",
+                  "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif:   "Lucida Grande", "PingFang SC", sans-serif;
+  --font-mono:    "Menlo", "Monaco", Consolas, monospace;
+  --font-display: "Lucida Grande", "PingFang SC", sans-serif;
+}
+
+/* 覆盖网格背景 → 蓝白条纹（经典 Aqua 对话框底） */
+html[data-theme="apple"] body {
+  background-color: var(--bg);
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255,255,255,.5) 0px,
+      rgba(255,255,255,.5) 22px,
+      rgba(214,221,232,.5) 22px,
+      rgba(214,221,232,.5) 44px
+    );
+}
+
+/* 品牌 Logo Mark → Aqua 水滴蓝渐变 */
+html[data-theme="apple"] .brand-mark {
+  background: linear-gradient(180deg, #4DB1F5 0%, #1A6DD0 100%);
+  border-color: var(--border);
+}
+
+/* 主按钮 → Aqua 糖果按钮（垂直渐变 + 顶部高光） */
+html[data-theme="apple"] .btn-primary {
+  background: linear-gradient(180deg, #5BB8F7 0%, #1A6DD0 50%, #0E4FAE 100%);
+  border-color: var(--border);
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(0,0,0,.25);
+  box-shadow: var(--shadow-1),
+              inset 0 1px 0 rgba(255,255,255,.4);   /* 顶部高光 */
+}
+html[data-theme="apple"] .btn-primary:hover {
+  background: linear-gradient(180deg, #6FC2F9 0%, #2A7BDF 50%, #1A5FBE 100%);
+}
+html[data-theme="apple"] .btn-primary:active {
+  background: linear-gradient(180deg, #1A6DD0 0%, #0E4FAE 100%);
+  transform: translate(2px, 2px);
+  box-shadow: var(--shadow-press),
+              inset 0 1px 2px rgba(0,0,0,.3);
+}
+
+/* 普通按钮 → Aqua 浅灰糖果 */
+html[data-theme="apple"] .btn:not(.btn-primary):not(.btn-ghost) {
+  background: linear-gradient(180deg, #FFFFFF 0%, #E6EBF2 50%, #D6DDE8 100%);
+  text-shadow: 0 1px 0 rgba(255,255,255,.6);
+  box-shadow: var(--shadow-1),
+              inset 0 1px 0 rgba(255,255,255,.8);
+}
+html[data-theme="apple"] .btn:not(.btn-primary):not(.btn-ghost):hover {
+  background: linear-gradient(180deg, #FFFFFF 0%, #EEF2F7 50%, #DEE5EE 100%);
+}
+
+/* 导航选中态 → Aqua 蓝渐变胶囊 */
+html[data-theme="apple"] .nav-item.active {
+  background: linear-gradient(180deg, #5BB8F7 0%, #1A6DD0 100%);
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(0,0,0,.25);
+  border-color: var(--border);
+  box-shadow: var(--shadow-1),
+              inset 0 1px 0 rgba(255,255,255,.35);
+}
+
+/* 卡片 → 略带高光的纯白 */
+html[data-theme="apple"] .card {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FCFDFE 100%);
+}
+
+/* 输入框 → Aqua 内嵌凹陷感 */
+html[data-theme="apple"] .input {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F5F8FC 100%);
+  box-shadow: var(--shadow-inset),
+              inset 0 1px 2px rgba(31,41,55,.08);
+}
+
+/* ==========================================================
+   DARK MODE · Aqua 拟物暗模式（Mac OS X Graphite）
+   ========================================================== */
+html[data-theme="apple"][data-mode="dark"] {
+  --primary:        #5BB8F7;
+  --primary-dark:   #2A9BE8;
+  --primary-light:  rgba(91, 184, 247, 0.18);
+  --primary-soft:   rgba(91, 184, 247, 0.10);
+
+  --bg:             #1C1F26;            /* Graphite 深灰底 */
+  --surface-sunken: #15171D;
+  --card:           #2A2D36;
+  --card-hover:     #323642;
+
+  --secondary:      #323642;
+  --secondary-hover:#3D4250;
+
+  --border-hair:    #3D4250;
+  --border:         #E6EBF2;
+  --border-strong:  #E6EBF2;
+
+  --text:           #E6EBF2;
+  --text-2:         #B4BCC9;
+  --text-3:         #8B94A4;
+  --text-4:         #5A6273;
+
+  --red:      #F06595;   --red-bg:   rgba(240,101,149,.18);
+  --orange:   #FF922B;   --orange-bg:rgba(255,146,43,.18);
+  --green:    #51CF66;   --green-bg: rgba(81,207,102,.18);
+  --purple:   #9775FA;
+
+  /* 暗模式阴影：纯黑偏移 */
+  --shadow-1:   2px 2px 0 #000;
+  --shadow:     4px 4px 0 #000;
+  --shadow-2:   6px 6px 0 #000;
+  --shadow-3:   8px 8px 0 #000;
+  --shadow-inset: inset 2px 2px 0 rgba(0,0,0,.30);
+  --shadow-press: inset 3px 3px 0 rgba(0,0,0,.40);
+}
+
+html[data-theme="apple"][data-mode="dark"] body {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(42,45,54,.5) 0px,
+      rgba(42,45,54,.5) 22px,
+      rgba(28,31,38,.5) 22px,
+      rgba(28,31,38,.5) 44px
+    );
+}
+
+/* 暗模式主按钮 → Aqua 深色糖果 */
+html[data-theme="apple"][data-mode="dark"] .btn-primary {
+  background: linear-gradient(180deg, #5BB8F7 0%, #1A6DD0 50%, #0E4FAE 100%);
+  color: #fff;
+}
+html[data-theme="apple"][data-mode="dark"] .btn:not(.btn-primary):not(.btn-ghost) {
+  background: linear-gradient(180deg, #3A3F4D 0%, #2A2D36 100%);
+  color: var(--text);
+  text-shadow: 0 1px 1px rgba(0,0,0,.3);
+}
+
+html[data-theme="apple"][data-mode="dark"] .nav-item.active {
+  color: #1C1F26;
+}
+html[data-theme="apple"][data-mode="dark"] .card {
+  background: linear-gradient(180deg, #2A2D36 0%, #262932 100%);
+}

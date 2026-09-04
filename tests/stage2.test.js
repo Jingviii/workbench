@@ -184,3 +184,28 @@ test('HTTP 恢复端点 round-trip（AC-7.4 端点层）', async () => {
   assert.strictEqual(res.json().counts.projects, 5, 'HTTP 恢复成功，5 个项目回来');
   await app.close();
 });
+
+test('自动备份接口：生成 auto 备份、节流跳过、与手动互不挤占', async () => {
+  const { app, cookie } = await setup();
+
+  // 触发一次自动备份
+  let r = await app.inject({ method: 'POST', url: '/api/backups/auto', headers: H(cookie) });
+  assert.strictEqual(r.statusCode, 200);
+  assert.strictEqual(r.json().ok, true);
+  assert.ok(r.json().filename, '应生成 auto 备份文件');
+  assert.ok(String(r.json().filename).startsWith('auto-'), '文件名应为 auto- 开头');
+
+  // 立即再次触发 → 节流跳过（<=60s）
+  r = await app.inject({ method: 'POST', url: '/api/backups/auto', headers: H(cookie) });
+  assert.strictEqual(r.json().skipped, true, '60 秒内再次触发应被节流跳过');
+
+  // 手动备份不受 auto 触发污染，auto 组保留其自身 10 份
+  const manual = await app.inject({ method: 'POST', url: '/api/settings/backup', headers: H(cookie) });
+  assert.ok(String(manual.json().filename).startsWith('backup-'), '手动备份应为 backup- 开头');
+
+  // 未登录 → 401
+  r = await app.inject({ method: 'POST', url: '/api/backups/auto' });
+  assert.strictEqual(r.statusCode, 401);
+
+  await app.close();
+});

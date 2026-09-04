@@ -11,6 +11,8 @@ import { openModal } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
 import { ensureDicts, options, dict } from '../dicts.js';
 import { markdownToHtml, toggleTask } from '../util/markdown.js';
+import { toPicker } from '../components/datepicker.js';
+import { markdownToolbar } from '../components/mdtoolbar.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
@@ -122,11 +124,19 @@ function renderOverview(el, p, d) {
           <button class="btn btn-sm" data-notes-mode>${p.notes ? '编辑' : '写备忘'}</button>
         </span>
       </div>
-      <div style="font-size:12px;color:var(--text-3);margin-bottom:8px">支持 Markdown：# 标题、**加粗**、- 列表、&gt; 引用、\`代码\`；勾选任务写法：<b>- [ ] 待办</b>（预览里可直接点勾）</div>
+      <div style="font-size:12px;color:var(--text-3);margin-bottom:8px">点上方按钮插入<b>加粗</b>、标题、列表、<b>待办勾选</b>等，右侧实时预览效果。</div>
       <div id="notesView" class="md-body">${p.notes ? markdownToHtml(p.notes) : '<span style="color:var(--text-3)">还没有备忘，点右上「写备忘」</span>'}</div>
       <div id="notesEdit" style="display:none">
-        <textarea id="notesInput" class="input" style="min-height:180px;font-family:Consolas,monospace;line-height:1.6"
-                  placeholder="# 阶段记录&#10;- **9月5日**：收齐资料&#10;- &#96;待定&#96;：对方要对数"></textarea>
+        <div class="md-split">
+          <div class="md-src">
+            <textarea id="notesInput" class="input" style="min-height:200px;font-family:Consolas,monospace;font-size:13px;line-height:1.6"
+                      placeholder="# 阶段记录&#10;- [ ] 待办事项·在预览里可直接点勾&#10;- **9月5日**：收齐资料"></textarea>
+          </div>
+          <div class="md-live">
+            <div class="md-live-label">实时预览</div>
+            <div id="notesLive" class="md-body"></div>
+          </div>
+        </div>
         <div style="display:flex;gap:8px;margin-top:8px">
           <button class="btn btn-primary" data-notes-save>保存</button>
           <button class="btn" data-notes-cancel>取消</button>
@@ -146,13 +156,37 @@ function renderOverview(el, p, d) {
       notesView.style.display = '';
       modeBtn.textContent = p.notes ? '编辑' : '写备忘';
     } else {
-      el.querySelector('#notesInput').value = p.notes || '';
+      const ta = el.querySelector('#notesInput');
+      ta.value = p.notes || '';
+      markdownToolbar(ta);
+      renderLive(el);
+      ta.focus();
       notesView.style.display = 'none';
       notesEdit.style.display = '';
       modeBtn.textContent = '预览';
-      el.querySelector('#notesInput').focus();
     }
   });
+  // 实时预览：编辑时把 Markdown 渲染到右侧
+  function renderLive(el) {
+    const ta = el.querySelector('#notesInput');
+    const live = el.querySelector('#notesLive');
+    if (!ta || !live) return;
+    live.innerHTML = markdownToHtml(ta.value);
+    bindLiveCheckboxes(el);
+  }
+  // 实时预览里的任务勾选：点勾翻转源文本
+  function bindLiveCheckboxes(el) {
+    const ta = el.querySelector('#notesInput');
+    el.querySelectorAll('#notesLive input[data-task]').forEach((cb) => cb.addEventListener('change', () => {
+      const next = toggleTask(ta.value, Number(cb.dataset.task));
+      ta.value = next;
+      renderLive(el);
+    }));
+  }
+  {
+    const ta = el.querySelector('#notesInput');
+    if (ta) ta.addEventListener('input', () => renderLive(el));
+  }
   // 勾选任务：预览态直接点勾，翻转源文本里对应任务并自动保存（渲染函数单向，刷新由本函数统一重绑）
   function bindNotesCheckboxes() {
     el.querySelectorAll('#notesView input[data-task]').forEach((cb) => cb.addEventListener('change', async () => {
@@ -191,7 +225,7 @@ function renderStages(el, p, d) {
       <td>${esc(s.name)}</td>
       <td>${esc(s.plan_date || '—')}</td>
       <td>
-        <input type="date" class="input" style="${DATE_STYLE}" data-actual="${s.id}" value="${esc(s.actual_date || '')}">
+        <input type="text" class="input datepicker" readonly style="${DATE_STYLE}" data-actual="${s.id}" value="${esc(s.actual_date || '')}">
       </td>
       <td>
         <input class="input" style="min-height:30px;font-size:13px;padding:2px 8px;min-width:140px"
@@ -219,15 +253,18 @@ function renderStages(el, p, d) {
   }));
 
   // 修改实际完成日期：有值即视为已完成，清空则回退为进行中
-  el.querySelectorAll('[data-actual]').forEach((inp) => inp.addEventListener('change', async () => {
-    const v = inp.value || null;
-    await api(`/api/stages/${inp.dataset.actual}`, {
-      method: 'PATCH',
-      body: v ? { actual_date: v, status: '已完成' } : { actual_date: null, status: '进行中' },
+  el.querySelectorAll('[data-actual]').forEach((inp) => {
+    toPicker(inp);
+    inp.addEventListener('change', async () => {
+      const v = inp.value || null;
+      await api(`/api/stages/${inp.dataset.actual}`, {
+        method: 'PATCH',
+        body: v ? { actual_date: v, status: '已完成' } : { actual_date: null, status: '进行中' },
+      });
+      toast(v ? '已记录完成日期' : '已清空完成日期');
+      reload(p.id);
     });
-    toast(v ? '已记录完成日期' : '已清空完成日期');
-    reload(p.id);
-  }));
+  });
 
   el.querySelectorAll('[data-done]').forEach((b) => b.addEventListener('click', async () => {
     const done = b.dataset.status !== '已完成';
@@ -256,9 +293,9 @@ function renderStages(el, p, d) {
   function stageModal(s) {
     openModal({
       title: s ? '修改节点' : '新增节点',
+      onMount: (bodyEl) => { toPicker(bodyEl.querySelector('#s_date')); },
       body: `<div class="form-row"><label>节点名称 <span class="req">*</span></label><input id="s_name" class="input" value="${esc(s ? s.name : '')}"></div>
-             <div class="form-row"><label>计划日期</label><input id="s_date" class="input" type="date" value="${esc(s ? (s.plan_date || '') : '')}"></div>
-             ${s ? '' : ''}`,
+             <div class="form-row"><label>计划日期</label><input id="s_date" class="input datepicker" type="text" readonly value="${esc(s ? (s.plan_date || '') : '')}"></div>`,
       footer: [{ text: '取消', class: '' }, { text: s ? '保存' : '添加', class: 'btn-primary', onClick: async (close) => {
         const name = document.getElementById('s_name').value.trim();
         if (!name) { err('节点名称必填'); return; }
@@ -657,12 +694,13 @@ function renderFees(el, p, d) {
     const modeName = { base_rate: '基数费率', cut_rate: '核减提成', fixed: '固定金额' }[fee.calc_mode] || fee.calc_mode;
     openModal({
       title: '修改费用',
+      onMount: (bodyEl) => { toPicker(bodyEl.querySelector('#ef_due')); },
       body: `<div class="form-row"><label>费用名称 <span class="req">*</span></label>
           <input id="ef_name" class="input" value="${esc(fee.fee_name)}" list="feeNameList2">
           <datalist id="feeNameList2">${dict('fee_name').map((x) => `<option value="${esc(x.value)}">`).join('')}</datalist></div>
         <div class="form-row"><label>计费方式</label><input class="input" value="${esc(modeName)}" disabled></div>
         <div class="form-row"><label>应收金额（元）</label><input id="ef_amount" class="input" value="${fee.fee_cents != null ? (fee.fee_cents / 100) : ''}"></div>
-        <div class="form-row"><label>约定收款日期</label><input id="ef_due" class="input" type="date" value="${esc(fee.due_date || '')}"></div>
+        <div class="form-row"><label>约定收款日期</label><input id="ef_due" class="input datepicker" type="text" readonly value="${esc(fee.due_date || '')}"></div>
         <div class="form-row"><label>备注</label><input id="ef_remark" class="input" value="${esc(fee.remark || '')}"></div>`,
       footer: [{ text: '取消', class: '' }, { text: '保存', class: 'btn-primary', onClick: async (close) => {
         const name = document.getElementById('ef_name').value.trim();

@@ -3,10 +3,45 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#185FA5">
-<title>造价个人工作台</title>
+<meta name="theme-color" content="#2F6FED">
+<title>工作台</title>
+
+<!-- ============ 字体预连接（自用不考虑版权，NAS 离线时自动回退系统字体） ============ -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Inter (英文无衬线) + Noto Sans SC (中文无衬线) + Noto Serif SC (中文衬线·纸感主题用) + JetBrains Mono (代码) -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
 <link rel="stylesheet" href="/css/app.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23185FA5'/%3E%3Cpath d='M8 22V10h3.5v9H20v3H8z' fill='%23fff'/%3E%3C/svg%3E">
+<link id="themeLink" rel="stylesheet" href="">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232F6FED'/%3E%3Cpath d='M8 22V10h3.5v9H20v3H8z' fill='%23fff'/%3E%3C/svg%3E">
+<script>
+  // ============ 启动前预加载主题 + 明暗模式（避免 FOUC 白屏闪烁） ============
+  (function() {
+    const THEME_COLORS = {
+      google:   { light: '#4285F4', dark: '#8AB4F8' },
+      apple:    { light: '#1A6DD0', dark: '#0E4FAE' },
+      warm:     { light: '#8B2C1F', dark: '#C9482F' },
+      nordic:   { light: '#D6336C', dark: '#FF6B9D' },
+      default:  { light: '#D6336C', dark: '#FF6B9D' },   // 暖橘拟物（app.css 基底）
+      paper:    { light: '#3F5BE3', dark: '#6E7FFF' },  // 简约日常（默认）
+    };
+    const mode  = localStorage.getItem('mode')  || 'light';   // light | dark
+    const stored = localStorage.getItem('theme');
+    // 从未显式选过主题 → 默认「简约日常 paper」；选了「暖橘拟物」则存 default 走基底
+    const effective = stored === null ? 'paper' : stored;
+    document.documentElement.dataset.mode = mode;
+    if (effective && effective !== 'default') {
+      document.documentElement.dataset.theme = effective;
+      document.getElementById('themeLink').href = '/css/themes/' + effective + '.css';
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      const palette = THEME_COLORS[effective] || THEME_COLORS.paper;
+      meta.content = palette[mode] || palette.light;
+    }
+  })();
+</script>
 </head>
 <body>
 <div id="app" class="app">
@@ -14,7 +49,7 @@
   <div id="authOverlay" class="auth-overlay hidden">
     <div class="auth-card">
       <div class="auth-logo" aria-hidden="true"></div>
-      <h1 id="authTitle">造价个人工作台</h1>
+      <h1 id="authTitle">工作台</h1>
       <p id="authHint" class="auth-hint">首次使用，请设置登录密码（至少 8 位）</p>
       <input id="authPassword" class="input" type="password" placeholder="密码" autocomplete="new-password">
       <input id="authPassword2" class="input" type="password" placeholder="再输入一次" autocomplete="new-password">
@@ -25,33 +60,93 @@
 
   <!-- 附件目录不可用横幅（FR-BASE-10） -->
   <div id="attachBanner" class="attach-banner hidden" role="alert">
-    附件目录不可访问，附件功能已禁用，其余功能正常。请到「数据与设置」重新指定路径。
+    附件目录不可访问，附件功能已禁用，其余功能正常。请到「账号与存储」重新指定路径。
   </div>
 
   <!-- 顶栏 -->
-  <header class="topbar">
+  <header class="topbar" role="banner">
     <button id="menuBtn" class="icon-btn sidebar-toggle" aria-label="菜单"></button>
-    <div class="brand">造价个人工作台</div>
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M9 23V11h3v9H20v2H9z" fill="#fff"/></svg>
+      </span>
+      <span class="brand-text">工作台</span>
+    </div>
     <input id="globalSearch" class="search" type="search" placeholder="搜索项目 / 编号 / 文号 / 单位…">
-    <button id="logoutBtn" class="icon-btn" title="退出登录" aria-label="退出登录"></button>
+    <!-- PC 顶栏：主题 + 明/暗 + 退出（视觉分组） -->
+    <div class="topbar-actions">
+      <button id="modeToggle" class="icon-btn" title="切换明/暗模式" aria-label="切换明暗">
+        <svg class="ic-light" width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 4V2M12 22v-2M4.93 4.93 3.51 3.51M20.49 20.49l-1.42-1.42M4 12H2M22 12h-2M4.93 19.07l-1.42 1.42M20.49 3.51l-1.42 1.42M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <svg class="ic-dark"  width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="logoutBtn" class="icon-btn" title="退出登录" aria-label="退出登录"></button>
+    </div>
   </header>
 
   <div class="layout">
-    <!-- PC 侧边栏 -->
-    <nav class="sidebar" id="sidebar">
-      <a class="nav-item" href="#/home" data-nav="home"><span class="nav-ic" data-ic="home"></span>首页总览</a>
-      <a class="nav-item" href="#/plan" data-nav="plan"><span class="nav-ic" data-ic="plan"></span>今日计划</a>
-      <a class="nav-item" href="#/projects" data-nav="projects"><span class="nav-ic" data-ic="projects"></span>项目台账</a>
-      <a class="nav-item" href="#/fees" data-nav="fees"><span class="nav-ic" data-ic="fees"></span>费用台账</a>
-      <a class="nav-item" href="#/settings" data-nav="settings"><span class="nav-ic" data-ic="settings"></span>数据与设置</a>
-    </nav>
+    <!-- PC 侧边栏：分组式导航（日常 / 工作 / 生活 / 系统） -->
+    <aside class="sidebar" id="sidebar" aria-label="主导航">
+      <nav class="sidebar-section sidebar-nav">
+        <!-- 日常 -->
+        <div class="nav-group">
+          <div class="nav-group-title">日常</div>
+          <a class="nav-item" href="#/home" data-nav="home">
+            <span class="nav-ic" data-ic="home"></span>
+            <span class="nav-text"><span class="nav-title">首页总览</span></span>
+          </a>
+          <a class="nav-item" href="#/plan" data-nav="plan">
+            <span class="nav-ic" data-ic="plan"></span>
+            <span class="nav-text"><span class="nav-title">今日计划</span></span>
+          </a>
+        </div>
 
-    <!-- 主内容区 -->
+        <!-- 工作 -->
+        <div class="nav-group">
+          <div class="nav-group-title">工作</div>
+          <a class="nav-item" href="#/projects" data-nav="projects">
+            <span class="nav-ic" data-ic="projects"></span>
+            <span class="nav-text"><span class="nav-title">项目台账</span></span>
+          </a>
+          <a class="nav-item" href="#/fees" data-nav="fees">
+            <span class="nav-ic" data-ic="fees"></span>
+            <span class="nav-text"><span class="nav-title">费用台账</span></span>
+          </a>
+        </div>
+
+        <!-- 生活（超级日历 / 健身 / 休闲娱乐） -->
+        <div class="nav-group">
+          <div class="nav-group-title">生活</div>
+          <a class="nav-item" href="#/super-calendar" data-nav="super-calendar">
+            <span class="nav-ic" data-ic="calendarHeart"></span>
+            <span class="nav-text"><span class="nav-title">超级日历</span></span>
+          </a>
+          <a class="nav-item" href="#/fitness" data-nav="fitness">
+            <span class="nav-ic" data-ic="fitness"></span>
+            <span class="nav-text"><span class="nav-title">健身计划</span></span>
+          </a>
+          <a class="nav-item" href="#/leisure" data-nav="leisure">
+            <span class="nav-ic" data-ic="map"></span>
+            <span class="nav-text"><span class="nav-title">休闲娱乐</span></span>
+          </a>
+        </div>
+
+        <!-- 系统 -->
+        <div class="nav-group">
+          <div class="nav-group-title">系统</div>
+          <a class="nav-item nav-item-foot" href="#/settings" data-nav="settings">
+            <span class="nav-ic" data-ic="settings"></span>
+            <span class="nav-text"><span class="nav-title">设置与数据</span></span>
+          </a>
+        </div>
+      </nav>
+    </aside>
+
+    <!-- 主内容区（外边距控制视觉分割） -->
     <main id="view" class="view" aria-live="polite"></main>
   </div>
 
-  <!-- 移动端底部 Tab（FR-BASE-08 / AC-1.10） -->
-  <nav class="bottom-tabs">
+  <!-- 移动端底部 Tab（FR-BASE-08 / AC-1.10） — 保持原有结构不变 -->
+  <nav class="bottom-tabs" aria-label="移动端导航">
     <a href="#/home" data-nav="home"><span class="nav-ic" data-ic="home"></span><span>首页</span></a>
     <a href="#/plan" data-nav="plan"><span class="nav-ic" data-ic="plan"></span><span>计划</span></a>
     <a href="#/projects" data-nav="projects"><span class="nav-ic" data-ic="projects"></span><span>台账</span></a>
@@ -59,7 +154,7 @@
     <a href="#/settings" data-nav="settings"><span class="nav-ic" data-ic="settings"></span><span>设置</span></a>
   </nav>
 
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   <div id="modalRoot"></div>
 </div>
 <script type="module" src="/js/app.js"></script>

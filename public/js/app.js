@@ -10,6 +10,7 @@ import { icon, hydrateIcons } from './icons.js';
 import { qs, qsa, delegate } from './util/dom.js';
 import { today } from './util/date.js';
 import { parseHash } from './router.js';
+import { toast } from './components/toast.js';
 
 import * as homeView from './views/home.js';
 import * as planView from './views/plan.js';
@@ -17,6 +18,9 @@ import * as projectsView from './views/projects.js';
 import * as feesView from './views/fees.js';
 import * as projectDetailView from './views/projectDetail.js';
 import * as settingsView from './views/settings.js';
+import * as superCalendarView from './views/superCalendar.js';
+import * as fitnessView from './views/fitness.js';
+import * as leisureView from './views/leisure.js';
 
 const views = {
   home: homeView,
@@ -25,6 +29,9 @@ const views = {
   fees: feesView,
   projectDetail: projectDetailView,
   settings: settingsView,
+  'super-calendar': superCalendarView,
+  fitness: fitnessView,
+  leisure: leisureView,
 };
 
 function renderShell() {
@@ -56,6 +63,65 @@ export function refreshAll() {
 
 // 暴露给视图事件回调使用（避免 app<->view 循环 import）
 window.__zj = { refreshAll };
+
+// ---------- 主题切换 + 明暗模式 ----------
+export const THEME_OPTIONS = [
+  { id: 'paper',   label: '简约日常' },
+  { id: 'default', label: '暖橘拟物' },
+  { id: 'google',  label: 'Material 复古' },
+  { id: 'apple',   label: 'Aqua 拟物' },
+  { id: 'warm',    label: '墨水纸感' },
+];
+
+// 每个主题对应的明/暗主题色（用于 PWA 顶栏色 + 浏览器 UI）
+const THEME_PALETTES = {
+  paper:    { light: '#3F5BE3', dark: '#6E7FFF' },  // 简约日常（默认）
+  default:  { light: '#D6336C', dark: '#FF6B9D' },  // 暖橘拟物
+  google:   { light: '#4285F4', dark: '#8AB4F8' },
+  apple:    { light: '#1A6DD0', dark: '#0E4FAE' },
+  warm:     { light: '#8B2C1F', dark: '#C9482F' },
+};
+
+function refreshThemeColor() {
+  const theme = document.documentElement.dataset.theme || 'default';
+  const mode  = document.documentElement.dataset.mode  || 'light';
+  const meta  = qs('meta[name="theme-color"]');
+  if (!meta) return;
+  const palette = THEME_PALETTES[theme] || THEME_PALETTES.paper;
+  meta.content = palette[mode] || palette.light;
+}
+
+export function applyTheme(themeId) {
+  const link = qs('#themeLink');
+  // 'default'（暖橘拟物）= app.css 基底，无独立主题文件
+  if (!themeId || themeId === 'default') {
+    delete document.documentElement.dataset.theme;
+    if (link) link.href = '';
+    if (themeId === 'default') localStorage.setItem('theme', 'default');
+    else localStorage.removeItem('theme');
+  } else {
+    document.documentElement.dataset.theme = themeId;
+    if (link) link.href = '/css/themes/' + themeId + '.css';
+    localStorage.setItem('theme', themeId);
+  }
+  refreshThemeColor();
+}
+
+export function applyMode(modeId) {
+  modeId = (modeId === 'dark') ? 'dark' : 'light';
+  document.documentElement.dataset.mode = modeId;
+  localStorage.setItem('mode', modeId);
+  refreshThemeColor();
+}
+
+export function toggleMode() {
+  const cur = document.documentElement.dataset.mode || localStorage.getItem('mode') || 'light';
+  applyMode(cur === 'dark' ? 'light' : 'dark');
+}
+
+window.__zj.applyTheme = applyTheme;
+window.__zj.applyMode  = applyMode;
+window.__zj.toggleMode = toggleMode;
 
 /** 导航：先按需加载数据，再渲染 */
 async function navigate() {
@@ -139,6 +205,8 @@ async function bootstrap() {
   state.planDate = state.planDate || today();
   hydrateIcons();
   await navigate();
+  // 打开网页/登录成功 → 无感触发一次自动备份（后端有节流，不会频繁）
+  fetch('/api/backups/auto', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
 }
 
 async function init() {
@@ -174,9 +242,27 @@ async function init() {
     showAuthOverlay('login');
   });
 
+  // 明/暗模式切换（顶栏按钮；图标靠 html[data-mode] 选择器自动切换）
+  const modeBtn = qs('#modeToggle');
+  if (modeBtn) modeBtn.addEventListener('click', toggleMode);
+
   // 移动端侧边栏
   qs('#menuBtn').addEventListener('click', () => qs('#sidebar').classList.toggle('open'));
   delegate(qs('#sidebar'), 'click', '.nav-item', () => qs('#sidebar').classList.remove('open'));
+
+  // 「开发中」占位项：拦截点击 + Enter 键，提示开发中，不跳转
+  const comingHandler = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    toast('该功能开发中，敬请期待');
+    qs('#sidebar').classList.remove('open');
+  };
+  qsa('.nav-item-coming').forEach((el) => {
+    el.addEventListener('click', comingHandler);
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); comingHandler(e); }
+    });
+  });
 
   // 路由变化
   window.addEventListener('hashchange', navigate);

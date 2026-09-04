@@ -45,6 +45,13 @@ function setSchemaVersion(db, v) {
               ON CONFLICT(key) DO UPDATE SET value=excluded.value`).run(String(v));
 }
 
+/** 预置超级日历默认生活分类（幂等：已存在则跳过） */
+function seedLifeCategories(db) {
+  const seeds = [['生日', 'red'], ['纪念日', 'orange'], ['考试', 'green'], ['其他', 'gray']];
+  const ins = db.prepare(`INSERT OR IGNORE INTO life_categories(name,color,sort_order,created_at) VALUES(?,?,?,?)`);
+  seeds.forEach(([name, color], i) => ins.run(name, color, i, new Date().toISOString()));
+}
+
 function ensureBase(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
 }
@@ -52,13 +59,14 @@ function ensureBase(db) {
 function migrate(db) {
   ensureBase(db);
   const current = schemaVersion(db);
-  const LATEST = 5;
+  const LATEST = 10;
   if (current >= LATEST) return { from: current, to: current, migrated: false };
 
   if (current === 0) {
     // 全新库：直接执行完整 schema
     const sql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
     db.exec(sql);
+    seedLifeCategories(db);
     setSchemaVersion(db, LATEST);
     return { from: 0, to: LATEST, migrated: true, fresh: true };
   }
@@ -144,6 +152,120 @@ const MIGRATIONS = {
       }
     },
   ],
+  // v5 -> v6：超级日历·生活事件表（生日/纪念日/考试倒数，与工程数据独立）
+  6: [
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS life_events (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        title       TEXT NOT NULL,
+        event_date  TEXT NOT NULL,
+        category    TEXT NOT NULL DEFAULT '其他',
+        repeat_mode TEXT NOT NULL DEFAULT 'none',
+        note        TEXT,
+        sort_order  INTEGER NOT NULL DEFAULT 0,
+        deleted_at  TEXT,
+        created_at  TEXT NOT NULL
+      )`),
+    (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_life_cat ON life_events(category, deleted_at)`),
+    (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_life_date ON life_events(event_date)`),
+  ],
+  // v6 -> v7：超级日历·事件分类（可自定义）
+  7: [
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS life_categories (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        name        TEXT NOT NULL UNIQUE,
+        color       TEXT NOT NULL DEFAULT 'gray',
+        sort_order  INTEGER NOT NULL DEFAULT 0,
+        created_at  TEXT NOT NULL
+      )`),
+    (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_life_cat_name ON life_categories(name)`),
+    (db) => seedLifeCategories(db),
+  ],
+  // v7 -> v8：健身计划 + 休闲娱乐（出游/奖励）
+  8: [
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS fitness_plans (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        name        TEXT NOT NULL,
+        detail      TEXT,
+        color       TEXT NOT NULL DEFAULT 'green',
+        archived    INTEGER NOT NULL DEFAULT 0,
+        sort_order  INTEGER NOT NULL DEFAULT 0,
+        created_at  TEXT NOT NULL
+      )`),
+    (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_fitness_plan ON fitness_plans(archived, sort_order)`),
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS fitness_checkins (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        plan_id      INTEGER NOT NULL REFERENCES fitness_plans(id) ON DELETE CASCADE,
+        checkin_date TEXT NOT NULL,
+        note         TEXT,
+        created_at   TEXT NOT NULL
+      )`),
+    (db) => db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_fitness_ck ON fitness_checkins(plan_id, checkin_date)`),
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS leisure_trips (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        title      TEXT NOT NULL,
+        plan_date  TEXT,
+        note       TEXT,
+        status     TEXT NOT NULL DEFAULT 'pending',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )`),
+    (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_trip_date ON leisure_trips(status, plan_date)`),
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS leisure_rewards (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        condition_txt TEXT NOT NULL,
+        reward        TEXT NOT NULL,
+        note          TEXT,
+        status        TEXT NOT NULL DEFAULT 'pending',
+        sort_order    INTEGER NOT NULL DEFAULT 0,
+        created_at    TEXT NOT NULL
+      )`),
+  ],
+  // v8 -> v9：出游支持区间/同行人/交通/安排；奖励目标+进度；健身周安排；身体数据表
+  9: [
+    (db) => addColumnIfMissing(db, 'fitness_plans', 'weekdays', 'weekdays TEXT'),
+    (db) => addColumnIfMissing(db, 'fitness_plans', 'start_date', 'start_date TEXT'),
+    (db) => {
+      const cols = db.prepare(`PRAGMA table_info(leisure_trips)`).all().map((c) => c.name);
+      const add = (col, ddl) => { if (!cols.includes(col)) db.exec(`ALTER TABLE leisure_trips ADD COLUMN ${ddl}`); };
+      add('end_date', 'end_date TEXT');
+      add('companions', 'companions TEXT');
+      add('transport', 'transport TEXT');
+      add('plan_txt', 'plan_txt TEXT');
+    },
+    (db) => {
+      const cols = db.prepare(`PRAGMA table_info(leisure_rewards)`).all().map((c) => c.name);
+      const add = (col, ddl) => { if (!cols.includes(col)) db.exec(`ALTER TABLE leisure_rewards ADD COLUMN ${ddl}`); };
+      add('target_type', "target_type TEXT NOT NULL DEFAULT 'days'");
+      add('target_value', 'target_value REAL NOT NULL DEFAULT 1');
+      add('progress', 'progress REAL NOT NULL DEFAULT 0');
+    },
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS body_records (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        record_date  TEXT NOT NULL UNIQUE,
+        height_cm    REAL,
+        weight_kg    REAL,
+        body_fat     REAL,
+        note         TEXT,
+        created_at   TEXT NOT NULL
+      )`),
+  ],
+  // v9 -> v10：奖励自定义类型/单位；身体数据全字段；健身计划 repeat_type/interval 排程
+  10: [
+    (db) => addColumnIfMissing(db, 'fitness_plans', 'repeat_type', "repeat_type TEXT NOT NULL DEFAULT 'daily'"),
+    (db) => addColumnIfMissing(db, 'fitness_plans', 'interval_days', 'interval_days INTEGER NOT NULL DEFAULT 1'),
+    (db) => addColumnIfMissing(db, 'leisure_rewards', 'unit', 'unit TEXT'),
+    (db) => {
+      const cols = db.prepare(`PRAGMA table_info(body_records)`).all().map((c) => c.name);
+      const add = (col, ddl) => { if (!cols.includes(col)) db.exec(`ALTER TABLE body_records ADD COLUMN ${ddl}`); };
+      const fields = [
+        ['muscle_kg', 'muscle_kg REAL'], ['muscle_rate', 'muscle_rate REAL'], ['water', 'water REAL'],
+        ['protein_rate', 'protein_rate REAL'], ['bone_rate', 'bone_rate REAL'], ['skeletal_muscle_kg', 'skeletal_muscle_kg REAL'],
+        ['visceral_fat', 'visceral_fat REAL'], ['bmr', 'bmr REAL'], ['waist_hip', 'waist_hip REAL'],
+        ['body_age', 'body_age REAL'], ['lean_weight', 'lean_weight REAL'],
+      ];
+      fields.forEach(([c, ddl]) => add(c, ddl));
+    },
+  ],
 };
 
 function close() {
@@ -156,7 +278,11 @@ function openMemory() {
   mem.pragma('foreign_keys = ON');
   const sql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
   mem.exec(sql);
-  mem.prepare(`INSERT INTO meta(key,value) VALUES('schema_version','1')`).run();
+  // 预置默认生活分类
+  const seeds = [['生日', 'red'], ['纪念日', 'orange'], ['考试', 'green'], ['其他', 'gray']];
+  const ins = mem.prepare(`INSERT OR IGNORE INTO life_categories(name,color,sort_order,created_at) VALUES(?,?,?,?)`);
+  seeds.forEach(([name, color], i) => ins.run(name, color, i, new Date().toISOString()));
+  mem.prepare(`INSERT INTO meta(key,value) VALUES('schema_version','7')`).run();
   return mem;
 }
 

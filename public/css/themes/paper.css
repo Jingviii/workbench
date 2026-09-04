@@ -1,0 +1,174 @@
+/* ==========================================================
+   主题：简约日常 · Paper Minimal（柔和简约，类 Notion/Linear）
+   设计语言：克制 · 干净 · 有质感
+   核心特征：
+     · 低饱和中性底 + 纯白卡片 + 细浅边框（去拟物粗边框）
+     · 柔和多层阴影（替代拟物偏移硬投影）
+     · 深蓝主色，低透明强调（替代粉红+强对比）
+     · 去网格纸底，纯色画布 + 上浮悬停反馈
+     · 圆角更大、按下态改为轻微缩放（替代硬平移下沉）
+     · 全无衬线字体，标题不再用衬线（现代排版）
+   ========================================================== */
+
+/* ---------- Light Mode · 简约日常 ---------- */
+html[data-theme="paper"] {
+  /* Primary — 深蓝主色（克制、专业） */
+  --primary:        #3F5BE3;
+  --primary-dark:   #3651D4;
+  --primary-600:    #2E42A8;
+  --primary-light:  rgba(63, 91, 227, 0.12);
+  --primary-soft:   rgba(63, 91, 227, 0.08);
+
+  /* Surface — 中性灰近白画布 + 纯白卡片 */
+  --bg:             #F6F7F9;
+  --surface-sunken: #EEF0F3;
+  --card:           #FFFFFF;
+  --card-hover:     #FAFBFC;
+  --card-foreground: var(--text);
+
+  /* 控件交互底 */
+  --secondary:        #F1F2F4;
+  --secondary-hover:  #E7E9EC;
+  --secondary-foreground: var(--text-2);
+
+  /* 分隔线 — 细浅灰 */
+  --border-hair:    #E5E7EB;
+  --border:         #D8DCE1;      /* 细边框，非黑边框 */
+  --border-strong:  #C9CDD4;
+
+  /* 文本 — 深中性灰阶 */
+  --text:           #1A1D21;
+  --text-2:         #4B5563;
+  --text-3:         #9CA3AF;
+  --text-4:         #B6BCC4;
+
+  /* 语义色 — 柔和低饱和（Radix 风格） */
+  --red:      #E5484D;   --red-bg:   #FDEBEC;
+  --orange:   #F76B15;   --orange-bg:#FFF0E3;
+  --green:    #30A46C;   --green-bg: #E6F6EE;
+  --purple:   #8E4EC6;
+  --gray:     #9AA0A6;
+
+  /* 形态 — 圆角更大，边框细 */
+  --radius-xs: 6px;
+  --radius:    10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-full: 999px;
+  --border-w: 1px;
+
+  /* 阴影 — 柔和多层（替代硬投影） */
+  --shadow-1:   0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow:     0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 14px rgba(16, 24, 40, 0.06);
+  --shadow-2:   0 2px 4px rgba(16, 24, 40, 0.05), 0 12px 26px rgba(16, 24, 40, 0.10);
+  --shadow-3:   0 8px 20px rgba(16, 24, 40, 0.08), 0 20px 44px rgba(16, 24, 40, 0.14);
+  --shadow-inset: inset 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-press: inset 0 1px 3px rgba(16, 24, 40, 0.10);
+
+  /* 字体 — 全无衬线（现代简约排版） */
+  --font:         "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei",
+                  -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif:   "Inter", "Noto Sans SC", "PingFang SC", sans-serif;   /* 标题不再用衬线 */
+  --font-mono:    "JetBrains Mono", Consolas, Menlo, monospace;
+  --font-display: "Inter", "Noto Sans SC", sans-serif;
+}
+
+/* 去网格纸底 → 纯色干净画布 */
+html[data-theme="paper"] body {
+  background-image: none;
+  background-color: var(--bg);
+}
+
+/* 顶栏：去粗投影，仅保留细底边 */
+html[data-theme="paper"] .topbar {
+  box-shadow: 0 1px 0 var(--border-hair);
+}
+
+/* 悬停：干净上浮（替代偏移上浮） */
+html[data-theme="paper"] .card:hover,
+html[data-theme="paper"] .stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-2);
+}
+
+/* 按下态：轻微缩放（替代硬平移下沉） */
+html[data-theme="paper"] .btn:active,
+html[data-theme="paper"] .btn-primary:active,
+html[data-theme="paper"] .icon-btn:active,
+html[data-theme="paper"] .stat-card:active {
+  transform: scale(0.97);
+  box-shadow: var(--shadow-1);
+}
+
+/* 主按钮：主色底 + 同色系边，去粗黑边 */
+html[data-theme="paper"] .btn-primary {
+  background: var(--primary);
+  border-color: var(--primary-dark);
+  box-shadow: var(--shadow-1);
+}
+html[data-theme="paper"] .btn-primary:hover {
+  background: var(--primary-dark);
+}
+
+/* 导航选中态：主色柔和填充，去硬投影 */
+html[data-theme="paper"] .nav-item.active {
+  box-shadow: none;
+  border-color: var(--primary);
+}
+html[data-theme="paper"] .nav-item.active:active {
+  transform: none;
+  box-shadow: none;
+}
+
+/* 滚动条：圆角柔和 */
+html[data-theme="paper"] ::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+  border-width: 3px;
+}
+
+/* ==========================================================
+   DARK MODE · 简约日常暗模式
+   ========================================================== */
+html[data-theme="paper"][data-mode="dark"] {
+  --primary:        #6E7FFF;
+  --primary-dark:   #5A6CFF;
+  --primary-600:    #3B4FD0;
+  --primary-light:  rgba(110, 127, 255, 0.18);
+  --primary-soft:   rgba(110, 127, 255, 0.10);
+
+  --bg:             #0F1115;
+  --surface-sunken: #0B0D11;
+  --card:           #171A20;
+  --card-hover:     #1C2027;
+
+  --secondary:      #1E222B;
+  --secondary-hover:#252A34;
+
+  --border-hair:    #262B34;
+  --border:         #2E3540;
+  --border-strong:  #3A4250;
+
+  --text:           #E6E8EC;
+  --text-2:         #A8B0BC;
+  --text-3:         #6E7683;
+  --text-4:         #4B5260;
+
+  --red:      #F2555A;   --red-bg:   rgba(242, 85, 90, 0.16);
+  --orange:   #F58A3D;   --orange-bg:rgba(245, 138, 61, 0.16);
+  --green:    #3FCB82;   --green-bg: rgba(63, 203, 130, 0.16);
+  --purple:   #C58AF9;
+
+  --shadow-1:   0 1px 2px rgba(0, 0, 0, 0.30);
+  --shadow:     0 1px 2px rgba(0, 0, 0, 0.30), 0 6px 16px rgba(0, 0, 0, 0.38);
+  --shadow-2:   0 4px 8px rgba(0, 0, 0, 0.32), 0 14px 30px rgba(0, 0, 0, 0.46);
+  --shadow-3:   0 8px 20px rgba(0, 0, 0, 0.40), 0 22px 48px rgba(0, 0, 0, 0.55);
+  --shadow-inset: inset 0 1px 2px rgba(0, 0, 0, 0.40);
+  --shadow-press: inset 0 1px 3px rgba(0, 0, 0, 0.50);
+}
+
+/* 暗模式：主按钮/导航文字用白（亮主色上白字对比更好） */
+html[data-theme="paper"][data-mode="dark"] .btn-primary,
+html[data-theme="paper"][data-mode="dark"] .nav-item.active,
+html[data-theme="paper"][data-mode="dark"] .brand-mark {
+  color: #fff;
+}

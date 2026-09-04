@@ -67,18 +67,21 @@ test('AC-1.4 登录后可访问受保护接口', async () => {
   await app.close();
 });
 
-test('AC-1.5 连续输错 5 次触发锁定（应用层）', async () => {
+test('AC-1.5-bis 连续输错不会触发锁定（已按用户要求永久取消锁定，始终报 401）', async () => {
+  // 2026-09-04 需求变更：密码输入错误锁定机制永久取消，登录不会锁 IP。
+  // 因此无论输错多少次，都应返回 401（而不是 429），也不应出现「锁定」字样。
   const app = await makeApp();
   await app.inject({ method: 'POST', url: '/api/auth/setup', payload: { password: 'test-pass-123' } });
   let last;
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 8; i++) {
     last = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'bad-' + i } });
   }
-  assert.strictEqual(last.statusCode, 429, '第 5 次失败后应锁定');
-  assert.match(last.json().error, /锁定/);
-  // 即使密码正确也拒绝（AC-1.5）
+  assert.strictEqual(last.statusCode, 401, '连续多次输错后仍应返回 401（不再锁定 429）');
+  assert.ok(!/锁定/.test(last.json().error || ''), '错误信息不应包含「锁定」');
+
+  // 解除"AC-1.5 锁定后即使密码正确也拒绝"：正确密码应直接通过（200）。
   const good = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'test-pass-123' } });
-  assert.strictEqual(good.statusCode, 429);
+  assert.strictEqual(good.statusCode, 200, '未锁定状态下正确密码应登录成功');
   await app.close();
 });
 
@@ -87,7 +90,8 @@ test('FR-BASE-07 静态资源本地返回，SPA 兜底，且不含外链', async
   const index = await app.inject({ method: 'GET', url: '/' });
   assert.strictEqual(index.statusCode, 200);
   assert.match(index.headers['content-type'], /text\/html/);
-  assert.ok(index.body.includes('造价个人工作台'));
+  // 2026-09-05 品牌重命名：「造价工作台」→「工作台」，主标题只保留"工作台"三个字
+  assert.ok(index.body.includes('<title>工作台</title>') || index.body.includes('>工作台<'), '首页应含品牌名"工作台"');
 
   const css = await app.inject({ method: 'GET', url: '/css/app.css' });
   assert.strictEqual(css.statusCode, 200);
@@ -96,7 +100,7 @@ test('FR-BASE-07 静态资源本地返回，SPA 兜底，且不含外链', async
   // SPA 兜底：未知路径返回首页
   const spa = await app.inject({ method: 'GET', url: '/some/unknown/path' });
   assert.strictEqual(spa.statusCode, 200);
-  assert.ok(spa.body.includes('造价个人工作台'));
+  assert.ok(spa.body.includes('>工作台<') || spa.body.includes('"工作台"') || spa.body.includes('<title>工作台</title>'), 'SPA 兜底页应含品牌名"工作台"');
 
   // 路径穿越防护
   const evil = await app.inject({ method: 'GET', url: '/..%2f..%2fetc%2fpasswd' });

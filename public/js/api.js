@@ -2,6 +2,23 @@
 
 // fetch 封装：统一错误处理，401 自动回到登录层
 
+let lastAutoBackup = 0;
+// 写操作成功后无感触发自动备份（"改了就兜底"）。
+// - 排除登录、备份/恢复、健康检查，避免循环触发
+// - 前端也节流 30 秒，减少无效请求（后端另有节流兜底）
+// - fire-and-forget：失败静默，绝不阻塞正在进行的业务操作
+function maybeAutoBackup(path, method) {
+  if (!['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) return;
+  if (!path.startsWith('/api/')) return;
+  if (path.startsWith('/api/auth/')) return;
+  if (path.includes('/backup')) return;   // 手动/自动备份、恢复不再触发
+  if (path.startsWith('/api/health') || path.startsWith('/api/__ping')) return;
+  const now = Date.now();
+  if (now - lastAutoBackup < 30000) return;
+  lastAutoBackup = now;
+  fetch('/api/backups/auto', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+}
+
 export async function api(path, { method = 'GET', body, formData, raw } = {}) {
   const opts = { method, credentials: 'same-origin', headers: {} };
   if (formData) {
@@ -21,9 +38,10 @@ export async function api(path, { method = 'GET', body, formData, raw } = {}) {
     try { const j = await res.json(); if (j.error) msg = j.error; } catch { /* ignore */ }
     throw new Error(msg);
   }
-  if (raw) return res;
+  if (raw) { maybeAutoBackup(path, method); return res; }
   const ct = res.headers.get('content-type') || '';
-  if (ct.includes('application/json')) return res.json();
+  if (ct.includes('application/json')) { maybeAutoBackup(path, method); return res.json(); }
+  maybeAutoBackup(path, method);
   return res.text();
 }
 

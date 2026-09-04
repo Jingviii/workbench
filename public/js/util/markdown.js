@@ -14,6 +14,7 @@ function esc(s) {
 
 function inline(s) {
   let out = esc(s);
+  out = out.replace(/~~([^~]+)~~/g, '<del>$1</del>');
   out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');

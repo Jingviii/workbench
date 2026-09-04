@@ -10,6 +10,7 @@ import { md } from '../util/date.js';
 import { openModal } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
 import { ensureDicts, options } from '../dicts.js';
+import { toPicker } from '../components/datepicker.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
@@ -165,6 +166,7 @@ export function openProjectModal(id) {
   const f = (k) => (isEdit && p ? (p[k] ?? '') : '');
   openModal({
     title: isEdit ? '编辑项目' : '新建项目',
+    onMount: (bodyEl) => { toPicker(bodyEl.querySelector('#f_entrust')); },
     body: `
       <div class="form-grid">
         <div class="form-row" style="grid-column:1/-1"><label>项目名称 <span class="req">*</span></label><input id="f_name" class="input" value="${esc(f('name'))}"></div>
@@ -178,7 +180,7 @@ export function openProjectModal(id) {
         <div class="form-row"><label>委托单位</label><input id="f_client" class="input" value="${esc(f('client_unit'))}"></div>
         <div class="form-row"><label>建设单位</label><input id="f_build" class="input" value="${esc(f('build_unit'))}"></div>
         <div class="form-row"><label>施工单位</label><input id="f_construct" class="input" value="${esc(f('construct_unit'))}"></div>
-        <div class="form-row"><label>委托时间</label><input id="f_entrust" class="input" type="date" value="${f('entrust_date')}"></div>
+        <div class="form-row"><label>委托时间</label><input id="f_entrust" class="input datepicker" type="text" readonly value="${f('entrust_date')}"></div>
         <div class="form-row"><label>时限（天）</label><input id="f_days" class="input" type="number" value="${f('deadline_days')}"></div>
         <div class="form-row"><label>项目来源</label><input id="f_source" class="input" value="${esc(f('source'))}" placeholder="公司名或其他来源，可留空；填写后可在台账按来源筛选"></div>
         <div class="form-row"><label id="f_submit_label">送审造价（元）· 对方编制送审</label><input id="f_submit" class="input" value="${p && p.submit_cents != null ? (p.submit_cents / 100) : ''}"></div>

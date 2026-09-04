@@ -233,3 +233,106 @@ CREATE TABLE IF NOT EXISTS migration_state (
   started_at  TEXT NOT NULL,
   updated_at  TEXT NOT NULL
 );
+
+-- 超级日历·生活事件（生日/纪念日/考试倒数等，与工程数据完全独立）
+CREATE TABLE IF NOT EXISTS life_events (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  title       TEXT NOT NULL,
+  event_date  TEXT NOT NULL,           -- 'YYYY-MM-DD' 首次/原始日期
+  category    TEXT NOT NULL DEFAULT '其他',  -- 生日/纪念日/考试/其他
+  repeat_mode TEXT NOT NULL DEFAULT 'none',   -- none=不重复 / yearly=每年
+  note        TEXT,
+  sort_order  INTEGER NOT NULL DEFAULT 0,
+  deleted_at  TEXT,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_life_cat ON life_events(category, deleted_at);
+CREATE INDEX IF NOT EXISTS idx_life_date ON life_events(event_date);
+
+-- 超级日历·事件分类（可自定义，仅生活模块）
+CREATE TABLE IF NOT EXISTS life_categories (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT NOT NULL UNIQUE,
+  color       TEXT NOT NULL DEFAULT 'gray',   -- red/orange/green/purple/blue/gray
+  sort_order  INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_life_cat_name ON life_categories(name);
+
+-- 健身计划（生活模块，项目 + 排程 repeat_type + 每日打卡）
+CREATE TABLE IF NOT EXISTS fitness_plans (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT NOT NULL,
+  detail      TEXT,
+  color       TEXT NOT NULL DEFAULT 'green',
+  repeat_type TEXT NOT NULL DEFAULT 'daily',   -- daily/weekly/interval/once
+  weekdays    TEXT,                       -- weekly：每周几，0~6 逗号分隔
+  interval_days INTEGER NOT NULL DEFAULT 1,     -- interval：间隔天数
+  start_date  TEXT,                       -- 起始日（weekly/interval/once 的基准或单次日期）
+  archived    INTEGER NOT NULL DEFAULT 0,
+  sort_order  INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_fitness_plan ON fitness_plans(archived, sort_order);
+
+CREATE TABLE IF NOT EXISTS fitness_checkins (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  plan_id      INTEGER NOT NULL REFERENCES fitness_plans(id) ON DELETE CASCADE,
+  checkin_date TEXT NOT NULL,           -- 'YYYY-MM-DD'
+  note         TEXT,
+  created_at   TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_fitness_ck ON fitness_checkins(plan_id, checkin_date);
+
+-- 休闲娱乐·出游计划（预排旅游时间 / 周末出游，支持日期区间）
+CREATE TABLE IF NOT EXISTS leisure_trips (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  title      TEXT NOT NULL,
+  plan_date  TEXT,                      -- 起始日期 'YYYY-MM-DD'，可空
+  end_date   TEXT,                      -- 结束日期（区间用），可空
+  companions TEXT,                      -- 同行人
+  transport  TEXT,                      -- 交通工具
+  plan_txt   TEXT,                      -- 计划安排（行程）
+  note       TEXT,
+  status     TEXT NOT NULL DEFAULT 'pending',   -- pending / done / canceled
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_trip_date ON leisure_trips(status, plan_date);
+
+-- 休闲娱乐·奖励计划（进度类型可自定义 + 单位可自定义 + 目标值 + 当前进度）
+CREATE TABLE IF NOT EXISTS leisure_rewards (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  condition_txt TEXT NOT NULL,          -- 条件文字，如"赚钱给新游戏" / "坚持运动打卡"
+  reward        TEXT NOT NULL,          -- 奖励内容（某游戏/物品等）
+  target_type   TEXT NOT NULL DEFAULT 'days',  -- money/days/count 或自定义类型名
+  unit          TEXT,                   -- 自定义单位（如"元/天/次"；空则按类型推导）
+  target_value  REAL NOT NULL DEFAULT 1,       -- 目标值
+  progress      REAL NOT NULL DEFAULT 0,       -- 当前进度
+  note          TEXT,
+  status        TEXT NOT NULL DEFAULT 'pending',  -- pending / done
+  sort_order    INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL
+);
+
+-- 身体数据记录（全项，BMI 自动测算）
+CREATE TABLE IF NOT EXISTS body_records (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  record_date  TEXT NOT NULL UNIQUE,    -- 'YYYY-MM-DD'
+  height_cm    REAL,
+  weight_kg    REAL,
+  body_fat     REAL,                    -- 体脂率 %
+  muscle_kg    REAL,                    -- 肌肉量
+  muscle_rate  REAL,                    -- 肌肉率 %
+  water        REAL,                    -- 身体水分
+  protein_rate REAL,                    -- 蛋白质率 %
+  bone_rate    REAL,                    -- 骨盐率 %
+  skeletal_muscle_kg REAL,              -- 骨骼肌量
+  visceral_fat REAL,                    -- 内脏脂肪等级
+  bmr          REAL,                    -- 基础代谢率
+  waist_hip    REAL,                    -- 推测腰臀比
+  body_age     REAL,                    -- 身体年龄
+  lean_weight  REAL,                    -- 去脂体重
+  note         TEXT,
+  created_at   TEXT NOT NULL
+);

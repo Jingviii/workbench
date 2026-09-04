@@ -6,14 +6,21 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, dash } from '../util/dom.js';
 import { fmtWan, fmtY } from '../util/money.js';
-import { weekday } from '../util/date.js';
+import { weekday, md } from '../util/date.js';
 import { toast, err } from '../components/toast.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 const reload = async () => { await load(); refresh(); };
 
 export async function load() {
-  state.home = await api('/api/home/summary');
+  const [home, fit, leisure] = await Promise.all([
+    api('/api/home/summary'),
+    api('/api/fitness/overview'),
+    api('/api/leisure/overview'),
+  ]);
+  state.home = home;
+  state.fitnessOverview = fit;
+  state.leisureOverview = leisure;
 }
 
 function groupTitle(g) {
@@ -62,13 +69,81 @@ export function render(viewEl) {
     <div class="stat-card" data-goto="fees?unpaid=1"><div class="stat-num red">${fmtWan(s.total_unpaid)}<span style="font-size:13px">万</span></div><div class="stat-label">未收合计</div></div>
     <div class="stat-card" data-goto="projects?missing=1"><div class="stat-num">${s.missing_docs}</div><div class="stat-label">缺资料项目</div></div>`;
 
-  const recentHtml = (h.recent || []).map((r) =>
-    `<div style="padding:6px 0;border-bottom:1px solid var(--border)">
+  // 操作动作 key → 中文标签
+  const ACTION_LABEL = {
+    create: '新建项目', edit: '编辑项目', delete: '删除项目', restore: '还原项目',
+    stage: '推进阶段', bad_debt: '标记坏账', unbad: '取消坏账',
+    fee: '新增应收费用', payment: '登记收款', upload: '上传附件', correspondence: '新增往来记录',
+    notes: '快捷备忘',
+  };
+  const recentHtml = (h.recent || []).slice(0, 5).map((r) => {
+    const label = ACTION_LABEL[r.action] || r.action || '';
+    return `<div style="padding:6px 0;border-bottom:1px solid var(--border)">
       <a class="link" href="#/projects/${r.project_id}">${esc(r.project_name || '—')}</a>
-      <span style="color:var(--text-3);font-size:12px;margin-left:8px">${esc(r.action || '')} · ${esc(String(r.created_at).slice(5, 16))}</span>
-    </div>`).join('') || `<div class="empty">暂无最近动态</div>`;
+      <span style="color:var(--text-3);font-size:12px;margin-left:8px">${esc(label)} · ${esc(String(r.created_at).slice(5, 16))}</span>
+    </div>`;
+  }).join('') || `<div class="empty">暂无最近动态</div>`;
 
+  // 超级日历·即将到来的生活事件
+  const lifeColorBadge = { red: 'badge red', orange: 'badge orange', green: 'badge green', purple: 'badge gray', blue: 'badge gray', gray: 'badge gray' };
+  const REP_LABEL = { daily: '每日', weekday: '工作日', weekend: '周末', weekly: '每周', monthly: '每月', yearly: '每年' };
+  const lifeHtml = (h.lifeUpcoming || []).map((e) => {
+    const leftText = e.days_left === 0 ? '今天' : `还有 ${e.days_left} 天`;
+    const leftCls = e.days_left === 0 ? 'badge red' : (e.days_left <= 3 ? 'badge orange' : 'badge gray');
+    const typeLabel = REP_LABEL[e.repeat_mode] || '倒计时';
+    const isRepeat = e.repeat_mode && e.repeat_mode !== 'none';
+    return `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border-hair)">
+      <span class="badge gray">${typeLabel}</span>
+      <span class="${lifeColorBadge[e.color || 'gray']}">${esc(e.category)}</span>
+      <span style="flex:1;font-weight:600">${esc(e.title)}</span>
+      <span style="color:var(--text-3);font-size:12px">${isRepeat ? '下次 ' : ''}${esc(e.next_date.slice(5))}</span>
+      <span class="${leftCls}">${leftText}</span>
+    </div>`;
+  }).join('') || `<div class="empty" style="padding:12px">暂无即将到来的事件</div>`;
+
+  // —— 生活区数据 ——
+  const fit = state.fitnessOverview || {};
+  const leisureOv = state.leisureOverview || { next_trips: [], active_rewards: [] };
+  const doneCount = fit.done_count || 0, totalCount = fit.plans_total || 0, weekDone = fit.week_done || 0;
+  const undoneNames = (fit.today_todo || []).map((p) => p.name);
+  const actRewards = leisureOv.active_rewards || [];
+  const nextTrip = (leisureOv.next_trips || [])[0];
+
+  const fitCard = `
+    <div class="card" style="margin:0">
+      <div class="card-head"><h2>健身打卡</h2><a class="link" href="#/fitness">去健身</a></div>
+      ${totalCount
+        ? `<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:4px"><span style="font-size:30px;font-weight:700">${doneCount}<span style="font-size:14px;color:var(--text-3)">/${totalCount}</span></span><span style="color:var(--text-3);font-size:12px">今日已打卡</span></div>
+           <div style="font-size:12px;color:var(--text-2)">${undoneNames.length ? `未完成：${esc(undoneNames.join('、'))}` : '全部完成，棒！'}<span style="color:var(--text-3);margin-left:6px">本周打卡 ${weekDone} 天</span></div>`
+        : `<div class="empty" style="padding:14px">暂无健身计划</div>`}
+    </div>`;
+
+  const tripCard = `
+    <div class="card" style="margin:0">
+      <div class="card-head"><h2>出游计划</h2><a class="link" href="#/leisure">去休闲</a></div>
+      ${nextTrip
+        ? `<div style="font-weight:600">${esc(nextTrip.title)}</div>
+           <div style="margin-top:6px"><span class="badge blue">${md(nextTrip.plan_date)} · ${nextTrip.days === 0 ? '就是今天' : `还有 ${nextTrip.days} 天`}</span></div>`
+        : `<div class="empty" style="padding:14px">暂无出游安排</div>`}
+    </div>`;
+
+  const rewardCard = `
+    <div class="card" style="margin:0">
+      <div class="card-head"><h2>奖励计划</h2><a class="link" href="#/leisure">去休闲</a></div>
+      ${actRewards.length
+        ? actRewards.slice(0, 2).map((r) => `<div style="display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border-hair)"><span style="flex:1;min-width:0">${esc(r.condition_txt)}</span><span class="badge orange">${esc(r.reward)}</span></div>`).join('')
+        : `<div class="empty" style="padding:14px">暂无进行中的奖励</div>`}
+    </div>`;
+
+  const lifeCard = `
+    <div class="card" style="margin:0">
+      <div class="card-head"><h2>即将到来</h2><a class="link" href="#/super-calendar">超级日历</a></div>
+      ${lifeHtml}
+    </div>`;
+
+  // 工作区在上，生活区在下
   viewEl.innerHTML = `
+    <div class="section-divider"><span class="section-tag">工作</span></div>
     <div class="card">
       <div class="card-head"><h2>${state.today} · ${weekday(state.today)}</h2></div>
       <div class="grid grid-4">${statsHtml}</div>
@@ -80,14 +155,21 @@ export function render(viewEl) {
     </div>
 
     <div class="card">
+      <div class="card-head"><h2>最近更新</h2></div>
+      ${recentHtml}
+    </div>
+
+    <div class="section-divider"><span class="section-tag">生活</span></div>
+    <div class="card">
       <div class="card-head"><h2>快速备忘</h2></div>
       <input id="noteInput" class="input" placeholder="想到什么记一下…" maxlength="500">
       <div id="noteList" style="margin-top:10px"></div>
     </div>
-
-    <div class="card">
-      <div class="card-head"><h2>最近更新</h2></div>
-      ${recentHtml}
+    <div class="grid grid-2" style="margin-bottom:18px">
+      ${lifeCard}
+      ${fitCard}
+      ${tripCard}
+      ${rewardCard}
     </div>`;
 
   viewEl.querySelectorAll('.stat-card[data-goto]').forEach((c) => {

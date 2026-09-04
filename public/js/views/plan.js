@@ -8,6 +8,7 @@ import { state } from '../state.js';
 import { esc } from '../util/dom.js';
 import { addDays, today as _today, weekday, md } from '../util/date.js';
 import { toast } from '../components/toast.js';
+import { toPicker } from '../components/datepicker.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
@@ -55,7 +56,7 @@ export function render(viewEl) {
       <div class="card-head">
         <h2>今日计划</h2>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <input type="date" id="datePicker" class="input" style="width:auto;min-height:36px" value="${state.planDate}">
+          <input type="text" id="datePicker" class="input datepicker" readonly style="width:auto;min-height:36px" value="${state.planDate}">
           <span id="dateLabel" style="color:var(--text-2);font-size:13px">${isToday ? '今天' : `${md(state.planDate)} · ${weekday(state.planDate)}`}</span>
           ${isToday ? '' : '<button class="btn btn-sm" id="backToday">回到今天</button>'}
         </div>
@@ -164,6 +165,7 @@ export function render(viewEl) {
   }
 
   // ---------- 日历切换 ----------
+  toPicker(viewEl.querySelector('#datePicker'));
   viewEl.querySelector('#datePicker').addEventListener('change', (e) => {
     state.planDate = e.target.value || state.today;
     reload();

@@ -123,11 +123,25 @@ async function createBackup(db, { label = 'backup' } = {}) {
   return { filename, path: outPath, counts };
 }
 
-/** 保留最近 10 份（AC-7.10） */
-function prune(db) {
-  const files = listBackups().sort((a, b) => b.mtime - a.mtime);
-  for (const f of files.slice(KEEP)) {
-    try { fs.unlinkSync(f.path); } catch { /* ignore */ }
+/** 从文件名 `label-YYYYMMDD-HHMMSS-ms.zip` 提取 label（自动/手动各自独立保留） */
+function labelOf(name) {
+  const m = /^([a-z-]{1,40})-\d{8}-\d{6}/.exec(path.basename(name));
+  return m ? m[1] : 'backup';
+}
+
+/** 自动/手动备份各自保留最近 10 份（AC-7.10），互不挤占 */
+function prune() {
+  const groups = new Map();
+  for (const f of listBackups()) {
+    const key = labelOf(f.name);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(f);
+  }
+  for (const files of groups.values()) {
+    files.sort((a, b) => b.mtime - a.mtime);
+    for (const f of files.slice(KEEP)) {
+      try { fs.unlinkSync(f.path); } catch { /* ignore */ }
+    }
   }
 }
 

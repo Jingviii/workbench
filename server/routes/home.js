@@ -48,6 +48,19 @@ const routes = async (app) => {
 
     const missingDocs = app.db.prepare(`SELECT COUNT(DISTINCT project_id) c FROM doc_items WHERE is_required=1 AND received=0`).get().c;
 
+    // 即将到来的生活事件（超级日历，未来 30 天内最多 5 条）
+    const lifeRows = app.db.prepare(
+      `SELECT * FROM life_events WHERE deleted_at IS NULL ORDER BY event_date, sort_order, id`
+    ).all();
+    const lifeUpcoming = lifeRows
+      .map((r) => {
+        const { nextOccurrence } = require('./lifeEvents.js');
+        return { ...r, ...nextOccurrence(r, today) };
+      })
+      .filter((x) => x.days_left !== null && x.days_left >= 0 && x.days_left <= 30)
+      .sort((a, b) => a.days_left - b.days_left)
+      .slice(0, 5);
+
     return {
       today,
       groups: groupTodos(items, today),
@@ -58,6 +71,7 @@ const routes = async (app) => {
         missing_docs: missingDocs,
       },
       recent: activity.recent(app.db),
+      lifeUpcoming,                               // 超级日历·即将到来
     };
   });
 

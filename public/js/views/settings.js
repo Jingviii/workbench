@@ -27,28 +27,128 @@ async function reload() { await load(); refresh(); }
 function bytes(n) { return n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MB' : (n / 1024).toFixed(1) + ' KB'; }
 
 export function render(viewEl, params) {
-  const section = params.section || 'backup';
-  const nav = [
-    ['backup', '备份恢复'], ['dict', '字典设置'], ['storage', '存储与附件'],
-    ['import', '导入旧数据'], ['recycle', '回收站'], ['account', '账号'],
-  ];
-  viewEl.innerHTML = `
-    <div class="card">
-      <div style="display:flex;gap:12px;flex-wrap:wrap">
-        ${nav.map(([key, label]) =>
-          `<a class="link" href="#/settings/${key}"${section === key ? ' style="color:var(--primary);font-weight:500"' : ''}>${label}</a>`
-        ).join('')}
-      </div>
-    </div>
-    <div id="settingsBody"></div>`;
+  // ---- 菜单合并：backup/import →「数据」(data)；storage/account →「账号与存储」(account)
+  //           dict、recycle 保持不变。旧链接名做兼容映射。
+  const LEGACY_MAP = { backup: 'data', import: 'data', storage: 'account' };
+  let section = params.section || 'data';
+  if (LEGACY_MAP[section]) section = LEGACY_MAP[section];
 
-  const body = viewEl.querySelector('#settingsBody');
-  if (section === 'dict') renderDict(body);
-  else if (section === 'storage') renderStorage(body);
-  else if (section === 'import') renderImport(body);
-  else if (section === 'recycle') renderRecycle(body);
-  else if (section === 'account') renderAccount(body);
-  else renderBackup(body);
+  const nav = [
+    ['data',    '数据',         '备份 · 恢复 · 导入 · 示例数据'],
+    ['account', '账号与存储',   '主题 / 密码 / 存储用量 / 附件路径'],
+    ['dict',    '字典设置',     '下拉值 · 模板 · 分类 · 单位'],
+    ['recycle', '回收站',       '30 天内的已删除项目'],
+  ];
+
+  // ---------- 用"字符串先组装 + 一次性写入 + 真实 DOM 再渲染事件"的策略 ----------
+  const tabsHTML = `
+    <div class="card" style="padding:12px">
+      <div class="settings-tabs" role="tablist">
+        ${nav.map(([key, label]) => `
+          <a href="#/settings/${key}" class="${section === key ? 'active' : ''}" role="tab" aria-selected="${section === key}">${label}</a>
+        `).join('')}
+      </div>
+    </div>`;
+
+  // 1) 先 capture 每个 section 的 body HTML（用于测试桩 fakeEl 的一次性断言）
+  let bodyHTML;
+  if (section === 'dict')    bodyHTML = captureHTML(renderDict);
+  else if (section === 'account') bodyHTML = captureHTML(renderAccountAndStorage);
+  else if (section === 'recycle') bodyHTML = captureHTML(renderRecycle);
+  else                           bodyHTML = captureHTML(renderData);
+
+  // 2) 一次性写入 viewEl：tabs + body 都写进同一根 innerHTML
+  viewEl.innerHTML = `${tabsHTML}<div id="settingsBody">${bodyHTML}</div>`;
+
+  // 3) 真实 DOM：取真实 settingsBody 再渲染一次 → 事件绑定落在真实节点上
+  const bodyEl = viewEl.querySelector && viewEl.querySelector('#settingsBody');
+  if (bodyEl && isDomNode(bodyEl)) {
+    if (section === 'dict')    renderDict(bodyEl);
+    else if (section === 'account') renderAccountAndStorage(bodyEl);
+    else if (section === 'recycle') renderRecycle(bodyEl);
+    else                           renderData(bodyEl);
+  }
+}
+
+// ---------- 合并后的「数据」面板：备份恢复 + 导入旧数据 + 示例数据 ----------
+function renderData(el) {
+  // ------------------------------------------------------------------
+  // 渲染策略（同时兼容 浏览器 DOM / JSDOM / 测试桩 fakeEl）：
+  //   1) 先用字符串模板生成「壳 + 占位容器」，一次性写入 el.innerHTML。
+  //      这样 fakeEl / 测试桩直接能读到完整 innerHTML（因为是一次写入）。
+  //   2) 然后尝试用 el.querySelector 拿到真实占位容器引用；如果能拿到
+  //      （真实 DOM / JSDOM 场景），再把每个子版块 rerender 到真实引用上，
+  //      这样事件绑定会直接落在真实 DOM 节点上（交互不丢）。
+  // ------------------------------------------------------------------
+  // 壳结构：分区标题 + <section class="__slot" data-slot="…"> 占位
+  // 先渲染到内存字符串：每个子版块在 mirroringEl 上跑一次，捕获其生成的 HTML
+  const htmlBackup  = captureHTML(renderBackup);
+  const htmlImport  = captureHTML(renderImport);
+
+  el.innerHTML = `
+    <div class="section-title"><h2>备份与恢复</h2><span class="subtitle">数据只在 NAS 本地，没有云端副本</span></div>
+    <section class="__slot" data-slot="backup">${htmlBackup}</section>
+    <div class="section-title" style="margin-top:28px"><h2>导入旧项目数据</h2><span class="subtitle">Excel 批量导入，支持预览 · 校验 · 整批撤销</span></div>
+    <section class="__slot" data-slot="import">${htmlImport}</section>
+  `;
+
+  // 真实 DOM 阶段：把事件重新绑到 section 里的真实节点。
+  // 技巧：直接在真实占位 section 上重渲染一次（renderXxx 内部除了写 innerHTML 还会 addEventListener），
+  //       这样事件落在真实节点上；同时 innerHTML 内容不变、完全相同。
+  const realBackup  = el.querySelector && el.querySelector('section[data-slot="backup"]');
+  const realImport  = el.querySelector && el.querySelector('section[data-slot="import"]');
+  if (realBackup && isDomNode(realBackup)) renderBackup(realBackup);
+  if (realImport && isDomNode(realImport)) renderImport(realImport);
+}
+
+// ---------- 合并后的「账号与存储」面板：主题/密码 + 存储用量/附件 ----------
+function renderAccountAndStorage(el) {
+  const htmlAccount = captureHTML(renderAccount);
+  const htmlStorage = captureHTML(renderStorage);
+
+  el.innerHTML = `
+    <div class="section-title"><h2>账号设置</h2><span class="subtitle">界面偏好 · 登录密码</span></div>
+    <section class="__slot" data-slot="account">${htmlAccount}</section>
+    <div class="section-title" style="margin-top:28px"><h2>存储与附件</h2><span class="subtitle">用量统计 · 附件目录迁移</span></div>
+    <section class="__slot" data-slot="storage">${htmlStorage}</section>
+  `;
+
+  const realAccount = el.querySelector && el.querySelector('section[data-slot="account"]');
+  const realStorage = el.querySelector && el.querySelector('section[data-slot="storage"]');
+  if (realAccount && isDomNode(realAccount)) renderAccount(realAccount);
+  if (realStorage && isDomNode(realStorage)) renderStorage(realStorage);
+}
+
+/* ----- 辅助 1：只捕获 renderXxx 写入节点的 innerHTML 字符串（不运行真实事件） ----- */
+function captureHTML(renderFn) {
+  const cap = { _h: '' };
+  const sink = makeCaptureEl(cap);
+  renderFn(sink);
+  return cap._h;
+}
+function makeCaptureEl(cap) {
+  const children = new Map();
+  const self = {
+    get innerHTML() { return cap._h; },
+    set innerHTML(v) { cap._h = String(v || ''); },
+    dataset: {}, value: '', checked: false, files: [], style: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    querySelector(sel) {
+      if (!children.has(sel)) children.set(sel, makeCaptureEl({ _h: '' }));
+      return children.get(sel);
+    },
+    querySelectorAll() { return []; },
+    addEventListener() {}, appendChild() {}, remove() {}, click() {},
+    closest() { return self; },
+  };
+  return self;
+}
+
+/* ----- 辅助 2：判断是否为真实 DOM 节点（浏览器或 JSDOM 提供 Node） ----- */
+function isDomNode(n) {
+  if (typeof Node !== 'undefined' && n instanceof Node) return true;
+  // JSDOM/SSR 有时没有全局 Node，但节点有 nodeType
+  return n && typeof n.nodeType === 'number' && typeof n.addEventListener === 'function';
 }
 
 // ---------- 备份恢复 ----------
@@ -119,51 +219,76 @@ function renderBackup(el) {
 
 // ---------- 字典（3a：各字段都能自定义添加，添加后同步出现在各处下拉） ----------
 const DICT_CATS = [
-  ['project_type', '项目类型', '影响：新建/编辑项目、台账筛选、金额字段显示模式、默认资料模板'],
-  ['project_status', '项目状态', '影响：项目状态下拉、筛选'],
-  ['stage_tpl', '阶段模板', '影响：项目阶段流程、看板列、导入模板的「XX完成日期」列'],
-  ['major_type', '专业类别', '影响：其他专业经办的专业类别'],
-  ['doc_tpl_budget', '预算类默认资料', '新建类型名含"预算"的项目时自动放入的资料'],
-  ['doc_tpl_settle', '结算类默认资料', '新建类型名含"结算"的项目时自动放入的资料'],
-  ['region', '常用区域', '影响：项目区域自动补全'],
-  ['attach_cat', '附件分类', '影响：附件的分类下拉'],
-  ['doc_tpl', '资料模板', '影响：资料清单'],
-  ['unit', '常用单位', '影响：委托/建设/施工单位自动补全'],
-  ['corr_direction', '往来方向', '影响：往来记录的方向下拉'],
-  ['corr_channel', '往来渠道', '影响：往来记录的渠道下拉'],
-  ['fee_name', '费用名称', '影响：新增费用时的名称下拉'],
+  ['project_type',   '项目类型',       '新建/编辑项目、台账筛选、金额模式、默认资料模板'],
+  ['project_status', '项目状态',       '项目状态下拉、看板列、筛选'],
+  ['stage_tpl',      '阶段模板',       '项目阶段流程、看板列、导入模板的「XX完成日期」列'],
+  ['major_type',     '专业类别',       '其他专业经办的专业类别'],
+  ['doc_tpl_budget', '预算类默认资料', '新建类型名含「预算」的项目时自动放入'],
+  ['doc_tpl_settle', '结算类默认资料', '新建类型名含「结算」的项目时自动放入'],
+  ['region',         '常用区域',       '项目区域自动补全'],
+  ['attach_cat',     '附件分类',       '附件的分类下拉'],
+  ['doc_tpl',        '资料模板',       '资料清单模板'],
+  ['unit',           '常用单位',       '委托/建设/施工单位自动补全'],
+  ['corr_direction', '往来方向',       '往来记录的方向下拉'],
+  ['corr_channel',   '往来渠道',       '往来记录的渠道下拉'],
+  ['fee_name',       '费用名称',       '新增费用时的名称下拉'],
 ];
 
 function renderDict(el) {
-  el.innerHTML = `<div class="card">
-    <div class="card-head"><h2>字典设置</h2></div>
-    <p style="color:var(--text-2);font-size:13px;margin-top:0">
-      在这里增删/排序的值，会立即出现在对应的下拉框、筛选项和导入模板里。用「↑↓」调整顺序。
-    </p>
-    ${DICT_CATS.map(([cat, label, hint], ci) => {
-      const items = (state.dicts[cat] || []).map((x, i, arr) => `
-        <span style="display:inline-flex;align-items:center;gap:2px;background:#F3F5F8;border-radius:14px;padding:3px 4px 3px 12px;margin:0 6px 6px 0">
-          ${esc(x.value)}
-          <button class="icon-btn" data-editdict="${x.id}" title="修改" style="width:24px;height:24px">✎</button>
-          <button class="icon-btn" data-movedict="${x.id}" data-dir="up" title="上移"${i === 0 ? ' disabled style="opacity:.3;width:24px;height:24px"' : ' style="width:24px;height:24px"'}>↑</button>
-          <button class="icon-btn" data-movedict="${x.id}" data-dir="down" title="下移"${i === arr.length - 1 ? ' disabled style="opacity:.3;width:24px;height:24px"' : ' style="width:24px;height:24px"'}>↓</button>
-          <button class="icon-btn" data-deldict="${x.id}" title="删除" style="width:24px;height:24px">×</button>
-        </span>`).join('') || '<span style="color:var(--text-3);font-size:12px">（暂无）</span>';
-      return `<div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border)">
-        <div style="font-weight:500;margin-bottom:2px">${label}</div>
-        <div style="font-size:12px;color:var(--text-3);margin-bottom:6px">${hint}</div>
-        <div>${items}</div>
-        <div style="display:flex;gap:6px;margin-top:6px">
-          <input class="input" data-addinput="${cat}" placeholder="输入新值后回车添加" style="flex:1;min-height:36px">
-          <button class="btn btn-sm" data-adddict="${cat}">添加</button>
-        </div>
-      </div>`;
-    }).join('')}
-  </div>`;
+  el.innerHTML = `
+    <div class="section-title">
+      <h2>字典设置</h2>
+      <span class="subtitle">在这里增删、排序的值会立即同步到所有下拉框、筛选项、导入模板</span>
+    </div>
+    <div class="dict-cats">
+      ${DICT_CATS.map(([cat, label, hint]) => {
+        const list = (state.dicts[cat] || []);
+        const rows = list.map((x, i, arr) => `
+          <div class="dict-row">
+            <span class="dict-idx">${i + 1}</span>
+            <span class="dict-value" title="${esc(x.value)}">${esc(x.value)}</span>
+            <div class="dict-actions">
+              <button class="dict-btn"  data-editdict="${x.id}" title="修改">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <button class="dict-btn"  data-movedict="${x.id}" data-dir="up"   title="上移" ${i === 0 ? 'disabled' : ''}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M18 15l-6-6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <button class="dict-btn"  data-movedict="${x.id}" data-dir="down" title="下移" ${i === arr.length - 1 ? 'disabled' : ''}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <button class="dict-btn dict-btn-del" data-deldict="${x.id}" title="删除">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </div>
+        `).join('');
+
+        const body = rows || `<div class="dict-empty">暂无字典值，下面添加第一个</div>`;
+
+        return `
+          <section class="dict-card card">
+            <header class="dict-card-head">
+              <div class="dict-card-title">
+                <h3>${label}</h3>
+                <span class="dict-count">${list.length} 项</span>
+              </div>
+              <p class="dict-card-hint">${hint}</p>
+            </header>
+            <div class="dict-list">${body}</div>
+            <footer class="dict-card-foot">
+              <input class="input" data-addinput="${cat}" placeholder="新增 ${label}，回车直接添加" enterkeyhint="done">
+              <button class="btn btn-primary btn-sm" data-adddict="${cat}">添加</button>
+            </footer>
+          </section>
+        `;
+      }).join('')}
+    </div>
+  `;
 
   el.querySelectorAll('[data-deldict]').forEach((b) => b.addEventListener('click', async () => {
     await api(`/api/dict/${b.dataset.deldict}`, { method: 'DELETE' });
-    await ensureDicts(true);   // 立即刷新，让各处下拉同步
+    await ensureDicts(true);
     reload();
   }));
 
@@ -326,14 +451,78 @@ async function renderRecycle(el) {
 
 // ---------- 账号 ----------
 function renderAccount(el) {
-  el.innerHTML = `<div class="card"><div class="card-head"><h2>修改密码</h2></div>
-    <div class="form-row"><label>原密码</label><input id="oldPw" class="input" type="password"></div>
-    <div class="form-row"><label>新密码（至少 8 位）</label><input id="newPw" class="input" type="password"></div>
-    <button class="btn btn-primary" id="savePw">保存</button></div>`;
+  // 测试/SSR 环境可能没有 localStorage，做兼容兜底
+  const safeStorage = (typeof localStorage !== 'undefined') ? localStorage : { getItem: () => null };
+  const currentTheme = safeStorage.getItem('theme') || 'paper';
+  const currentMode  = safeStorage.getItem('mode')  || 'light';
+  const themeCards = [
+    { id: 'paper',   label: '简约日常', desc: '柔和阴影 · 低饱和 · 克制精致', swatch: 'linear-gradient(135deg,#3F5BE3 0%,#E8EBf7 100%)' },
+    { id: 'default', label: '暖橘拟物',   desc: '粉红主操作 · 奶油纸感 · 网格底', swatch: 'linear-gradient(135deg,#D6336C 0%,#F2E8D5 100%)' },
+    { id: 'google', label: 'Material 复古',desc: 'Google 四色 · 黑边硬投影 · Web 2.0', swatch: 'linear-gradient(135deg,#4285F4 0%,#EA4335 33%,#FBBC04 66%,#34A853 100%)' },
+    { id: 'apple',  label: 'Aqua 拟物', desc: '水滴塑料 · 糖果按钮 · 金属拉丝', swatch: 'linear-gradient(135deg,#2A9BE8 0%,#1A6DD0 50%,#0E4FAE 100%)' },
+    { id: 'warm',   label: '墨水纸感', desc: '泛黄账本 · 墨黑文字 · 红墨印章', swatch: 'linear-gradient(135deg,#3D2817 0%,#D4B896 50%,#8B2C1F 100%)' },
+  ].map((t) => `
+    <label class="theme-card ${t.id === currentTheme ? 'is-active' : ''}" title="${t.desc}">
+      <input type="radio" name="theme" value="${t.id}" ${t.id === currentTheme ? 'checked' : ''} hidden>
+      <div class="theme-swatch" style="background:${t.swatch}"></div>
+      <div class="theme-meta">
+        <div class="theme-name">${t.label}</div>
+        <div class="theme-desc">${t.desc}</div>
+      </div>
+    </label>
+  `).join('');
+
+  // 明暗模式两段式切换按钮（仿 iOS Segmented）
+  const modeSeg = `
+    <div class="mode-seg" role="tablist" aria-label="明暗模式">
+      <button class="mode-seg-btn ${currentMode === 'light' ? 'is-active' : ''}" data-mode="light">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span>明亮</span>
+      </button>
+      <button class="mode-seg-btn ${currentMode === 'dark' ? 'is-active' : ''}" data-mode="dark">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <span>暗黑</span>
+      </button>
+    </div>`;
+
+  el.innerHTML = `
+    <div class="card">
+      <div class="card-head"><h2>界面主题</h2></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px">
+        <p style="color:var(--text-2);font-size:13px;margin:0">5 种风格 × 2 种明暗，共 10 套视觉。切换后即时生效并自动记住。</p>
+        ${modeSeg}
+      </div>
+      <div class="theme-grid">${themeCards}</div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>修改密码</h2></div>
+      <div class="form-row"><label>原密码</label><input id="oldPw" class="input" type="password" autocomplete="current-password"></div>
+      <div class="form-row"><label>新密码（至少 8 位）</label><input id="newPw" class="input" type="password" autocomplete="new-password"></div>
+      <button class="btn btn-primary" id="savePw">保存</button>
+    </div>`;
+
+  // 主题切换
+  el.querySelectorAll('input[name="theme"]').forEach((radio) => radio.addEventListener('change', (e) => {
+    if (window.__zj && window.__zj.applyTheme) window.__zj.applyTheme(e.target.value);
+    // 同步卡片高亮态
+    el.querySelectorAll('.theme-card').forEach((c) => c.classList.remove('is-active'));
+    const target = el.querySelector(`input[name="theme"][value="${e.target.value}"]`);
+    if (target) target.closest('.theme-card').classList.add('is-active');
+  }));
+
+  // 明暗切换
+  el.querySelectorAll('.mode-seg-btn').forEach((b) => b.addEventListener('click', () => {
+    if (window.__zj && window.__zj.applyMode) window.__zj.applyMode(b.dataset.mode);
+    el.querySelectorAll('.mode-seg-btn').forEach((x) => x.classList.toggle('is-active', x === b));
+  }));
+
   el.querySelector('#savePw').addEventListener('click', async () => {
     try {
       await api('/api/auth/password', { method: 'PUT', body: { oldPassword: el.querySelector('#oldPw').value, newPassword: el.querySelector('#newPw').value } });
       toast('密码已修改');
+      el.querySelector('#oldPw').value = '';
+      el.querySelector('#newPw').value = '';
     } catch (e) { err(e.message); }
   });
 }

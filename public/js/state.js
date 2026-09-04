@@ -20,6 +20,21 @@ export const state = {
   projectQuery: { q: '', status: '', type: '', source: '', client: '', bad: '', unpaid: '', missing: '', sort: 'entrust_date', dir: 'desc', view: 'list' },
   currentProject: null,   // 详情（含子表）
 
+  // 超级日历·生活事件
+  lifeEvents: [],
+  lifeToday: null,
+  lifeCategories: [],
+
+  // 健身计划
+  fitnessPlans: [],
+  fitnessToday: null,
+  fitnessOverview: null,
+
+  // 休闲娱乐（出游 + 奖励）
+  leisureTrips: [],
+  leisureRewards: [],
+  leisureOverview: null,
+
   // 设置
   dicts: {},
   backups: [],
