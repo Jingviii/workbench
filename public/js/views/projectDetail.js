@@ -10,7 +10,7 @@ import { md } from '../util/date.js';
 import { openModal } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
 import { ensureDicts, options, dict } from '../dicts.js';
-import { markdownToHtml } from '../util/markdown.js';
+import { markdownToHtml, toggleTask } from '../util/markdown.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
@@ -122,7 +122,7 @@ function renderOverview(el, p, d) {
           <button class="btn btn-sm" data-notes-mode>${p.notes ? '编辑' : '写备忘'}</button>
         </span>
       </div>
-      <div style="font-size:12px;color:var(--text-3);margin-bottom:8px">支持 Markdown：# 标题、**加粗**、- 列表、&gt; 引用、\`代码\`</div>
+      <div style="font-size:12px;color:var(--text-3);margin-bottom:8px">支持 Markdown：# 标题、**加粗**、- 列表、&gt; 引用、\`代码\`；勾选任务写法：<b>- [ ] 待办</b>（预览里可直接点勾）</div>
       <div id="notesView" class="md-body">${p.notes ? markdownToHtml(p.notes) : '<span style="color:var(--text-3)">还没有备忘，点右上「写备忘」</span>'}</div>
       <div id="notesEdit" style="display:none">
         <textarea id="notesInput" class="input" style="min-height:180px;font-family:Consolas,monospace;line-height:1.6"
@@ -153,6 +153,20 @@ function renderOverview(el, p, d) {
       el.querySelector('#notesInput').focus();
     }
   });
+  // 勾选任务：预览态直接点勾，翻转源文本里对应任务并自动保存（渲染函数单向，刷新由本函数统一重绑）
+  function bindNotesCheckboxes() {
+    el.querySelectorAll('#notesView input[data-task]').forEach((cb) => cb.addEventListener('change', async () => {
+      try {
+        const next = toggleTask(p.notes, Number(cb.dataset.task));
+        await api(`/api/projects/${p.id}`, { method: 'PATCH', body: { notes: next } });
+        p.notes = next;                     // 就地更新，避免整页刷新丢滚动位置
+        notesView.innerHTML = markdownToHtml(next);
+        bindNotesCheckboxes();
+      } catch (e) { err(e.message); }
+    }));
+  }
+  bindNotesCheckboxes();
+
   const cancelBtn = el.querySelector('[data-notes-cancel]');
   if (cancelBtn) cancelBtn.addEventListener('click', () => {
     notesEdit.style.display = 'none';

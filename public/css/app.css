@@ -345,3 +345,7 @@ table.table { width: 100%; border-collapse: collapse; }
 .md-body code { font-family: Consolas, Menlo, monospace; font-size: 13px; background: #F3F5F8; border-radius: 4px; padding: 1px 5px; }
 .md-body pre code { background: none; padding: 0; }
 .md-body hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+.md-body .task-list { list-style: none; padding-left: 4px; }
+.md-body .task-list li.task { display: flex; align-items: flex-start; gap: 8px; margin: 5px 0; }
+.md-body .task-list input[type="checkbox"] { width: 17px; height: 17px; margin-top: 3px; cursor: pointer; accent-color: var(--primary, #2F6FED); }
+.md-body .task-list span.done { color: var(--text-3); text-decoration: line-through; }

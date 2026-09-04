@@ -10,7 +10,7 @@ const svc = require('./projectService.js');
 
 // 项目表基础列（PRD 5.11.2 的 25 列 + 「是否主办」）
 const COLUMNS = [
-  ['项目编号', 'code'], ['项目名称', 'name'], ['项目类型', 'project_type'], ['报告文号', 'report_no'],
+  ['项目编号', 'code'], ['项目名称', 'name'], ['项目类型', 'project_type'], ['报告文号', 'report_no'], ['项目来源', 'source'],
   ['项目区域', 'region'], ['委托单位', 'client_unit'], ['建设单位', 'build_unit'], ['施工单位', 'construct_unit'],
   ['委托时间', 'entrust_date'], ['时限天数', 'deadline_days'], ['应完成日期', 'deadline_date'],
   ['送审造价（元）', 'submit'], ['审定造价（元）', 'audit'], ['建筑面积（m²）', 'area_m2'],
@@ -61,6 +61,7 @@ async function buildTemplate(db) {
   help.addRow(['金额', '单位：元，可带千分位，如 1,200,000']);
   help.addRow(['坏账', '填"是"或"1"表示坏账，留空默认否']);
   help.addRow(['各「XX完成日期」列', '对应各进度节点的实际完成日期，格式 YYYY-MM-DD。填了会自动把该节点标记为已完成']);
+  help.addRow(['项目来源', '自由填写（公司名或其他来源），导入后可在项目台账按来源筛选']);
   help.addRow(['示例', '下方「项目」页已含 2 行示例，导入前请删除或修改。']);
 
   const cols = allColumns(db);
@@ -258,6 +259,7 @@ function validate(db, parsed, { addNewDicts = false } = {}) {
 
     data.code = rec['项目编号'] || null;
     data.report_no = rec['报告文号'] || null;
+    data.source = (rec['项目来源'] || '').trim() || null;
     data.region = rec['项目区域'] || null;
     data.client_unit = rec['委托单位'] || null;
     data.build_unit = rec['建设单位'] || null;
@@ -325,10 +327,10 @@ function doImport(db, { rows, subSheets, duplicateStrategy = 'skip', addNewDicts
         deadline = d.calcDeadline(b.entrust_date, b.deadline_days);
       }
       const code = b.code || svc.nextCode(db);
-      const insRes = db.prepare(`INSERT INTO projects(code,name,project_type,report_no,region,client_unit,build_unit,construct_unit,
+      const insRes = db.prepare(`INSERT INTO projects(code,name,project_type,report_no,source,region,client_unit,build_unit,construct_unit,
           entrust_date,deadline_days,deadline_date,submit_cents,audit_cents,area_m2,status,is_lead,is_bad_debt,bad_debt_at,import_batch,remark,created_at,updated_at)
-          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-        .run(code, b.name, b.project_type, b.report_no, b.region, b.client_unit, b.build_unit, b.construct_unit,
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .run(code, b.name, b.project_type, b.report_no, b.source || null, b.region, b.client_unit, b.build_unit, b.construct_unit,
           b.entrust_date, b.deadline_days, deadline, b.submit, b.audit, b.area_m2,
           b.status, b.is_lead ? 1 : 0, b.is_bad_debt ? 1 : 0, b.is_bad_debt ? now : null, batchNo, b.remark || null, now, now);
       const pid = Number(insRes.lastInsertRowid);
