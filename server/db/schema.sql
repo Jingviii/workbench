@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS projects (
   is_lead          INTEGER NOT NULL DEFAULT 0,
   is_bad_debt      INTEGER NOT NULL DEFAULT 0,
   bad_debt_at      TEXT,
+  source           TEXT,
   current_stage_id INTEGER,
   import_batch     TEXT,
   remark           TEXT,
@@ -134,6 +135,7 @@ CREATE TABLE IF NOT EXISTS other_handlers (
   project_id   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   major_type   TEXT,
   handler_name TEXT NOT NULL,
+  amount_cents INTEGER,
   remark       TEXT,
   sort_order   INTEGER NOT NULL DEFAULT 0
 );

@@ -4,6 +4,7 @@
 // 通过 /api/projects/:id/... 挂到项目下
 
 const d = require('../lib/date.js');
+const m = require('../lib/money.js');
 const svc = require('../lib/projectService.js');
 const filesLib = require('../lib/files.js');
 const activity = require('../lib/activity.js');
@@ -179,8 +180,9 @@ const routes = async (app) => {
     const b = req.body || {};
     if (!b.handler_name || !String(b.handler_name).trim()) return reply.code(400).send({ error: '经办人姓名必填' });
     const max = app.db.prepare(`SELECT COALESCE(MAX(sort_order),-1) m FROM other_handlers WHERE project_id=?`).get(id).m;
-    const r = app.db.prepare(`INSERT INTO other_handlers(project_id,major_type,handler_name,remark,sort_order)
-                              VALUES(?,?,?,?,?)`).run(id, b.major_type || null, b.handler_name.trim(), b.remark || null, max + 1);
+    const r = app.db.prepare(`INSERT INTO other_handlers(project_id,major_type,handler_name,amount_cents,remark,sort_order)
+                              VALUES(?,?,?,?,?,?)`).run(id, b.major_type || null, b.handler_name.trim(),
+                              m.parseYuan(b.amount) , b.remark || null, max + 1);
     return { id: Number(r.lastInsertRowid) };
   });
 
@@ -189,8 +191,9 @@ const routes = async (app) => {
     const h = app.db.prepare(`SELECT * FROM other_handlers WHERE id=?`).get(id);
     if (!h) return reply.code(404).send({ error: '经办人不存在' });
     const b = req.body || {};
-    app.db.prepare(`UPDATE other_handlers SET major_type=?,handler_name=?,remark=? WHERE id=?`)
-      .run(b.major_type ?? h.major_type, (b.handler_name ?? h.handler_name).trim(), b.remark ?? h.remark, id);
+    app.db.prepare(`UPDATE other_handlers SET major_type=?,handler_name=?,amount_cents=?,remark=? WHERE id=?`)
+      .run(b.major_type ?? h.major_type, (b.handler_name ?? h.handler_name).trim(),
+        b.amount !== undefined ? m.parseYuan(b.amount) : h.amount_cents, b.remark ?? h.remark, id);
     return { ok: true };
   });
 

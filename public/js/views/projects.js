@@ -15,19 +15,24 @@ const refresh = () => window.__zj && window.__zj.refreshAll();
 
 // 注意：必须 export，否则导航切换时 app.js 的 navigate() 调不到，
 // 列表会一直停在初始的空数据（这是"点台账显示 0 条"的根因）
-export async function load() {
+export async function load(params) {
   await ensureDicts();   // 筛选项/编辑表单的下拉都依赖字典
+  // 首页数字卡跳转带过来的筛选（#/projects?missing=1 等）
+  if (params && params.missing === '1') state.projectQuery.missing = true;
+  if (params && params.unpaid === '1') state.projectQuery.unpaid = true;
+  if (params && params.status) state.projectQuery.status = params.status;
   const q = state.projectQuery;
   const usp = new URLSearchParams();
   if (q.q) usp.set('q', q.q);
   if (q.status) usp.set('status', q.status);
   if (q.type) usp.set('type', q.type);
-  if (q.region) usp.set('region', q.region);
-  if (q.bad) usp.set('bad', q.bad);
+  if (q.source) usp.set('source', q.source);
   if (q.unpaid) usp.set('unpaid', q.unpaid);
   if (q.missing) usp.set('missing', q.missing);
   usp.set('sort', q.sort); usp.set('dir', q.dir);
   state.projects = await api(`/api/projects?${usp}`);
+  // 来源筛选项：从当前可见项目里去重（坏账项目不在台账，其来源由费用台账筛选承接）
+  state.projects.sources = [...new Set(state.projects.items.map((p) => p.source).filter(Boolean))].sort();
 }
 
 async function reload() { await load(); refresh(); }
@@ -68,13 +73,9 @@ export function render(viewEl) {
         <select class="input" data-filter="type" style="width:auto;min-height:36px">
           ${options('project_type', q.type, '类型：全部')}
         </select>
-        <select class="input" data-filter="region" style="width:auto;min-height:36px">
-          ${options('region', q.region, '区域：全部')}
-        </select>
-        <select class="input" data-filter="bad" style="width:auto;min-height:36px">
-          <option value="">坏账：全部</option>
-          <option value="1" ${q.bad === '1' ? 'selected' : ''}>坏账</option>
-          <option value="0" ${q.bad === '0' ? 'selected' : ''}>非坏账</option>
+        <select class="input" data-filter="source" style="width:auto;min-height:36px">
+          <option value="">来源：全部</option>
+          ${(state.projects.sources || []).map((s) => `<option value="${esc(s)}"${q.source === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}
         </select>
         <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-filter="unpaid" ${q.unpaid ? 'checked' : ''}>有未收款</label>
         <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-filter="missing" ${q.missing ? 'checked' : ''}>缺资料</label>
@@ -105,19 +106,20 @@ function renderList(container) {
   }
   const rows = state.projects.items.map((p) => `
     <tr>
-      <td><a class="link" href="#/projects/${p.id}">${esc(p.name)}</a></td>
       <td>${esc(dash(p.code))}</td>
+      <td><a class="link" href="#/projects/${p.id}">${esc(p.name)}</a></td>
       <td>${esc(dash(p.project_type))}</td>
-      <td>${esc(dash(p.region))}</td>
-      <td>${esc(dash(p.client_unit))}</td>
+      <td>${esc(dash(p.source))}</td>
       <td>${esc(dash(p.current_stage_name))}</td>
       <td>${md(p.deadline_date)}${deadlineBadge(p)}</td>
       <td class="num">${p.audit_cents != null ? fmt(p.audit_cents) : '—'}</td>
-      <td>${p.is_lead ? '<span class="badge" style="background:var(--primary-light);color:var(--primary-dark)">主办</span> ' : ''}${statusBadge(p)}</td>
+      <td>${p.is_lead ? '<span class="badge" style="background:var(--primary-light);color:var(--primary-dark)">主办</span> ' : ''}${statusBadge(p)}
+        ${p.is_bad_debt ? '<span class="badge gray">坏账</span>' : ''}
+        ${p.missing_docs > 0 ? `<span class="badge red">缺件 ${p.missing_docs}</span>` : ''}</td>
     </tr>`).join('');
   container.innerHTML = `<div class="table-wrap"><table class="table">
     <thead><tr>
-      <th>项目名称</th><th>编号</th><th>类型</th><th>区域</th><th>委托单位</th><th>当前阶段</th><th>应完成</th><th class="num">审定造价</th><th>状态</th>
+      <th>编号</th><th>项目名称</th><th>类型</th><th>来源</th><th>当前阶段</th><th>应完成</th><th class="num">造价金额</th><th>状态</th>
     </tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
@@ -178,8 +180,10 @@ export function openProjectModal(id) {
         <div class="form-row"><label>施工单位</label><input id="f_construct" class="input" value="${esc(f('construct_unit'))}"></div>
         <div class="form-row"><label>委托时间</label><input id="f_entrust" class="input" type="date" value="${f('entrust_date')}"></div>
         <div class="form-row"><label>时限（天）</label><input id="f_days" class="input" type="number" value="${f('deadline_days')}"></div>
-        <div class="form-row"><label>送审造价（元）</label><input id="f_submit" class="input" value="${p && p.submit_cents != null ? (p.submit_cents / 100) : ''}"></div>
-        <div class="form-row"><label>审定造价（元）</label><input id="f_audit" class="input" value="${p && p.audit_cents != null ? (p.audit_cents / 100) : ''}"></div>
+        <div class="form-row"><label>项目来源</label><input id="f_source" class="input" value="${esc(f('source'))}" placeholder="公司名或其他来源，可留空；填写后可在台账按来源筛选"></div>
+        <div class="form-row"><label id="f_submit_label">送审造价（元）· 对方编制送审</label><input id="f_submit" class="input" value="${p && p.submit_cents != null ? (p.submit_cents / 100) : ''}"></div>
+        <div class="form-row"><label id="f_audit_label">审定造价（元）· 我方审核</label><input id="f_audit" class="input" value="${p && p.audit_cents != null ? (p.audit_cents / 100) : ''}"></div>
+        <div id="f_amount_hint" style="font-size:12px;color:var(--text-3);margin:-4px 0 8px"></div>
         <div class="form-row"><label>建筑面积（m²）</label><input id="f_area" class="input" value="${f('area_m2')}"></div>
         <div class="form-row"><label>项目状态</label><select id="f_status" class="input">${options('project_status', f('status'), '')}</select></div>
         <div class="form-row" style="grid-column:1/-1">
@@ -209,6 +213,7 @@ export function openProjectModal(id) {
           area_m2: document.getElementById('f_area').value,
           status: document.getElementById('f_status').value,
           is_lead: document.getElementById('f_is_lead').checked,
+          source: document.getElementById('f_source').value.trim(),
           remark: document.getElementById('f_remark').value.trim(),
         };
         try {
@@ -220,6 +225,30 @@ export function openProjectModal(id) {
     ],
     // 文号重复：仅提示，不阻止保存（PRD FR-PRJ-09）
     onMount: (bodyEl) => {
+      // 金额字段随项目类型变化（2i，按关键字自动适配，新增类型无需改代码）：
+      //   含"编制" → 第一栏显示「编制造价（我方编制）」，第二栏「审定造价（对方审核）」
+      //   含"审核" → 第一栏显示「送审造价（对方编制送审）」，第二栏「审定造价（我方审核）」
+      //   其余     → 默认按编制模式显示
+      const typeSel = bodyEl.querySelector('#f_type');
+      const firstLabel = bodyEl.querySelector('#f_submit_label');
+      const submitRow = bodyEl.querySelector('#f_submit') && bodyEl.querySelector('#f_submit').closest('.form-row');
+      const auditLabel = bodyEl.querySelector('#f_audit_label');
+      const amountHint = bodyEl.querySelector('#f_amount_hint');
+      const applyAmountMode = () => {
+        if (!typeSel || !submitRow) return;
+        const t = String(typeSel.value || '');
+        const isAudit = t.includes('审核');
+        if (auditLabel) auditLabel.textContent = isAudit ? '审定造价（元）· 我方审核' : '审定造价（元）· 对方审核';
+        if (firstLabel) {
+          firstLabel.textContent = isAudit ? '送审造价（元）· 对方编制送审' : '编制造价（元）· 我方编制';
+        }
+        if (amountHint) amountHint.textContent = isAudit
+          ? '审核类：登记送审金额与审定金额后，自动计算核减额、核减率'
+          : '编制类：第一栏填我方编制的造价，第二栏填对方审核后的审定金额（如有）';
+      };
+      if (typeSel) typeSel.addEventListener('change', applyAmountMode);
+      applyAmountMode();
+
       const input = bodyEl.querySelector('#f_report');
       const hint = bodyEl.querySelector('#reportHint');
       if (!input || !hint) return;

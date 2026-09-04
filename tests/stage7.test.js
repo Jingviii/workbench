@@ -73,7 +73,7 @@ test('迁移 v1->v2：新增是否主办字段与往来截图表，且原有数�
 
   // 3) 重新打开 -> 自动迁移到最新版
   db = dbm.open();
-  assert.strictEqual(dbm.schemaVersion(db), 3, '应已迁移到最新版 v3');
+  assert.strictEqual(dbm.schemaVersion(db), 4, '应已迁移到最新版 v4');
 
   // 列与表都回来
   const cols = db.prepare(`PRAGMA table_info(projects)`).all().map((c) => c.name);
@@ -271,13 +271,14 @@ test('示例数据：可生成、可清空，且不会误删真实项目', async
   const seed = await app.inject({ method: 'POST', url: '/api/settings/seed-demo', headers: H(cookie) });
   assert.strictEqual(seed.json().seeded, 5, '应生成 5 条示例');
   let list = await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) });
-  assert.strictEqual(list.json().total, 6, '真实项目 1 + 示例 5');
+  // 台账默认不含坏账项目（2h）：示例 5 条里有 1 条坏账，故可见 4 + 真实 1 = 5
+  assert.strictEqual(list.json().total, 5, '真实项目 1 + 示例可见 4（坏账那条只在费用台账）');
 
   // 重复点不应叠加
   const seed2 = await app.inject({ method: 'POST', url: '/api/settings/seed-demo', headers: H(cookie) });
   assert.strictEqual(seed2.json().seeded, 0, '已存在则不重复生成');
   list = await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) });
-  assert.strictEqual(list.json().total, 6, '数量不变');
+  assert.strictEqual(list.json().total, 5, '数量不变');
 
   // 清空示例
   const cleared = await app.inject({ method: 'POST', url: '/api/settings/clear-demo', headers: H(cookie) });

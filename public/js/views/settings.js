@@ -30,7 +30,7 @@ export function render(viewEl, params) {
   const section = params.section || 'backup';
   const nav = [
     ['backup', '备份恢复'], ['dict', '字典设置'], ['storage', '存储与附件'],
-    ['import', '导入旧数据'], ['fees', '收费视图'], ['recycle', '回收站'], ['account', '账号'],
+    ['import', '导入旧数据'], ['recycle', '回收站'], ['account', '账号'],
   ];
   viewEl.innerHTML = `
     <div class="card">
@@ -46,7 +46,6 @@ export function render(viewEl, params) {
   if (section === 'dict') renderDict(body);
   else if (section === 'storage') renderStorage(body);
   else if (section === 'import') renderImport(body);
-  else if (section === 'fees') renderFeesOverview(body);
   else if (section === 'recycle') renderRecycle(body);
   else if (section === 'account') renderAccount(body);
   else renderBackup(body);
@@ -120,11 +119,13 @@ function renderBackup(el) {
 
 // ---------- 字典（3a：各字段都能自定义添加，添加后同步出现在各处下拉） ----------
 const DICT_CATS = [
-  ['project_type', '项目类型', '影响：新建/编辑项目、台账筛选'],
+  ['project_type', '项目类型', '影响：新建/编辑项目、台账筛选、金额字段显示模式、默认资料模板'],
   ['project_status', '项目状态', '影响：项目状态下拉、筛选'],
-  ['stage_tpl', '阶段模板', '影响：项目六阶段、看板列、导入模板的「XX完成日期」列'],
+  ['stage_tpl', '阶段模板', '影响：项目阶段流程、看板列、导入模板的「XX完成日期」列'],
   ['major_type', '专业类别', '影响：其他专业经办的专业类别'],
-  ['region', '常用区域', '影响：项目区域自动补全、筛选'],
+  ['doc_tpl_budget', '预算类默认资料', '新建类型名含"预算"的项目时自动放入的资料'],
+  ['doc_tpl_settle', '结算类默认资料', '新建类型名含"结算"的项目时自动放入的资料'],
+  ['region', '常用区域', '影响：项目区域自动补全'],
   ['attach_cat', '附件分类', '影响：附件的分类下拉'],
   ['doc_tpl', '资料模板', '影响：资料清单'],
   ['unit', '常用单位', '影响：委托/建设/施工单位自动补全'],
@@ -137,13 +138,16 @@ function renderDict(el) {
   el.innerHTML = `<div class="card">
     <div class="card-head"><h2>字典设置</h2></div>
     <p style="color:var(--text-2);font-size:13px;margin-top:0">
-      在这里增删的值，会立即出现在对应的下拉框、筛选项和导入模板里。
+      在这里增删/排序的值，会立即出现在对应的下拉框、筛选项和导入模板里。用「↑↓」调整顺序。
     </p>
-    ${DICT_CATS.map(([cat, label, hint]) => {
-      const items = (state.dicts[cat] || []).map((x) => `
-        <span style="display:inline-flex;align-items:center;gap:4px;background:#F3F5F8;border-radius:14px;padding:3px 6px 3px 12px;margin:0 6px 6px 0">
+    ${DICT_CATS.map(([cat, label, hint], ci) => {
+      const items = (state.dicts[cat] || []).map((x, i, arr) => `
+        <span style="display:inline-flex;align-items:center;gap:2px;background:#F3F5F8;border-radius:14px;padding:3px 4px 3px 12px;margin:0 6px 6px 0">
           ${esc(x.value)}
-          <button class="icon-btn" data-deldict="${x.id}" title="删除" style="width:22px;height:22px">×</button>
+          <button class="icon-btn" data-editdict="${x.id}" title="修改" style="width:24px;height:24px">✎</button>
+          <button class="icon-btn" data-movedict="${x.id}" data-dir="up" title="上移"${i === 0 ? ' disabled style="opacity:.3;width:24px;height:24px"' : ' style="width:24px;height:24px"'}>↑</button>
+          <button class="icon-btn" data-movedict="${x.id}" data-dir="down" title="下移"${i === arr.length - 1 ? ' disabled style="opacity:.3;width:24px;height:24px"' : ' style="width:24px;height:24px"'}>↓</button>
+          <button class="icon-btn" data-deldict="${x.id}" title="删除" style="width:24px;height:24px">×</button>
         </span>`).join('') || '<span style="color:var(--text-3);font-size:12px">（暂无）</span>';
       return `<div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border)">
         <div style="font-weight:500;margin-bottom:2px">${label}</div>
@@ -161,6 +165,32 @@ function renderDict(el) {
     await api(`/api/dict/${b.dataset.deldict}`, { method: 'DELETE' });
     await ensureDicts(true);   // 立即刷新，让各处下拉同步
     reload();
+  }));
+
+  // 修改字典值
+  el.querySelectorAll('[data-editdict]').forEach((b) => b.addEventListener('click', () => {
+    const item = Object.values(state.dicts).flat().find((x) => x.id === Number(b.dataset.editdict));
+    if (!item) return;
+    openModal({
+      title: '修改字典值',
+      body: `<div class="form-row"><label>新值 <span class="req">*</span></label><input id="dv" class="input" value="${esc(item.value)}"></div>`,
+      footer: [{ text: '取消', class: '' }, { text: '保存', class: 'btn-primary', onClick: async (close) => {
+        const v = document.getElementById('dv').value.trim();
+        if (!v) { err('值不能为空'); return; }
+        try {
+          await api(`/api/dict/${item.id}`, { method: 'PATCH', body: { value: v } });
+          close(); await ensureDicts(true); toast('已保存'); reload();
+        } catch (e) { err(e.message); }
+      } }],
+    });
+  }));
+
+  // 上移 / 下移
+  el.querySelectorAll('[data-movedict]').forEach((b) => b.addEventListener('click', async () => {
+    try {
+      await api(`/api/dict/${b.dataset.movedict}/move`, { method: 'POST', body: { direction: b.dataset.dir } });
+      await ensureDicts(true); reload();
+    } catch (e) { err(e.message); }
   }));
 
   const add = async (cat) => {
@@ -274,27 +304,6 @@ function renderImport(el) {
     }));
   };
   loadBatches();
-}
-
-// ---------- 收费视图 ----------
-async function renderFeesOverview(el) {
-  el.innerHTML = `<div class="card"><div class="card-head"><h2>收费视图</h2>
-    <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="incBad">含坏账</label></div>
-    <div id="feeTable"><div class="empty">加载中…</div></div></div>`;
-  const loadFees = async () => {
-    const inc = el.querySelector('#incBad').checked;
-    const r = await api(`/api/fees/overview?includeBadDebt=${inc ? 1 : 0}`);
-    const rows = r.items.map((x) => `<tr>
-      <td><a class="link" href="#/projects/${x.project_id}">${esc(x.project_name)}</a>${x.is_bad_debt ? '<span class="badge gray">坏账</span>' : ''}</td>
-      <td class="num">${fmt(x.fee_cents)}</td><td class="num">${fmt(x.received)}</td>
-      <td class="num" style="color:var(--red)">${fmt(x.unpaid)}</td></tr>`).join('');
-    const badRow = r.bad ? `<tr><td>其中坏账</td><td class="num strikethrough">${fmt(r.bad.receivable)}</td><td></td><td class="num strikethrough">${fmt(r.bad.unpaid)}</td></tr>` : '';
-    el.querySelector('#feeTable').innerHTML = `<div class="table-wrap"><table class="table">
-      <thead><tr><th>项目</th><th class="num">应收</th><th class="num">已收</th><th class="num">未收</th></tr></thead>
-      <tbody>${rows}${badRow}<tr style="font-weight:500"><td>合计</td><td class="num">${fmt(r.total.receivable)}</td><td class="num">${fmt(r.total.received)}</td><td class="num" style="color:var(--red)">${fmt(r.total.unpaid)}</td></tr></tbody></table></div>`;
-  };
-  el.querySelector('#incBad').addEventListener('change', loadFees);
-  loadFees();
 }
 
 // ---------- 回收站 ----------

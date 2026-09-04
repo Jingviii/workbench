@@ -145,6 +145,7 @@ const plan = await import(P('public/js/views/plan.js'));
 const projects = await import(P('public/js/views/projects.js'));
 const detail = await import(P('public/js/views/projectDetail.js'));
 const settings = await import(P('public/js/views/settings.js'));
+const feesView = await import(P('public/js/views/fees.js'));
 
 function sampleDetail() {
   return {
@@ -246,20 +247,18 @@ test('设置各分页的异步数据加载不报错（导入/收费/回收站）
   state.dicts = { project_type: [{ id: 1, value: '结算审核' }] };
   state.storage = { dbSize: 1024, attach: { root: '/data/files', files: 0, bytes: 0, human: '0 B' }, twoLocations: false };
   state.backups = [];
-  for (const section of ['import', 'fees', 'recycle']) {
+  for (const section of ['import', 'recycle']) {
     const el = fakeEl();
     settings.render(el, { section });
     await settle();
     const body = innerOf(el, '#settingsBody');
     assert.ok(!body.includes('未捕获') && !body.includes('undefined'), `${section} 页不应渲染出 undefined`);
   }
-  // 收费视图应渲染出合计（内容写进 #settingsBody > #feeTable）
+  // 收费视图已移到独立「费用台账」页，不再属于设置
   const feesEl = fakeEl();
   settings.render(feesEl, { section: 'fees' });
   await settle();
-  const feeTable = deep(feesEl, '#settingsBody', '#feeTable').innerHTML;
-  assert.ok(feeTable.includes('合计'), '收费视图应含合计行');
-  assert.ok(feeTable.includes('测试项目'), '收费视图应列出项目');
+  assert.ok(innerOf(feesEl, '#settingsBody').includes('立即备份'), 'fees 分页已移除，应回落到默认备份页');
 });
 
 test('字典新增项会同步出现在台账筛选下拉里（需求 3a）', () => {
@@ -269,16 +268,16 @@ test('字典新增项会同步出现在台账筛选下拉里（需求 3a）', ()
     project_status: [{ id: 2, value: '进行中' }],
     region: [{ id: 3, value: '高新区' }],
     attach_cat: [], doc_tpl: [], unit: [], major_type: [],
-    stage_tpl: [{ id: 4, value: '委托' }],
+    stage_tpl: [{ id: 4, value: '接收' }],
     corr_direction: [{ id: 5, value: '收文' }], corr_channel: [{ id: 6, value: '电话' }],
     fee_name: [{ id: 7, value: '咨询费' }],
   };
-  state.projects = { items: [], total: 0 };
-  state.projectQuery = { q: '', status: '', type: '', region: '', bad: '', unpaid: '', missing: '', sort: 'entrust_date', dir: 'desc', view: 'list' };
+  state.projects = { items: [{ id: 7, source: '某某集团' }], total: 1, sources: ['某某集团'] };
+  state.projectQuery = { q: '', status: '', type: '', source: '', client: '', bad: '', unpaid: '', missing: '', sort: 'entrust_date', dir: 'desc', view: 'list' };
   const el = fakeEl();
   projects.render(el);
   assert.ok(el.innerHTML.includes('全过程咨询'), '新增的字典值应出现在类型筛选下拉中');
-  assert.ok(el.innerHTML.includes('高新区'), '区域字典也应进筛选');
+  assert.ok(el.innerHTML.includes('某某集团'), '项目来源应进来源筛选下拉');
 });
 
 test('资料清单改为自定义「增加资料」，不再是无效的套用模板（需求 2a）', () => {
@@ -321,6 +320,33 @@ test('资料清单与收款流水都可删除（补齐"只能加不能删"的缺
   assert.ok(fb.includes('data-flow'), '应有收款流水入口');
 });
 
+test('费用台账：坏账项目在此呈现且可筛选（需求1/2h）', () => {
+  state.feesLedger = {
+    items: [
+      { id: 1, code: 'XM-1', name: '正常项目', project_type: '结算审核', source: '某某集团', is_bad_debt: false, receivable: 1000000, received: 400000, unpaid: 600000, fee_count: 1 },
+      { id: 2, code: 'XM-2', name: '坏账项目', project_type: '结算审核', source: '', is_bad_debt: true, receivable: 500000, received: 0, unpaid: 500000, fee_count: 1 },
+    ],
+    sources: ['某某集团'],
+    total: { receivable: 1500000, received: 400000, unpaid: 1100000 },
+    normal: { count: 1, receivable: 1000000, unpaid: 600000 },
+    bad: { count: 1, receivable: 500000, unpaid: 500000 },
+  };
+  state.feeFilter = { bad: 'all', unpaid: false, source: '' };
+  const el = fakeEl();
+  feesView.render(el);
+  assert.ok(el.innerHTML.includes('合计应收'), '应有合计应收卡');
+  assert.ok(el.innerHTML.includes('未收合计'), '应有未收合计卡');
+  assert.ok(el.innerHTML.includes('坏账项目'), '坏账项目在费用台账可见');
+  assert.ok(el.innerHTML.includes('某某集团'), '来源列显示');
+
+  state.feeFilter.bad = '1';
+  const el2 = fakeEl();
+  feesView.render(el2);
+  const t2 = el2.innerHTML;
+  assert.ok(t2.includes('坏账项目'), '仅坏账筛选下显示坏账项目');
+  assert.ok(!t2.includes('XM-1'), '不显示正常项目的行（XM-1）');
+});
+
 test('造价数据：编制类只显示编制金额，审核类才显示核减额/核减率', () => {
   state.dicts = {};
   // 结算编制 → 只有编制金额
@@ -329,10 +355,11 @@ test('造价数据：编制类只显示编制金额，审核类才显示核减�
   const el1 = fakeEl();
   detail.render(el1, { id: 7, tab: 'overview' });
   const b1 = innerOf(el1, '#tabBody');
-  assert.ok(b1.includes('编制金额'), '编制类应显示「编制金额」');
+  assert.ok(b1.includes('编制造价'), '编制类应显示「编制造价」');
+  assert.ok(b1.includes('审定造价'), '编制类也显示审定造价（对方审核）');
   assert.ok(!b1.includes('核减额'), '编制类不应显示核减额');
   assert.ok(!b1.includes('核减率'), '编制类不应显示核减率');
-  assert.ok(!b1.includes('送审造价'), '编制类不应显示送审造价');
+  assert.ok(!b1.includes('送审造价'), '编制类不应出现「送审造价」字样');
 
   // 结算审核 → 送审/审定/核减额/核减率全显示
   const audit = { ...sampleDetail(), project: { ...sampleDetail().project, project_type: '结算审核' } };

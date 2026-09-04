@@ -52,7 +52,7 @@ function ensureBase(db) {
 function migrate(db) {
   ensureBase(db);
   const current = schemaVersion(db);
-  const LATEST = 3;
+  const LATEST = 4;
   if (current >= LATEST) return { from: current, to: current, migrated: false };
 
   if (current === 0) {
@@ -107,6 +107,11 @@ const MIGRATIONS = {
   // v2 -> v3：进度节点备注
   3: [
     (db) => addColumnIfMissing(db, 'stages', 'remark', 'remark TEXT'),
+  ],
+  // v3 -> v4：项目来源 + 其他专业经办涉及金额
+  4: [
+    (db) => addColumnIfMissing(db, 'projects', 'source', 'source TEXT'),
+    (db) => addColumnIfMissing(db, 'other_handlers', 'amount_cents', 'amount_cents INTEGER'),
   ],
 };
 

@@ -46,9 +46,9 @@ test('AC-8.1/8.2 字典新增项目类型/调整阶段权重', async () => {
   const dict = await app.inject({ method: 'GET', url: '/api/settings/dict', headers: H(cookie) });
   assert.ok(dict.json().dict.project_type.some((x) => x.value === '全过程咨询'));
 
-  // 阶段模板已存在 6 步
+  // 阶段模板：接收/进行中/初稿/调整稿/报告/归档/完成 共 7 步
   const stages = dict.json().dict.stage_tpl;
-  assert.strictEqual(stages.length, 6);
+  assert.strictEqual(stages.length, 7);
   await app.close();
 });
 
@@ -69,8 +69,10 @@ test('AC-8.5/8.6 示例数据生成与清空', async () => {
   let r = await app.inject({ method: 'POST', url: '/api/settings/seed-demo', headers: H(cookie) });
   assert.strictEqual(r.json().seeded, 5);
   let list = await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) });
-  assert.strictEqual(list.json().total, 5);
-  assert.ok(list.json().items.some((p) => p.is_bad_debt), '含坏账示例');
+  assert.strictEqual(list.json().total, 4, '台账默认不含坏账：5 条示例可见 4 条');
+  assert.ok(!list.json().items.some((p) => p.is_bad_debt), '坏账不出现在台账');
+  const ledger = await app.inject({ method: 'GET', url: '/api/fees/ledger', headers: H(cookie) });
+  assert.ok(ledger.json().items.some((p) => p.is_bad_debt), '坏账在费用台账可见');
   // 清空
   await app.inject({ method: 'POST', url: '/api/settings/clear-demo', headers: H(cookie) });
   list = await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) });
@@ -120,7 +122,7 @@ test('AC-10.1 模板仅「填写说明 + 项目」两张表，且含新增字段
   const heads = [];
   wb.getWorksheet('项目').getRow(1).eachCell((c) => heads.push(String(c.value)));
   assert.ok(heads.includes('是否主办'), '应有「是否主办」列');
-  assert.ok(heads.includes('委托完成日期'), '应有「委托完成日期」列');
+  assert.ok(heads.includes('接收完成日期'), '应有「接收完成日期」列');
   assert.ok(heads.includes('归档完成日期'), '应有「归档完成日期」列');
   await app.close();
 });
@@ -131,7 +133,7 @@ test('导入：是否主办 + 各阶段实际完成日期能写入', async () =>
     {
       '项目名称': '主办项目', '是否主办': '是',
       '委托时间': '2026-09-01', '时限天数': 15,
-      '委托完成日期': '2026-09-02', '收资完成日期': '2026-09-08',
+      '接收完成日期': '2026-09-02', '进行中完成日期': '2026-09-08',
     },
   ], app.db);
   const parsed = await imp.readWorkbook(buf);
@@ -144,24 +146,24 @@ test('导入：是否主办 + 各阶段实际完成日期能写入', async () =>
   assert.strictEqual(app.db.prepare('SELECT is_lead FROM projects WHERE id=?').get(pid).is_lead, 1, '是否主办=1');
 
   const stages = app.db.prepare('SELECT name,status,actual_date FROM stages WHERE project_id=? ORDER BY seq').all(pid);
-  const wei = stages.find((s) => s.name === '委托');
-  const shou = stages.find((s) => s.name === '收资');
+  const wei = stages.find((s) => s.name === '接收');
+  const shou = stages.find((s) => s.name === '进行中');
   assert.strictEqual(wei.actual_date, '2026-09-02');
   assert.strictEqual(wei.status, '已完成');
   assert.strictEqual(shou.actual_date, '2026-09-08');
   assert.strictEqual(shou.status, '已完成');
   // 未填的节点保持未完成
-  assert.ok(stages.find((s) => s.name === '编制').status !== '已完成');
+  assert.ok(stages.find((s) => s.name === '初稿').status !== '已完成');
   await app.close();
 });
 
 test('导入：阶段完成日期格式错误会被拦下', async () => {
   const { app } = await setup();
-  const buf = await buildRows([{ '项目名称': '坏日期', '委托完成日期': '2026-02-30' }], app.db);
+  const buf = await buildRows([{ '项目名称': '坏日期', '接收完成日期': '2026-02-30' }], app.db);
   const parsed = await imp.readWorkbook(buf);
   const v = imp.validate(app.db, parsed);
   assert.strictEqual(v.ok, false);
-  assert.ok(v.rows[0].errors.some((e) => e.column === '委托完成日期'), '应报出列级错误');
+  assert.ok(v.rows[0].errors.some((e) => e.column === '接收完成日期'), '应报出列级错误');
   await app.close();
 });
 
@@ -229,9 +231,9 @@ test('AC-10.2/10.3/10.4/10.5 导入 3 行：自动排期、费用自动算、已
   const paid = app.db.prepare(`SELECT SUM(amount_cents) s FROM payments WHERE fee_id=?`).get(fees[0].id).s;
   assert.strictEqual(paid, 100000, '已收 1000 元自动生成流水');
 
-  // 阶段自动生成
+  // 阶段自动生成（7 阶段）
   const stages = app.db.prepare(`SELECT COUNT(*) c FROM stages WHERE project_id=?`).get(p1.id).c;
-  assert.strictEqual(stages, 6);
+  assert.strictEqual(stages, 7);
   await app.close();
 });
 

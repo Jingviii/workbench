@@ -57,7 +57,7 @@ export function render(viewEl) {
   if (!groupsHtml) groupsHtml = `<div class="empty">今天没有待处理事项</div>`;
 
   const statsHtml = `
-    <div class="stat-card" data-goto="projects?bad=0"><div class="stat-num">${s.in_progress}</div><div class="stat-label">进行中项目</div></div>
+    <div class="stat-card" data-goto="projects"><div class="stat-num">${s.in_progress}</div><div class="stat-label">进行中项目</div></div>
     <div class="stat-card" data-goto="fees"><div class="stat-num">${fmtWan(s.total_receivable)}<span style="font-size:13px">万</span></div><div class="stat-label">合计应收</div></div>
     <div class="stat-card" data-goto="fees?unpaid=1"><div class="stat-num red">${fmtWan(s.total_unpaid)}<span style="font-size:13px">万</span></div><div class="stat-label">未收合计</div></div>
     <div class="stat-card" data-goto="projects?missing=1"><div class="stat-num">${s.missing_docs}</div><div class="stat-label">缺资料项目</div></div>`;
@@ -90,13 +90,8 @@ export function render(viewEl) {
       ${recentHtml}
     </div>`;
 
-  viewEl.querySelectorAll('.stat-card').forEach((c) => {
-    c.addEventListener('click', () => {
-      const g = c.dataset.goto;
-      if (g === 'fees') location.hash = '#/settings?fees=1';
-      else if (g.startsWith('fees')) location.hash = '#/settings?fees=1&unpaid=1';
-      else location.hash = '#/projects';
-    });
+  viewEl.querySelectorAll('.stat-card[data-goto]').forEach((c) => {
+    c.addEventListener('click', () => { location.hash = '#/' + c.dataset.goto; });
   });
 
   viewEl.querySelectorAll('[data-done]').forEach((cb) => {

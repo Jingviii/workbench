@@ -41,16 +41,19 @@ const routes = async (app) => {
     if (q.q) {
       const like = `%${q.q}%`;
       add(`(p.name LIKE ? OR p.code LIKE ? OR p.report_no LIKE ? OR p.client_unit LIKE ?
-            OR p.build_unit LIKE ? OR p.construct_unit LIKE ? OR p.region LIKE ?
+            OR p.build_unit LIKE ? OR p.construct_unit LIKE ? OR p.region LIKE ? OR p.source LIKE ?
             OR p.id IN (SELECT project_id FROM other_handlers WHERE handler_name LIKE ? OR major_type LIKE ?))`,
-        [like, like, like, like, like, like, like, like, like]);
+        [like, like, like, like, like, like, like, like, like, like]);
     }
     if (q.status) add('p.status = ?', q.status);
     if (q.type) add('p.project_type = ?', q.type);
     if (q.region) add('p.region = ?', q.region);
+    if (q.source) add('p.source = ?', q.source);
     if (q.client) add('p.client_unit = ?', q.client);
+    // 坏账项目默认不出现在台账（2h），只在费用台账里呈现；API 保留 bad 参数以便费用台账复用
     if (q.bad === '1') where.push('p.is_bad_debt = 1');
-    if (q.bad === '0') where.push('p.is_bad_debt = 0');
+    else if (q.bad === '0') where.push('p.is_bad_debt = 0');
+    else where.push('p.is_bad_debt = 0');
     if (q.unpaid === '1') {
       where.push(`p.id IN (SELECT f.project_id FROM fees f GROUP BY f.project_id
             HAVING SUM(f.fee_cents) > COALESCE((SELECT SUM(pm.amount_cents) FROM payments pm
@@ -66,7 +69,9 @@ const routes = async (app) => {
     const total = app.db.prepare(`SELECT COUNT(*) c FROM projects p WHERE ${whereSql}`).get(...params).c;
 
     const rows = app.db.prepare(`
-      SELECT p.*, s.name AS current_stage_name
+      SELECT p.*, s.name AS current_stage_name,
+        (SELECT COUNT(*) FROM doc_items di
+          WHERE di.project_id = p.id AND di.is_required = 1 AND di.received = 0) AS missing_docs
       FROM projects p
       LEFT JOIN stages s ON s.id = p.current_stage_id
       WHERE ${whereSql}
@@ -186,13 +191,24 @@ const routes = async (app) => {
       const code = (b.code && String(b.code).trim()) ? String(b.code).trim() : svc.nextCode(app.db);
       const r = app.db.prepare(`
         INSERT INTO projects(code,name,project_type,report_no,region,client_unit,build_unit,construct_unit,
-          entrust_date,deadline_days,deadline_date,submit_cents,audit_cents,area_m2,status,is_lead,is_bad_debt,remark,created_at,updated_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+          entrust_date,deadline_days,deadline_date,submit_cents,audit_cents,area_m2,status,is_lead,is_bad_debt,source,remark,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         code, b.name.trim(), b.project_type || null, b.report_no || null, b.region || null,
         b.client_unit || null, b.build_unit || null, b.construct_unit || null,
         b.entrust_date || null, days, deadline,
         m.parseYuan(b.submit_amount) , m.parseYuan(b.audit_amount), b.area_m2 != null && b.area_m2 !== '' ? Number(b.area_m2) : null,
-        b.status || '进行中', b.is_lead ? 1 : 0, b.is_bad_debt ? 1 : 0, b.remark || null, now, now);
+        b.status || '进行中', b.is_lead ? 1 : 0, b.is_bad_debt ? 1 : 0,
+        (b.source || '').trim() || null, b.remark || null, now, now);
+
+      // 按项目类型套默认资料清单（2d：预算类→doc_tpl_budget，结算类→doc_tpl_settle，其余不放）
+      const tname = String(b.project_type || '');
+      const tplCat = tname.includes('预算') ? 'doc_tpl_budget'
+        : (tname.includes('结算') ? 'doc_tpl_settle' : null);
+      if (tplCat) {
+        const tpl = app.db.prepare(`SELECT value FROM dict_items WHERE category=? ORDER BY sort_order`).all(tplCat);
+        const insDoc = app.db.prepare(`INSERT INTO doc_items(project_id,name,is_required,received,sort_order) VALUES(?,?,1,0,?)`);
+        tpl.forEach((t, i) => insDoc.run(Number(r.lastInsertRowid), t.value, i));
+      }
       const pid = Number(r.lastInsertRowid);
       // 自动生成六阶段并排期
       const stages = svc.generateStages(app.db, pid, b.entrust_date || null, days);
@@ -232,6 +248,7 @@ const routes = async (app) => {
       area_m2: b.area_m2 !== undefined ? (b.area_m2 === '' ? null : Number(b.area_m2)) : cur.area_m2,
       status: b.status !== undefined ? b.status : cur.status,
       is_lead: b.is_lead !== undefined ? (b.is_lead ? 1 : 0) : cur.is_lead,
+      source: b.source !== undefined ? ((b.source || '').trim() || null) : cur.source,
       remark: b.remark !== undefined ? b.remark : cur.remark,
       code: b.code !== undefined ? (b.code === '' ? null : String(b.code).trim()) : cur.code,
       updated_at: now,
@@ -247,10 +264,10 @@ const routes = async (app) => {
     }
     app.db.prepare(`
       UPDATE projects SET code=?,name=?,project_type=?,report_no=?,region=?,client_unit=?,build_unit=?,construct_unit=?,
-        entrust_date=?,deadline_days=?,deadline_date=?,submit_cents=?,audit_cents=?,area_m2=?,status=?,is_lead=?,remark=?,updated_at=?
+        entrust_date=?,deadline_days=?,deadline_date=?,submit_cents=?,audit_cents=?,area_m2=?,status=?,is_lead=?,source=?,remark=?,updated_at=?
       WHERE id=?`).run(next.code, next.name, next.project_type, next.report_no, next.region, next.client_unit, next.build_unit,
         next.construct_unit, next.entrust_date, next.deadline_days, next.deadline_date, next.submit_cents, next.audit_cents,
-        next.area_m2, next.status, next.is_lead, next.remark, now, id);
+        next.area_m2, next.status, next.is_lead, next.source, next.remark, now, id);
     activity.log(app.db, id, 'edit', '编辑项目');
     return { ok: true };
   });

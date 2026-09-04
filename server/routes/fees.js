@@ -55,7 +55,10 @@ const routes = async (app) => {
     const b = req.body || {};
     const p = app.db.prepare(`SELECT * FROM projects WHERE id=?`).get(f.project_id);
     let feeCents = f.fee_cents;
-    if (b.calc_mode === 'fixed' && b.fee_cents !== undefined) {
+    if (b.fee_cents !== undefined && b.calc_mode === undefined) {
+      // 直接改应收金额（修改弹窗），不重算
+      feeCents = m.parseYuan(b.fee_cents);
+    } else if (b.calc_mode === 'fixed' && b.fee_cents !== undefined) {
       feeCents = m.parseYuan(b.fee_cents);
     } else if (b.calc_mode && b.calc_mode !== 'fixed') {
       try {
@@ -142,6 +145,48 @@ const routes = async (app) => {
       items: rows,
       total: { receivable, received, unpaid },
       bad: includeBad ? { receivable: badRows.reduce((a, r) => a + r.fee_cents, 0), unpaid: badRows.reduce((a, r) => a + r.unpaid, 0) } : undefined,
+    };
+  });
+
+  // ---------- 费用台账（需求1：全项目应收/未收/坏账总览，坏账项目在此呈现） ----------
+  app.get('/api/fees/ledger', async () => {
+    const rows = app.db.prepare(`
+      SELECT p.id, p.code, p.name, p.project_type, p.source, p.is_bad_debt, p.status,
+        COALESCE((SELECT SUM(f.fee_cents) FROM fees f WHERE f.project_id = p.id), 0) AS receivable,
+        COALESCE((SELECT SUM(pm.amount_cents) FROM payments pm
+          JOIN fees f2 ON f2.id = pm.fee_id WHERE f2.project_id = p.id), 0) AS received,
+        (SELECT COUNT(*) FROM fees f3 WHERE f3.project_id = p.id) AS fee_count
+      FROM projects p
+      WHERE p.deleted_at IS NULL
+      ORDER BY p.id DESC`).all();
+
+    const items = rows.map((r) => ({
+      ...r,
+      unpaid: r.receivable - r.received,
+      is_bad_debt: r.is_bad_debt === 1,
+    }));
+
+    const sum = (key, list) => list.reduce((a, r) => a + r[key], 0);
+    const normal = items.filter((r) => !r.is_bad_debt);
+    const bad = items.filter((r) => r.is_bad_debt);
+    return {
+      items,
+      sources: [...new Set(items.map((r) => r.source).filter(Boolean))].sort(),
+      total: {
+        receivable: sum('receivable', items),
+        received: sum('received', items),
+        unpaid: sum('unpaid', items),
+      },
+      normal: {
+        count: normal.length,
+        receivable: sum('receivable', normal),
+        unpaid: sum('unpaid', normal),
+      },
+      bad: {
+        count: bad.length,
+        receivable: sum('receivable', bad),
+        unpaid: sum('unpaid', bad),
+      },
     };
   });
 };

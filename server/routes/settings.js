@@ -125,6 +125,26 @@ const routes = async (app) => {
     return { ok: true };
   });
 
+  // 字典项排序（需求3：上移/下移，结果实时反映到各下拉框）
+  app.post('/api/dict/:id/move', async (req, reply) => {
+    const id = Number(req.params.id);
+    const row = app.db.prepare(`SELECT * FROM dict_items WHERE id=?`).get(id);
+    if (!row) return reply.code(404).send({ error: '字典项不存在' });
+    const dir = (req.body || {}).direction === 'up' ? 'up' : 'down';
+    // 先把同类别按现有顺序重排成连续序号（防御历史数据序号重复/空洞），再交换相邻项
+    const list = app.db.prepare(`SELECT id FROM dict_items WHERE category=? ORDER BY sort_order, id`).all(row.category);
+    const idx = list.findIndex((x) => x.id === id);
+    const target = dir === 'up' ? idx - 1 : idx + 1;
+    if (target < 0 || target >= list.length) return { ok: true, moved: false };
+    const upd = app.db.prepare(`UPDATE dict_items SET sort_order=? WHERE id=?`);
+    app.db.transaction(() => {
+      list.forEach((x, i) => upd.run(i, x.id));
+      upd.run(idx, list[target].id);
+      upd.run(target, list[idx].id);
+    })();
+    return { ok: true, moved: true };
+  });
+
   // ---------- 附件路径配置（FR-SET-11/13） ----------
   app.get('/api/settings/attach-root', async () => {
     const cfg = config.load();

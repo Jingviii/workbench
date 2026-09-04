@@ -39,16 +39,17 @@ async function createProject(app, cookie, body) {
   return res.json().id;
 }
 
-test('AC-4.1 委托 2026-09-01 + 时限 15 天 -> 应完成日期 2026-09-16，且自动生成六阶段', async () => {
+test('AC-4.1 委托 2026-09-01 + 时限 15 天 -> 应完成日期 2026-09-16，且自动生成七阶段', async () => {
   const { app, cookie } = await setup();
   const id = await createProject(app, cookie, { name: '测试项目A', entrust_date: '2026-09-01', deadline_days: 15 });
   const det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
   const p = det.json().project;
   assert.strictEqual(p.deadline_date, '2026-09-16');
-  assert.strictEqual(det.json().stages.length, 6, '自动生成六阶段');
+  assert.strictEqual(det.json().stages.length, 7, '按新阶段模板自动生成七阶段');
+  assert.strictEqual(det.json().stages[0].name, '接收', '首节点为接收');
   assert.ok(p.code.startsWith('XM-'), '自动生成项目编号');
   // 阶段已按权重排期
-  const last = det.json().stages[5];
+  const last = det.json().stages[6];
   assert.strictEqual(last.plan_date, '2026-09-16', '最后阶段与应完成日对齐');
   await app.close();
 });
@@ -83,13 +84,13 @@ test('AC-4.5 看板跳跃推进：中间阶段一并标记完成（C3/R15）', a
   const id = await createProject(app, cookie, { name: '跳跃', entrust_date: '2026-09-01', deadline_days: 15 });
   const det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
   const stages = det.json().stages;
-  const target = stages.find((s) => s.name === '复核');
+  const target = stages.find((s) => s.name === '调整稿');
   const res = await app.inject({ method: 'POST', url: `/api/projects/${id}/stage`, headers: { cookie }, payload: { stage_id: target.id } });
   assert.strictEqual(res.statusCode, 200);
   const det2 = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
   const st2 = det2.json().stages;
   const done = st2.filter((s) => s.status === '已完成');
-  assert.deepStrictEqual(done.map((s) => s.name).sort(), ['委托', '收资', '编制'].sort(), '中间阶段一并完成');
+  assert.deepStrictEqual(done.map((s) => s.name).sort(), ['接收', '进行中', '初稿'].sort(), '中间阶段一并完成');
   assert.strictEqual(st2.find((s) => s.id === target.id).status, '进行中');
   assert.strictEqual(det2.json().project.current_stage_id, target.id);
   await app.close();
@@ -137,7 +138,7 @@ test('AC-4.8/4.19 软删除→回收站→还原（级联数据与经办顺序�
   const det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
   assert.strictEqual(det.json().handlers.length, 2, '经办两行恢复');
   assert.deepStrictEqual(det.json().handlers.map((h) => h.handler_name), ['李工', '王工'], '顺序不变');
-  assert.strictEqual(det.json().stages.length, 6, '阶段级联恢复');
+  assert.strictEqual(det.json().stages.length, 7, '阶段级联恢复');
   await app.close();
 });
 
@@ -211,16 +212,29 @@ test('AC-6.16/R14 标记坏账：项目自身金额不变，列表可筛', async
   await app.close();
 });
 
-test('AC-5.1 套用资料模板', async () => {
+test('AC-5.1 套用资料模板 + 新建自动放入默认资料（2d）', async () => {
   const { app, cookie } = await setup();
-  // 先在字典里加一个 doc_tpl（阶段6才有字典接口，这里直接插库）
+  // 新建结算审核项目：自动按 doc_tpl_settle 放入 11 项默认资料
+  const id = await createProject(app, cookie, { name: '结算项目', project_type: '结算审核' });
+  let det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
+  assert.strictEqual(det.json().docItems.length, 11, '结算类自动放入 11 项默认资料');
+  assert.ok(det.json().docItems.some((d) => d.name === '结算送审光盘'), '含结算送审光盘');
+
+  // 套用 doc_tpl 模板继续追加
   app.db.prepare(`INSERT INTO dict_items(category,value,parent,sort_order,created_at) VALUES('doc_tpl','送审结算书','结算审核',0,'2026-09-01 00:00:00')`).run();
   app.db.prepare(`INSERT INTO dict_items(category,value,parent,sort_order,created_at) VALUES('doc_tpl','竣工图纸','结算审核',1,'2026-09-01 00:00:00')`).run();
-  const id = await createProject(app, cookie, { name: '结算项目', project_type: '结算审核' });
   const r = await app.inject({ method: 'POST', url: `/api/projects/${id}/docs/apply-template`, headers: { cookie } });
   assert.strictEqual(r.json().applied, 2);
-  const det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
-  assert.strictEqual(det.json().docItems.length, 2);
+  det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
+  assert.strictEqual(det.json().docItems.length, 13, '追加后共 13 项');
+
+  // 预算类只自动放施工图 1 项；其他类型留空
+  const b = await createProject(app, cookie, { name: '预算项目', project_type: '预算编制' });
+  const detB = await app.inject({ method: 'GET', url: `/api/projects/${b}`, headers: { cookie } });
+  assert.strictEqual(detB.json().docItems.length, 1, '预算类默认只有施工图');
+  const o = await createProject(app, cookie, { name: '其他类型项目', project_type: '全过程咨询' });
+  const detO = await app.inject({ method: 'GET', url: `/api/projects/${o}`, headers: { cookie } });
+  assert.strictEqual(detO.json().docItems.length, 0, '其他类型默认不放资料');
   await app.close();
 });
 

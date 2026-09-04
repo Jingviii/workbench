@@ -17,7 +17,7 @@ export const state = {
 
   // 台账
   projects: { items: [], total: 0 },
-  projectQuery: { q: '', status: '', type: '', region: '', client: '', bad: '', unpaid: '', missing: '', sort: 'entrust_date', dir: 'desc', view: 'list' },
+  projectQuery: { q: '', status: '', type: '', source: '', client: '', bad: '', unpaid: '', missing: '', sort: 'entrust_date', dir: 'desc', view: 'list' },
   currentProject: null,   // 详情（含子表）
 
   // 设置

@@ -14,6 +14,7 @@ import { parseHash } from './router.js';
 import * as homeView from './views/home.js';
 import * as planView from './views/plan.js';
 import * as projectsView from './views/projects.js';
+import * as feesView from './views/fees.js';
 import * as projectDetailView from './views/projectDetail.js';
 import * as settingsView from './views/settings.js';
 
@@ -21,6 +22,7 @@ const views = {
   home: homeView,
   plan: planView,
   projects: projectsView,
+  fees: feesView,
   projectDetail: projectDetailView,
   settings: settingsView,
 };

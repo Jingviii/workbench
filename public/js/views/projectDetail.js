@@ -85,16 +85,19 @@ function renderOverview(el, p, d) {
   const cutRate = p.cut_rate != null ? p.cut_rate + '%' : '—';
   const row = (label, val) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)"><span style="color:var(--text-2)">${label}</span><span>${val}</span></div>`;
 
-  // 编制类任务（预算编制/结算编制）只显示编制金额，不显示送审/审定与核减额、核减率；
-  // 审核类任务（预算审核/结算审核）才显示送审、审定、核减额、核减率
-  const isPrep = String(p.project_type || '').includes('编制');
+  // 金额字段随类型适配（2i）：
+  //   编制类（含"编制"）→ 编制造价（我方编制）+ 审定造价（对方审核），不显示核减
+  //   审核类（含"审核"）→ 送审造价（对方编制送审）+ 审定造价（我方审核）+ 核减额/核减率
+  //   其余类型默认按编制类显示
+  const isAudit = String(p.project_type || '').includes('审核');
   const fmtAmt = (cents) => (cents != null ? fmtY(cents) : '—');
-  const amountRows = isPrep
-    ? `${row('编制金额', fmtAmt(p.audit_cents))}`
-    : `${row('送审造价', fmtAmt(p.submit_cents))}
-       ${row('审定造价', fmtAmt(p.audit_cents))}
+  const amountRows = isAudit
+    ? `${row('送审造价 · 对方编制送审', fmtAmt(p.submit_cents))}
+       ${row('审定造价 · 我方审核', fmtAmt(p.audit_cents))}
        ${row('核减额', cut)}
-       ${row('核减率', cutRate)}`;
+       ${row('核减率', cutRate)}`
+    : `${row('编制造价 · 我方编制', fmtAmt(p.submit_cents))}
+       ${row('审定造价 · 对方审核', fmtAmt(p.audit_cents))}`;
   const handlers = d.handlers.length ? d.handlers.map((h) => `${esc(dash(h.major_type))}:${esc(h.handler_name)}`).join('、') : '—';
   el.innerHTML = `<div class="grid grid-2">
     <div class="card"><div class="card-head"><h2>基础信息</h2></div>
@@ -133,6 +136,8 @@ function renderStages(el, p, d) {
       <td style="white-space:nowrap">
         <button class="btn btn-sm" data-done="${s.id}" data-status="${s.status}">${s.status === '已完成' ? '撤销' : '完成'}</button>
         <button class="btn btn-sm" data-join="${s.id}">加入今日</button>
+        <button class="btn btn-sm" data-editstage="${s.id}">修改</button>
+        <button class="btn btn-sm btn-danger" data-delstage="${s.id}">删除</button>
       </td>
     </tr>`).join('');
   el.innerHTML = `<div class="card">
@@ -169,20 +174,37 @@ function renderStages(el, p, d) {
     toast('已加入今日计划'); 
   }));
   el.querySelector('[data-add]').addEventListener('click', () => {
+    stageModal();
+  });
+
+  // 节点修改 / 删除（2f：修改+删除放行尾，与其他操作分开）
+  el.querySelectorAll('[data-editstage]').forEach((b) => b.addEventListener('click', () => {
+    const s = d.stages.find((x) => x.id === Number(b.dataset.editstage));
+    if (s) stageModal(s);
+  }));
+  el.querySelectorAll('[data-delstage]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('删除该节点？')) return;
+    await api(`/api/stages/${b.dataset.delstage}`, { method: 'DELETE' });
+    toast('已删除'); reload(p.id);
+  }));
+
+  function stageModal(s) {
     openModal({
-      title: '新增节点',
-      body: `<div class="form-row"><label>节点名称</label><input id="s_name" class="input"></div>
-             <div class="form-row"><label>计划日期</label><input id="s_date" class="input" type="date"></div>`,
-      footer: [{ text: '取消', class: '' }, { text: '添加', class: 'btn-primary', onClick: async (close) => {
+      title: s ? '修改节点' : '新增节点',
+      body: `<div class="form-row"><label>节点名称 <span class="req">*</span></label><input id="s_name" class="input" value="${esc(s ? s.name : '')}"></div>
+             <div class="form-row"><label>计划日期</label><input id="s_date" class="input" type="date" value="${esc(s ? (s.plan_date || '') : '')}"></div>
+             ${s ? '' : ''}`,
+      footer: [{ text: '取消', class: '' }, { text: s ? '保存' : '添加', class: 'btn-primary', onClick: async (close) => {
         const name = document.getElementById('s_name').value.trim();
         if (!name) { err('节点名称必填'); return; }
         try {
-          await api(`/api/projects/${p.id}/stages`, { method: 'POST', body: { name, plan_date: document.getElementById('s_date').value } });
-          close(); reload(p.id);
+          if (s) await api(`/api/stages/${s.id}`, { method: 'PATCH', body: { name, plan_date: document.getElementById('s_date').value } });
+          else await api(`/api/projects/${p.id}/stages`, { method: 'POST', body: { name, plan_date: document.getElementById('s_date').value } });
+          close(); toast('已保存'); reload(p.id);
         } catch (e) { err(e.message); }
       } }],
     });
-  });
+  }
 }
 
 function renderDocs(el, p, d) {
@@ -191,6 +213,7 @@ function renderDocs(el, p, d) {
     <td>${x.received ? '<span class="badge green">已收到</span>' : '<span class="badge orange">缺</span>'}</td>
     <td style="white-space:nowrap">
       <button class="btn btn-sm" data-doc="${x.id}" data-r="${x.received}">${x.received ? '取消' : '标记收到'}</button>
+      <button class="btn btn-sm" data-editdoc="${x.id}">修改</button>
       <button class="btn btn-sm btn-danger" data-deldoc="${x.id}">删除</button>
     </td></tr>`).join('')
     || '<tr><td colspan="3"><div class="empty">还没有资料，点右上「+ 增加资料」自己填</div></td></tr>';
@@ -210,6 +233,7 @@ function renderDocs(el, p, d) {
           ${c.counterpart ? esc(c.counterpart) : ''}
           <span style="color:var(--text-3);font-size:12px;margin-left:6px">${esc(String(c.occur_at).slice(0, 16))}</span>
         </div>
+        <button class="btn btn-sm" data-editcorr="${c.id}">修改</button>
         <button class="btn btn-sm btn-danger" data-delcorr="${c.id}">删除</button>
       </div>
       <div style="margin:4px 0">${esc(c.summary)}</div>
@@ -238,6 +262,24 @@ function renderDocs(el, p, d) {
     await api(`/api/docs/${b.dataset.deldoc}`, { method: 'DELETE' });
     toast('已删除'); reload(p.id);
   }));
+  el.querySelectorAll('[data-editdoc]').forEach((b) => b.addEventListener('click', () => {
+    const x = d.docItems.find((t) => t.id === Number(b.dataset.editdoc));
+    if (!x) return;
+    openModal({
+      title: '修改资料',
+      body: `<div class="form-row"><label>资料名称 <span class="req">*</span></label><input id="d_name" class="input" value="${esc(x.name)}"></div>
+             <div class="form-row"><label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+               <input type="checkbox" id="d_req" ${x.is_required ? 'checked' : ''} style="width:20px;height:20px"> 必需</label></div>`,
+      footer: [{ text: '取消', class: '' }, { text: '保存', class: 'btn-primary', onClick: async (close) => {
+        const name = document.getElementById('d_name').value.trim();
+        if (!name) { err('资料名称必填'); return; }
+        try {
+          await api(`/api/docs/${x.id}`, { method: 'PATCH', body: { name, is_required: document.getElementById('d_req').checked } });
+          close(); toast('已保存'); reload(p.id);
+        } catch (e) { err(e.message); }
+      } }],
+    });
+  }));
 
   // 自定义增加资料（替代原来无效的「套用模板」）
   el.querySelector('[data-adddoc]').addEventListener('click', () => {
@@ -261,6 +303,32 @@ function renderDocs(el, p, d) {
       } }],
     });
   });
+
+  // 修改往来记录（方向/渠道/对方/摘要）
+  el.querySelectorAll('[data-editcorr]').forEach((b) => b.addEventListener('click', () => {
+    const c = d.correspondences.find((x) => x.id === Number(b.dataset.editcorr));
+    if (!c) return;
+    openModal({
+      title: '修改往来记录',
+      body: `<div class="form-row"><label>方向</label><select id="c_dir" class="input">${options('corr_direction', c.direction, '')}</select></div>
+        <div class="form-row"><label>渠道</label><select id="c_ch" class="input">${options('corr_channel', c.channel, '')}</select></div>
+        <div class="form-row"><label>对方</label><input id="c_who" class="input" value="${esc(c.counterpart || '')}"></div>
+        <div class="form-row"><label>内容摘要 <span class="req">*</span></label><textarea id="c_sum" class="input">${esc(c.summary || '')}</textarea></div>`,
+      footer: [{ text: '取消', class: '' }, { text: '保存', class: 'btn-primary', onClick: async (close) => {
+        const summary = document.getElementById('c_sum').value.trim();
+        if (!summary) { err('内容摘要必填'); return; }
+        try {
+          await api(`/api/correspondences/${c.id}`, { method: 'PATCH', body: {
+            direction: document.getElementById('c_dir').value,
+            channel: document.getElementById('c_ch').value,
+            counterpart: document.getElementById('c_who').value.trim(),
+            summary,
+          } });
+          close(); toast('已保存'); reload(p.id);
+        } catch (e) { err(e.message); }
+      } }],
+    });
+  }));
 
   // 删除往来记录（含其截图）
   el.querySelectorAll('[data-delcorr]').forEach((b) => b.addEventListener('click', async () => {
@@ -357,34 +425,50 @@ function renderParty(el, p, d) {
     <tr>
       <td>${esc(c.name)}</td><td>${esc(c.unit || '—')}</td>
       <td>${esc(c.role || '—')}</td><td>${esc(c.phone || '—')}</td>
-      <td><button class="btn btn-sm btn-danger" data-delcon="${c.id}">删除</button></td>
+      <td style="white-space:nowrap">
+        <button class="btn btn-sm" data-editcon="${c.id}">修改</button>
+        <button class="btn btn-sm btn-danger" data-delcon="${c.id}">删除</button>
+      </td>
     </tr>`).join('') || '<tr><td colspan="5"><div class="empty">暂无联系人</div></td></tr>';
 
   const handlers = (d.handlers || []).map((h) => `
     <tr>
-      <td>${esc(h.major_type || '—')}</td><td>${esc(h.handler_name)}</td><td>${esc(h.remark || '—')}</td>
-      <td><button class="btn btn-sm btn-danger" data-delhan="${h.id}">删除</button></td>
-    </tr>`).join('') || '<tr><td colspan="4"><div class="empty">暂无其他专业经办</div></td></tr>';
+      <td>${esc(h.major_type || '—')}</td><td>${esc(h.handler_name)}</td>
+      <td class="num">${h.amount_cents != null ? fmt(h.amount_cents) : '—'}</td>
+      <td>${esc(h.remark || '—')}</td>
+      <td style="white-space:nowrap">
+        <button class="btn btn-sm" data-edithan="${h.id}">修改</button>
+        <button class="btn btn-sm btn-danger" data-delhan="${h.id}">删除</button>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="5"><div class="empty">暂无其他专业经办</div></td></tr>';
 
   el.innerHTML = `<div class="grid grid-2">
     <div class="card">
       <div class="card-head"><h2>联系人</h2><button class="btn btn-sm" data-addcon>+ 联系人</button></div>
       <div class="table-wrap"><table class="table">
-        <thead><tr><th>姓名</th><th>单位</th><th>角色</th><th>电话</th><th></th></tr></thead>
+        <thead><tr><th>姓名</th><th>单位</th><th>角色</th><th>电话</th><th>操作</th></tr></thead>
         <tbody>${contacts}</tbody></table></div>
     </div>
     <div class="card">
       <div class="card-head"><h2>其他专业经办</h2><button class="btn btn-sm" data-addhan>+ 经办</button></div>
       <div class="table-wrap"><table class="table">
-        <thead><tr><th>专业类别</th><th>姓名</th><th>备注</th><th></th></tr></thead>
+        <thead><tr><th>专业类别</th><th>姓名</th><th class="num">涉及金额</th><th>备注</th><th>操作</th></tr></thead>
         <tbody>${handlers}</tbody></table></div>
     </div>
   </div>`;
 
+  el.querySelectorAll('[data-editcon]').forEach((b) => b.addEventListener('click', () => {
+    const c = (d.contacts || []).find((x) => x.id === Number(b.dataset.editcon));
+    if (c) contactModal(c);
+  }));
   el.querySelectorAll('[data-delcon]').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm('删除该联系人？')) return;
     await api(`/api/contacts/${b.dataset.delcon}`, { method: 'DELETE' });
     reload(p.id);
+  }));
+  el.querySelectorAll('[data-edithan]').forEach((b) => b.addEventListener('click', () => {
+    const h = (d.handlers || []).find((x) => x.id === Number(b.dataset.edithan));
+    if (h) handlerModal(h);
   }));
   el.querySelectorAll('[data-delhan]').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm('删除该经办人？')) return;
@@ -392,49 +476,57 @@ function renderParty(el, p, d) {
     reload(p.id);
   }));
 
-  el.querySelector('[data-addcon]').addEventListener('click', () => {
+  function contactModal(c) {
     openModal({
-      title: '新增联系人',
-      body: `<div class="form-row"><label>姓名 <span class="req">*</span></label><input id="cn_name" class="input"></div>
-        <div class="form-row"><label>单位</label><input id="cn_unit" class="input" list="unitList">
+      title: c ? '修改联系人' : '新增联系人',
+      body: `<div class="form-row"><label>姓名 <span class="req">*</span></label><input id="cn_name" class="input" value="${esc(c ? c.name : '')}"></div>
+        <div class="form-row"><label>单位</label><input id="cn_unit" class="input" value="${esc(c ? (c.unit || '') : '')}" list="unitList">
           <datalist id="unitList">${dict('unit').map((x) => `<option value="${esc(x.value)}">`).join('')}</datalist></div>
-        <div class="form-row"><label>角色</label><input id="cn_role" class="input" placeholder="如：甲方造价负责人"></div>
-        <div class="form-row"><label>电话</label><input id="cn_phone" class="input"></div>`,
-      footer: [{ text: '取消', class: '' }, { text: '添加', class: 'btn-primary', onClick: async (close) => {
+        <div class="form-row"><label>角色</label><input id="cn_role" class="input" value="${esc(c ? (c.role || '') : '')}" placeholder="如：甲方造价负责人"></div>
+        <div class="form-row"><label>电话</label><input id="cn_phone" class="input" value="${esc(c ? (c.phone || '') : '')}"></div>`,
+      footer: [{ text: '取消', class: '' }, { text: c ? '保存' : '添加', class: 'btn-primary', onClick: async (close) => {
         const name = document.getElementById('cn_name').value.trim();
         if (!name) { err('姓名必填'); return; }
+        const body = {
+          name, unit: document.getElementById('cn_unit').value.trim(),
+          role: document.getElementById('cn_role').value.trim(),
+          phone: document.getElementById('cn_phone').value.trim(),
+        };
         try {
-          await api(`/api/projects/${p.id}/contacts`, { method: 'POST', body: {
-            name, unit: document.getElementById('cn_unit').value.trim(),
-            role: document.getElementById('cn_role').value.trim(),
-            phone: document.getElementById('cn_phone').value.trim(),
-          } });
-          close(); toast('已添加'); reload(p.id);
+          if (c) await api(`/api/contacts/${c.id}`, { method: 'PATCH', body });
+          else await api(`/api/projects/${p.id}/contacts`, { method: 'POST', body });
+          close(); toast('已保存'); reload(p.id);
         } catch (e) { err(e.message); }
       } }],
     });
-  });
+  }
+  el.querySelector('[data-addcon]').addEventListener('click', () => contactModal(null));
 
-  el.querySelector('[data-addhan]').addEventListener('click', () => {
+  function handlerModal(h) {
     openModal({
-      title: '新增其他专业经办',
-      body: `<div class="form-row"><label>专业类别</label><select id="hn_major" class="input">${options('major_type', '', '—')}</select></div>
-        <div class="form-row"><label>姓名 <span class="req">*</span></label><input id="hn_name" class="input"></div>
-        <div class="form-row"><label>备注</label><input id="hn_remark" class="input"></div>`,
-      footer: [{ text: '取消', class: '' }, { text: '添加', class: 'btn-primary', onClick: async (close) => {
+      title: h ? '修改专业经办' : '新增其他专业经办',
+      body: `<div class="form-row"><label>专业类别</label><select id="hn_major" class="input">${options('major_type', h ? h.major_type : '', '—')}</select></div>
+        <div class="form-row"><label>姓名 <span class="req">*</span></label><input id="hn_name" class="input" value="${esc(h ? h.handler_name : '')}"></div>
+        <div class="form-row"><label>涉及金额（元）</label><input id="hn_amount" class="input" value="${h && h.amount_cents != null ? (h.amount_cents / 100) : ''}" placeholder="该经办涉及的费用金额，可留空"></div>
+        <div class="form-row"><label>备注</label><input id="hn_remark" class="input" value="${esc(h ? (h.remark || '') : '')}"></div>`,
+      footer: [{ text: '取消', class: '' }, { text: h ? '保存' : '添加', class: 'btn-primary', onClick: async (close) => {
         const name = document.getElementById('hn_name').value.trim();
         if (!name) { err('姓名必填'); return; }
+        const body = {
+          major_type: document.getElementById('hn_major').value || null,
+          handler_name: name,
+          amount: document.getElementById('hn_amount').value,
+          remark: document.getElementById('hn_remark').value.trim(),
+        };
         try {
-          await api(`/api/projects/${p.id}/handlers`, { method: 'POST', body: {
-            major_type: document.getElementById('hn_major').value || null,
-            handler_name: name,
-            remark: document.getElementById('hn_remark').value.trim(),
-          } });
-          close(); toast('已添加'); reload(p.id);
+          if (h) await api(`/api/handlers/${h.id}`, { method: 'PATCH', body });
+          else await api(`/api/projects/${p.id}/handlers`, { method: 'POST', body });
+          close(); toast('已保存'); reload(p.id);
         } catch (e) { err(e.message); }
       } }],
     });
-  });
+  }
+  el.querySelector('[data-addhan]').addEventListener('click', () => handlerModal(null));
 }
 
 function renderFees(el, p, d) {
@@ -445,6 +537,7 @@ function renderFees(el, p, d) {
       <td style="white-space:nowrap">
         <button class="btn btn-sm" data-pay="${f.id}">收款</button>
         <button class="btn btn-sm" data-flow="${f.id}">流水(${d.payments.filter((x) => x.fee_id === f.id).length})</button>
+        <button class="btn btn-sm" data-editfee="${f.id}">修改</button>
         <button class="btn btn-sm btn-danger" data-delfee="${f.id}">删除</button>
       </td></tr>`;
   }).join('');
@@ -490,6 +583,36 @@ function renderFees(el, p, d) {
     if (!confirm('删除这笔费用？已登记的收款流水也会一并删除。')) return;
     await api(`/api/fees/${b.dataset.delfee}`, { method: 'DELETE' });
     toast('已删除'); reload(p.id);
+  }));
+
+  // 修改费用：名称/应收金额/约定收款日期/备注
+  el.querySelectorAll('[data-editfee]').forEach((b) => b.addEventListener('click', () => {
+    const fee = (d.fees || []).find((x) => x.id === Number(b.dataset.editfee));
+    if (!fee) return;
+    const modeName = { base_rate: '基数费率', cut_rate: '核减提成', fixed: '固定金额' }[fee.calc_mode] || fee.calc_mode;
+    openModal({
+      title: '修改费用',
+      body: `<div class="form-row"><label>费用名称 <span class="req">*</span></label>
+          <input id="ef_name" class="input" value="${esc(fee.fee_name)}" list="feeNameList2">
+          <datalist id="feeNameList2">${dict('fee_name').map((x) => `<option value="${esc(x.value)}">`).join('')}</datalist></div>
+        <div class="form-row"><label>计费方式</label><input class="input" value="${esc(modeName)}" disabled></div>
+        <div class="form-row"><label>应收金额（元）</label><input id="ef_amount" class="input" value="${fee.fee_cents != null ? (fee.fee_cents / 100) : ''}"></div>
+        <div class="form-row"><label>约定收款日期</label><input id="ef_due" class="input" type="date" value="${esc(fee.due_date || '')}"></div>
+        <div class="form-row"><label>备注</label><input id="ef_remark" class="input" value="${esc(fee.remark || '')}"></div>`,
+      footer: [{ text: '取消', class: '' }, { text: '保存', class: 'btn-primary', onClick: async (close) => {
+        const name = document.getElementById('ef_name').value.trim();
+        if (!name) { err('费用名称必填'); return; }
+        try {
+          await api(`/api/fees/${fee.id}`, { method: 'PATCH', body: {
+            fee_name: name,
+            fee_cents: document.getElementById('ef_amount').value,
+            due_date: document.getElementById('ef_due').value || null,
+            remark: document.getElementById('ef_remark').value.trim() || null,
+          } });
+          close(); toast('已保存'); reload(p.id);
+        } catch (e) { err(e.message); }
+      } }],
+    });
   }));
 
   // 收款流水：可单笔删除（登记错金额不必删整笔费用重来）
