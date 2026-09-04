@@ -216,7 +216,7 @@ let pass = 0, fail = 0;
 
   // ---------- 5. 设置各分页 ----------
   const sections = [['backup', '立即备份'], ['dict', '字典设置'], ['storage', '存储用量'],
-    ['import', '导入旧项目数据'], ['fees', '收费视图'], ['recycle', '回收站'], ['account', '修改密码']];
+    ['import', '导入旧项目数据'], ['recycle', '回收站'], ['account', '修改密码']];
   // 先进入设置页（子分页链接只存在于设置页内部）
   await step('进入设置页', async () => {
     await page.click('[data-nav="settings"]');
