@@ -80,10 +80,12 @@ function showAuthOverlay(mode) {
   const p2 = qs('#authPassword2');
   qs('#authError').textContent = '';
   if (mode === 'setup') {
+    title.textContent = '设置密码';   // 之前漏了这行，标题一直停在静态的「造价个人工作台」
     hint.textContent = '首次使用，请设置登录密码（至少 8 位）';
     btn.textContent = '设置密码并进入';
     p2.classList.remove('hidden');
   } else {
+    title.textContent = '登录';
     hint.textContent = '请输入密码登录';
     btn.textContent = '登录';
     p2.classList.add('hidden');
@@ -146,17 +148,20 @@ async function init() {
   const st = await api('/api/auth/status').catch(() => ({ initialized: false }));
   state.initialized = st.initialized;
   bindAuth();
-  if (!st.initialized) {
-    showAuthOverlay('setup');
-    return;
-  }
 
-  // 已有 session 时直接进入；否则由 401 事件唤起登录层
-  try {
-    await api('/api/__ping');
-    await bootstrap();
-  } catch {
-    showAuthOverlay('login');
+  if (st.initialized) {
+    // 已有 session 时直接进入；否则由 401 事件唤起登录层
+    try {
+      await api('/api/__ping');
+      await bootstrap();
+    } catch {
+      showAuthOverlay('login');
+    }
+  } else {
+    // 未初始化：只弹设置密码层。
+    // 注意：这里**绝对不能 return**（历史 bug）——后面的 hashchange 等监听必须无条件注册，
+    // 否则首次设置密码后不刷新页面的话，点任何导航都不会响应。
+    showAuthOverlay('setup');
   }
 
   document.addEventListener('auth:required', () => showAuthOverlay('login'));

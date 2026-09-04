@@ -174,8 +174,12 @@ function renderStages(el, p, d) {
       body: `<div class="form-row"><label>节点名称</label><input id="s_name" class="input"></div>
              <div class="form-row"><label>计划日期</label><input id="s_date" class="input" type="date"></div>`,
       footer: [{ text: '取消', class: '' }, { text: '添加', class: 'btn-primary', onClick: async (close) => {
-        await api(`/api/projects/${p.id}/stages`, { method: 'POST', body: { name: document.getElementById('s_name').value, plan_date: document.getElementById('s_date').value } });
-        close(); reload(p.id);
+        const name = document.getElementById('s_name').value.trim();
+        if (!name) { err('节点名称必填'); return; }
+        try {
+          await api(`/api/projects/${p.id}/stages`, { method: 'POST', body: { name, plan_date: document.getElementById('s_date').value } });
+          close(); reload(p.id);
+        } catch (e) { err(e.message); }
       } }],
     });
   });
@@ -250,8 +254,10 @@ function renderDocs(el, p, d) {
       footer: [{ text: '取消', class: '' }, { text: '添加', class: 'btn-primary', onClick: async (close) => {
         const name = document.getElementById('d_name').value.trim();
         if (!name) { err('资料名称必填'); return; }
-        await api(`/api/projects/${p.id}/docs`, { method: 'POST', body: { name, is_required: document.getElementById('d_req').checked } });
-        close(); toast('已添加'); reload(p.id);
+        try {
+          await api(`/api/projects/${p.id}/docs`, { method: 'POST', body: { name, is_required: document.getElementById('d_req').checked } });
+          close(); toast('已添加'); reload(p.id);
+        } catch (e) { err(e.message); }
       } }],
     });
   });
@@ -323,22 +329,24 @@ function renderDocs(el, p, d) {
     async function saveCorr(close) {
       const summary = document.getElementById('c_sum').value.trim();
       if (!summary) { err('内容摘要必填'); return; }
-      const r = await api(`/api/projects/${p.id}/correspondences`, {
-        method: 'POST',
-        body: {
-          direction: document.getElementById('c_dir').value,
-          channel: document.getElementById('c_ch').value,
-          counterpart: document.getElementById('c_who').value.trim(),
-          summary,
-        },
-      });
-      // 上传截图
-      if (pendingFiles.length) {
-        const fd = new FormData();
-        for (const f of pendingFiles) fd.append('file', f);
-        await api(`/api/correspondences/${r.id}/images`, { method: 'POST', formData: fd }).catch((e) => err(e.message));
-      }
-      close(); toast('已保存'); reload(p.id);
+      try {
+        const r = await api(`/api/projects/${p.id}/correspondences`, {
+          method: 'POST',
+          body: {
+            direction: document.getElementById('c_dir').value,
+            channel: document.getElementById('c_ch').value,
+            counterpart: document.getElementById('c_who').value.trim(),
+            summary,
+          },
+        });
+        // 上传截图
+        if (pendingFiles.length) {
+          const fd = new FormData();
+          for (const f of pendingFiles) fd.append('file', f);
+          await api(`/api/correspondences/${r.id}/images`, { method: 'POST', formData: fd }).catch((e) => err(e.message));
+        }
+        close(); toast('已保存'); reload(p.id);
+      } catch (e) { err(e.message); }
     }
   });
 }
@@ -395,12 +403,14 @@ function renderParty(el, p, d) {
       footer: [{ text: '取消', class: '' }, { text: '添加', class: 'btn-primary', onClick: async (close) => {
         const name = document.getElementById('cn_name').value.trim();
         if (!name) { err('姓名必填'); return; }
-        await api(`/api/projects/${p.id}/contacts`, { method: 'POST', body: {
-          name, unit: document.getElementById('cn_unit').value.trim(),
-          role: document.getElementById('cn_role').value.trim(),
-          phone: document.getElementById('cn_phone').value.trim(),
-        } });
-        close(); toast('已添加'); reload(p.id);
+        try {
+          await api(`/api/projects/${p.id}/contacts`, { method: 'POST', body: {
+            name, unit: document.getElementById('cn_unit').value.trim(),
+            role: document.getElementById('cn_role').value.trim(),
+            phone: document.getElementById('cn_phone').value.trim(),
+          } });
+          close(); toast('已添加'); reload(p.id);
+        } catch (e) { err(e.message); }
       } }],
     });
   });
@@ -414,12 +424,14 @@ function renderParty(el, p, d) {
       footer: [{ text: '取消', class: '' }, { text: '添加', class: 'btn-primary', onClick: async (close) => {
         const name = document.getElementById('hn_name').value.trim();
         if (!name) { err('姓名必填'); return; }
-        await api(`/api/projects/${p.id}/handlers`, { method: 'POST', body: {
-          major_type: document.getElementById('hn_major').value || null,
-          handler_name: name,
-          remark: document.getElementById('hn_remark').value.trim(),
-        } });
-        close(); toast('已添加'); reload(p.id);
+        try {
+          await api(`/api/projects/${p.id}/handlers`, { method: 'POST', body: {
+            major_type: document.getElementById('hn_major').value || null,
+            handler_name: name,
+            remark: document.getElementById('hn_remark').value.trim(),
+          } });
+          close(); toast('已添加'); reload(p.id);
+        } catch (e) { err(e.message); }
       } }],
     });
   });
@@ -464,8 +476,12 @@ function renderFees(el, p, d) {
       body: `<div class="form-row"><label>金额（元）</label><input id="p_amt" class="input" type="number" step="0.01"></div>
         <div class="form-row"><label>方式</label><select id="p_m" class="input">${['转账', '现金', '其他'].map((s) => `<option>${s}</option>`).join('')}</select></div>`,
       footer: [{ text: '取消', class: '' }, { text: '登记', class: 'btn-primary', onClick: async (close) => {
-        await api(`/api/fees/${b.dataset.pay}/payments`, { method: 'POST', body: { amount: document.getElementById('p_amt').value, method: document.getElementById('p_m').value } });
-        close(); reload(p.id);
+        const amount = document.getElementById('p_amt').value;
+        if (!amount) { err('请填写收款金额'); return; }
+        try {
+          await api(`/api/fees/${b.dataset.pay}/payments`, { method: 'POST', body: { amount, method: document.getElementById('p_m').value } });
+          close(); reload(p.id);
+        } catch (e) { err(e.message); }
       } }],
     });
   }));
@@ -507,18 +523,33 @@ function renderFees(el, p, d) {
         <input id="f_name" class="input" value="咨询费" list="feeNameList" placeholder="可自定义，或从字典里选">
         <datalist id="feeNameList">${dict('fee_name').map((x) => `<option value="${esc(x.value)}">`).join('')}</datalist>
       </div>
-        <div class="form-row"><label>计费方式</label><select id="f_mode" class="input"><option value="base_rate">基数费率</option><option value="cut_rate">核减提成</option><option value="fixed">固定金额</option></select></div>
+        <div class="form-row"><label>计费方式</label><select id="f_mode" class="input">
+          <option value="fixed" selected>固定金额</option><option value="base_rate">基数费率</option><option value="cut_rate">核减提成</option></select></div>
         <div class="form-row"><label>计费基数（元，基数费率时填）</label><input id="f_base" class="input" type="number" step="0.01"></div>
         <div class="form-row"><label>费率（%，如 0.3）</label><input id="f_rate" class="input" type="number" step="0.01"></div>
         <div class="form-row"><label>固定金额（元，固定金额时填）</label><input id="f_fixed" class="input" type="number" step="0.01"></div>`,
       footer: [{ text: '取消', class: '' }, { text: '保存', class: 'btn-primary', onClick: async (close) => {
         const mode = document.getElementById('f_mode').value;
         const body = { fee_name: document.getElementById('f_name').value, calc_mode: mode };
-        if (mode === 'base_rate') { body.base_cents = document.getElementById('f_base').value; body.rate = document.getElementById('f_rate').value; }
-        else if (mode === 'cut_rate') body.rate = document.getElementById('f_rate').value;
-        else body.fee_cents = document.getElementById('f_fixed').value;
-        await api(`/api/projects/${p.id}/fees`, { method: 'POST', body });
-        close(); reload(p.id);
+        // 提交前先按所选计费方式校验，避免后端 400 变成未处理异常把弹窗卡住
+        if (mode === 'base_rate') {
+          const base = document.getElementById('f_base').value;
+          const rate = document.getElementById('f_rate').value;
+          if (!base || !rate) { err('基数费率方式：请同时填写「计费基数」和「费率」'); return; }
+          body.base_cents = base; body.rate = rate;
+        } else if (mode === 'cut_rate') {
+          const rate = document.getElementById('f_rate').value;
+          if (!rate) { err('核减提成方式：请填写「费率」'); return; }
+          body.rate = rate;
+        } else {
+          const fixed = document.getElementById('f_fixed').value;
+          if (!fixed) { err('请填写固定金额'); return; }
+          body.fee_cents = fixed;
+        }
+        try {
+          await api(`/api/projects/${p.id}/fees`, { method: 'POST', body });
+          close(); toast('已保存'); reload(p.id);
+        } catch (e) { err(e.message); }
       } }],
     });
   });
