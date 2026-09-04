@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS projects (
   bad_debt_at      TEXT,
   source           TEXT,
   current_stage_id INTEGER,
+  notes            TEXT,
   import_batch     TEXT,
   remark           TEXT,
   deleted_at       TEXT,

@@ -250,6 +250,7 @@ const routes = async (app) => {
       is_lead: b.is_lead !== undefined ? (b.is_lead ? 1 : 0) : cur.is_lead,
       source: b.source !== undefined ? ((b.source || '').trim() || null) : cur.source,
       remark: b.remark !== undefined ? b.remark : cur.remark,
+      notes: b.notes !== undefined ? b.notes : cur.notes,
       code: b.code !== undefined ? (b.code === '' ? null : String(b.code).trim()) : cur.code,
       updated_at: now,
     };
@@ -264,10 +265,10 @@ const routes = async (app) => {
     }
     app.db.prepare(`
       UPDATE projects SET code=?,name=?,project_type=?,report_no=?,region=?,client_unit=?,build_unit=?,construct_unit=?,
-        entrust_date=?,deadline_days=?,deadline_date=?,submit_cents=?,audit_cents=?,area_m2=?,status=?,is_lead=?,source=?,remark=?,updated_at=?
+        entrust_date=?,deadline_days=?,deadline_date=?,submit_cents=?,audit_cents=?,area_m2=?,status=?,is_lead=?,source=?,remark=?,notes=?,updated_at=?
       WHERE id=?`).run(next.code, next.name, next.project_type, next.report_no, next.region, next.client_unit, next.build_unit,
         next.construct_unit, next.entrust_date, next.deadline_days, next.deadline_date, next.submit_cents, next.audit_cents,
-        next.area_m2, next.status, next.is_lead, next.source, next.remark, now, id);
+        next.area_m2, next.status, next.is_lead, next.source, next.remark, next.notes, now, id);
     activity.log(app.db, id, 'edit', '编辑项目');
     return { ok: true };
   });

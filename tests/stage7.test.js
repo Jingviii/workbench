@@ -73,7 +73,7 @@ test('迁移 v1->v2：新增是否主办字段与往来截图表，且原有数�
 
   // 3) 重新打开 -> 自动迁移到最新版
   db = dbm.open();
-  assert.strictEqual(dbm.schemaVersion(db), 4, '应已迁移到最新版 v4');
+  assert.strictEqual(dbm.schemaVersion(db), 5, '应已迁移到最新版 v5');
 
   // 列与表都回来
   const cols = db.prepare(`PRAGMA table_info(projects)`).all().map((c) => c.name);

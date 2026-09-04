@@ -52,7 +52,7 @@ function ensureBase(db) {
 function migrate(db) {
   ensureBase(db);
   const current = schemaVersion(db);
-  const LATEST = 4;
+  const LATEST = 5;
   if (current >= LATEST) return { from: current, to: current, migrated: false };
 
   if (current === 0) {
@@ -112,6 +112,17 @@ const MIGRATIONS = {
   4: [
     (db) => addColumnIfMissing(db, 'projects', 'source', 'source TEXT'),
     (db) => addColumnIfMissing(db, 'other_handlers', 'amount_cents', 'amount_cents INTEGER'),
+  ],
+  // v4 -> v5：项目备忘（markdown）+ 清理旧阶段模板字典值
+  5: [
+    (db) => addColumnIfMissing(db, 'projects', 'notes', 'notes TEXT'),
+    (db) => {
+      // 阶段模板改为「接收/进行中/初稿/调整稿/报告/归档/完成」后，
+      // 老库升级时把旧默认阶段从字典里清掉（归档新旧同名，保留）。
+      // 只动字典，不动各项目已有的阶段行，避免破坏真实数据。
+      const del = db.prepare(`DELETE FROM dict_items WHERE category='stage_tpl' AND value IN (?,?,?,?,?)`);
+      del.run('委托', '收资', '编制', '复核', '出具');
+    },
   ],
 };
 

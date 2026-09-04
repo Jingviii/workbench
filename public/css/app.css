@@ -331,3 +331,17 @@ table.table { width: 100%; border-collapse: collapse; }
 @media (prefers-reduced-motion: no-preference) {
   .todo-item, .card, .stat-card { transition: border-color .15s, background .15s; }
 }
+
+/* ---------- 项目备忘（Markdown 渲染） ---------- */
+.md-body { line-height: 1.7; font-size: 14px; }
+.md-body h3, .md-body h4, .md-body h5 { margin: 12px 0 6px; font-weight: 500; }
+.md-body h3 { font-size: 16px; }
+.md-body h4 { font-size: 15px; }
+.md-body p { margin: 6px 0; }
+.md-body ul, .md-body ol { margin: 6px 0; padding-left: 22px; }
+.md-body li { margin: 3px 0; }
+.md-body blockquote { margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--border); color: var(--text-2); background: #FAFBFC; }
+.md-body pre { margin: 8px 0; padding: 10px 12px; background: #F3F5F8; border-radius: 6px; overflow-x: auto; }
+.md-body code { font-family: Consolas, Menlo, monospace; font-size: 13px; background: #F3F5F8; border-radius: 4px; padding: 1px 5px; }
+.md-body pre code { background: none; padding: 0; }
+.md-body hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }

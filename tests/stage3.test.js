@@ -47,7 +47,8 @@ test('AC-4.1 委托 2026-09-01 + 时限 15 天 -> 应完成日期 2026-09-16，�
   assert.strictEqual(p.deadline_date, '2026-09-16');
   assert.strictEqual(det.json().stages.length, 7, '按新阶段模板自动生成七阶段');
   assert.strictEqual(det.json().stages[0].name, '接收', '首节点为接收');
-  assert.ok(p.code.startsWith('XM-'), '自动生成项目编号');
+  const y = new Date().getFullYear();
+  assert.ok(new RegExp('^' + y + '-001$').test(p.code), `编号规则 年份-001，实际 ${p.code}`);
   // 阶段已按权重排期
   const last = det.json().stages[6];
   assert.strictEqual(last.plan_date, '2026-09-16', '最后阶段与应完成日对齐');

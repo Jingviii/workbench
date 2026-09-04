@@ -8,16 +8,17 @@ const m = require('./money.js');
 
 /** 生成项目编号 XM-YYYYMM-NNN（PRD 5.1 / 附录 D Q1） */
 function nextCode(db) {
-  const ym = d.today().slice(0, 7).replace('-', '');
+  // 编号规则：年份-序号，如 2026-001（每年从 001 重新开始）
+  const year = d.today().slice(0, 4);
   const row = db.prepare(`
     SELECT code FROM projects
-    WHERE code LIKE ? ORDER BY code DESC LIMIT 1`).get(`XM-${ym}-%`);
+    WHERE code LIKE ? ORDER BY code DESC LIMIT 1`).get(`${year}-%`);
   let n = 1;
   if (row && row.code) {
     const last = Number(row.code.split('-').pop());
     if (Number.isFinite(last)) n = last + 1;
   }
-  return `XM-${ym}-${String(n).padStart(3, '0')}`;
+  return `${year}-${String(n).padStart(3, '0')}`;
 }
 
 /** 阶段模板（含权重，按 sort_order） */

@@ -10,6 +10,7 @@ import { md } from '../util/date.js';
 import { openModal } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
 import { ensureDicts, options, dict } from '../dicts.js';
+import { markdownToHtml } from '../util/markdown.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
@@ -115,7 +116,57 @@ function renderOverview(el, p, d) {
       ${row('建筑面积', p.area_m2 != null ? p.area_m2 + ' m²' : '—')}
     </div>
     <div class="card" style="grid-column:1/-1"><div class="card-head"><h2>进度</h2></div>${progressBar(p, d.stages)}</div>
+    <div class="card" style="grid-column:1/-1">
+      <div class="card-head"><h2>备忘</h2>
+        <span>
+          <button class="btn btn-sm" data-notes-mode>${p.notes ? '编辑' : '写备忘'}</button>
+        </span>
+      </div>
+      <div style="font-size:12px;color:var(--text-3);margin-bottom:8px">支持 Markdown：# 标题、**加粗**、- 列表、&gt; 引用、\`代码\`</div>
+      <div id="notesView" class="md-body">${p.notes ? markdownToHtml(p.notes) : '<span style="color:var(--text-3)">还没有备忘，点右上「写备忘」</span>'}</div>
+      <div id="notesEdit" style="display:none">
+        <textarea id="notesInput" class="input" style="min-height:180px;font-family:Consolas,monospace;line-height:1.6"
+                  placeholder="# 阶段记录&#10;- **9月5日**：收齐资料&#10;- &#96;待定&#96;：对方要对数"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button class="btn btn-primary" data-notes-save>保存</button>
+          <button class="btn" data-notes-cancel>取消</button>
+        </div>
+      </div>
+    </div>
   </div>`;
+
+  // 备忘：编辑/预览切换 + 保存
+  const notesView = el.querySelector('#notesView');
+  const notesEdit = el.querySelector('#notesEdit');
+  const modeBtn = el.querySelector('[data-notes-mode]');
+  if (modeBtn) modeBtn.addEventListener('click', () => {
+    const editing = notesEdit.style.display !== 'none';
+    if (editing) {
+      notesEdit.style.display = 'none';
+      notesView.style.display = '';
+      modeBtn.textContent = p.notes ? '编辑' : '写备忘';
+    } else {
+      el.querySelector('#notesInput').value = p.notes || '';
+      notesView.style.display = 'none';
+      notesEdit.style.display = '';
+      modeBtn.textContent = '预览';
+      el.querySelector('#notesInput').focus();
+    }
+  });
+  const cancelBtn = el.querySelector('[data-notes-cancel]');
+  if (cancelBtn) cancelBtn.addEventListener('click', () => {
+    notesEdit.style.display = 'none';
+    notesView.style.display = '';
+    modeBtn.textContent = p.notes ? '编辑' : '写备忘';
+  });
+  const saveBtn = el.querySelector('[data-notes-save]');
+  if (saveBtn) saveBtn.addEventListener('click', async () => {
+    try {
+      await api(`/api/projects/${p.id}`, { method: 'PATCH', body: { notes: el.querySelector('#notesInput').value } });
+      toast('备忘已保存');
+      reload(p.id);
+    } catch (e) { err(e.message); }
+  });
 }
 
 function renderStages(el, p, d) {
