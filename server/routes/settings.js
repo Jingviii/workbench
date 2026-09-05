@@ -224,6 +224,14 @@ const routes = async (app) => {
     return { ok: true, root };
   });
 
+  // 恢复默认附件目录：清空 attachRoot，回到 <dataDir>/files。
+  // 解决自定义路径填错导致"源目录不可用、迁移无从搬起"的锁死（FR-SET-11 自救出口）
+  app.post('/api/settings/attach-root/reset', async () => {
+    config.save({ attachRoot: '' });
+    filesLib.checkRoot(filesLib.defaultRoot());   // 确保默认目录存在
+    return { ok: true, root: filesLib.configuredRoot() };
+  });
+
   // ---------- 附件迁移（FR-SET-12 / AC-1.12~1.14c） ----------
   app.post('/api/settings/migrate', async (req, reply) => {
     const toRoot = (req.body || {}).to_root;

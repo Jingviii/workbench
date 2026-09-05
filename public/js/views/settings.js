@@ -392,8 +392,10 @@ function renderStorage(el) {
       <input id="newRoot" class="input" placeholder="新路径，如 /files" value="${esc(s.attach.root)}">
       <button class="btn" id="checkRoot">检测</button>
       <button class="btn btn-primary" id="migrate">迁移到此路径</button>
+      <button class="btn" id="resetRoot" title="把附件目录改回默认位置（数据目录下的 files）">恢复默认</button>
     </div>
     <p style="color:var(--text-3);font-size:12px;margin-top:8px">迁移会先自动备份，搬完后清空原目录。附件多时耗时较长，请耐心等待。</p>
+    <p style="color:var(--text-3);font-size:12px;margin-top:4px">若自定义路径填错已导致无法迁移，可用「恢复默认」回到默认位置重新配置。</p>
   </div>`;
   el.querySelector('#checkRoot').addEventListener('click', async () => {
     const r = await api('/api/settings/attach-root/check', { method: 'POST', body: { root: el.querySelector('#newRoot').value } });
@@ -404,6 +406,13 @@ function renderStorage(el) {
     try {
       const r = await api('/api/settings/migrate', { method: 'POST', body: { to_root: el.querySelector('#newRoot').value } });
       toast(`迁移完成，共 ${r.moved} 个文件`); reload();
+    } catch (e) { err(e.message); }
+  });
+  el.querySelector('#resetRoot').addEventListener('click', async () => {
+    if (!confirm('确认恢复到默认附件目录？将解除当前自定义路径，改为数据目录下的 files。')) return;
+    try {
+      const r = await api('/api/settings/attach-root/reset', { method: 'POST' });
+      toast('已恢复默认：' + r.root); reload();
     } catch (e) { err(e.message); }
   });
 }
