@@ -8,6 +8,7 @@ import { esc, dash } from '../util/dom.js';
 import { fmtWan, fmtY } from '../util/money.js';
 import { weekday, md } from '../util/date.js';
 import { toast, err } from '../components/toast.js';
+import { openModal } from '../components/modal.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 const reload = async () => { await load(); refresh(); };
@@ -24,21 +25,23 @@ export async function load() {
 }
 
 function groupTitle(g) {
-  return { overdue: '已超期', duetoday: '今天到期', manual: '手动事项', deferred: '已顺延' }[g] || g;
+  return { overdue: '已超期', duetoday: '今天到期', manual: '手动事项', deferred: '已顺延', done: '已完成' }[g] || g;
 }
 
 function renderTodoItem(t) {
   const isStage = t.source_type === 'stage';
+  const isDone = !!t.done;
   let badge = '';
-  if (isStage && t.due_date) {
+  if (isStage && t.due_date && !isDone) {
     const diff = Math.round((new Date(t.due_date) - new Date(state.today)) / 86400000);
     if (diff < 0) badge = `<span class="badge red">超期 ${-diff} 天</span>`;
     else if (diff === 0) badge = `<span class="badge orange">今天到期</span>`;
   }
   if (t.deferred_days > 0) badge = `<span class="badge gray">已顺延 ${t.deferred_days} 天</span>`;
+  if (isDone) badge = `<span class="badge green">已完成</span>`;
   const proj = t.project_name ? `<div class="sub">${esc(t.project_name)}</div>` : '';
-  return `<div class="todo-item" data-id="${t.id}">
-    <input type="checkbox" data-done>
+  return `<div class="todo-item ${isDone ? 'is-done' : ''}" data-id="${t.id}">
+    <input type="checkbox" data-done ${isDone ? 'checked' : ''}>
     <div class="todo-title"><div class="t">${esc(t.title)}</div>${proj}</div>
     ${badge}
   </div>`;
@@ -50,12 +53,47 @@ async function toggleTodo(el) {
   reload();
 }
 
+// 首页自定义数据卡片：添加/编辑/删除
+function openCustomCardModal(card) {
+  const isEdit = !!card;
+  const FIELD_LABELS = { project_type: '项目类型', status: '项目状态', source: '项目来源', region: '项目区域', stage: '进度节点' };
+  const STAGE_NODES = ['接收', '进行中', '初稿', '调整稿', '报告', '归档', '完成'];
+  const opts = Object.entries(FIELD_LABELS)
+    .map(([v, l]) => `<option value="${v}"${isEdit && card.field === v ? ' selected' : ''}>${l}</option>`).join('');
+  const footer = [
+    { text: '取消', class: '' },
+  ];
+  if (isEdit) footer.push({ text: '删除', class: 'btn-danger', onClick: async (close) => {
+    if (!confirm('删除该卡片？')) return;
+    await api(`/api/custom-cards/${card.id}`, { method: 'DELETE' }); close(); toast('已删除'); reload();
+  } });
+  footer.push({ text: isEdit ? '保存' : '添加', class: 'btn-primary', onClick: async (close) => {
+    const name = document.getElementById('ccName').value.trim();
+    const field = document.getElementById('ccField').value;
+    const value = document.getElementById('ccValue').value.trim();
+    if (!name || !value) { err('卡片名称和匹配值必填'); return; }
+    if (isEdit) await api(`/api/custom-cards/${card.id}`, { method: 'PATCH', body: { name, field, value } });
+    else await api('/api/custom-cards', { method: 'POST', body: { name, field, value } });
+    close(); toast('已保存'); reload();
+  } });
+  openModal({
+    title: isEdit ? '编辑自定义卡片' : '添加自定义卡片',
+    body: `
+      <div class="form-row"><label>卡片名称</label><input id="ccName" class="input" maxlength="20" value="${esc(card ? card.name : '')}" placeholder="如：预算编制项目"></div>
+      <div class="form-row"><label style="width:88px">统计字段</label><select id="ccField" class="input">${opts}</select></div>
+      <div class="form-row"><label>匹配值</label><input id="ccValue" class="input" maxlength="40" list="ccStages" value="${esc(card ? card.value : '')}" placeholder="需与字段值完全一致"></div>
+      <datalist id="ccStages">${STAGE_NODES.map((n) => `<option value="${n}">`).join('')}</datalist>
+      <div style="font-size:12px;color:var(--text-3)">卡片数字 = 该字段等于「匹配值」（且未坏账）的项目个数。选「进度节点」时填节点名（如：报告），统计当前停留在该节点的项目数。</div>`,
+    footer,
+  });
+}
+
 export function render(viewEl) {
   const h = state.home;
   const s = h.stats;
 
   let groupsHtml = '';
-  for (const g of ['overdue', 'duetoday', 'manual', 'deferred']) {
+  for (const g of ['overdue', 'duetoday', 'manual', 'deferred', 'done']) {
     const items = h.groups[g] || [];
     if (!items.length) continue;
     groupsHtml += `<div style="font-size:12px;color:var(--text-3);margin:10px 0 4px">${groupTitle(g)}</div>` +
@@ -65,9 +103,18 @@ export function render(viewEl) {
 
   const statsHtml = `
     <div class="stat-card" data-goto="projects"><div class="stat-num">${s.in_progress}</div><div class="stat-label">进行中项目</div></div>
-    <div class="stat-card" data-goto="fees"><div class="stat-num">${fmtWan(s.total_receivable)}<span style="font-size:13px">万</span></div><div class="stat-label">合计应收</div></div>
+    <div class="stat-card" data-goto="projects?alert=overdue"><div class="stat-num red">${s.alert_overdue || 0}</div><div class="stat-label">已超期项目</div></div>
+    <div class="stat-card" data-goto="projects?alert=7d"><div class="stat-num">${s.alert_due7 || 0}</div>
+      <div class="stat-label">超期预警项目<div class="stat-sub">7天及7天内</div></div></div>
+    <div class="stat-card" data-goto="projects?missing=1"><div class="stat-num">${s.missing_docs}</div><div class="stat-label">缺资料项目</div></div>
+    <div class="stat-card" data-goto="projects?status=待结算"><div class="stat-num">${s.pending_settle || 0}</div><div class="stat-label">待结算项目</div></div>
+    <div class="stat-card" data-goto="projects?status=待对数"><div class="stat-num">${s.pending_log || 0}</div><div class="stat-label">待对数项目</div></div>
+    <div class="stat-card" data-goto="projects?toarchive=1"><div class="stat-num">${s.to_archive || 0}</div><div class="stat-label">待归档项目</div></div>
     <div class="stat-card" data-goto="fees?unpaid=1"><div class="stat-num red">${fmtWan(s.total_unpaid)}<span style="font-size:13px">万</span></div><div class="stat-label">未收合计</div></div>
-    <div class="stat-card" data-goto="projects?missing=1"><div class="stat-num">${s.missing_docs}</div><div class="stat-label">缺资料项目</div></div>`;
+    ${(h.customCards || []).map((c) => `
+      <div class="stat-card" data-ccedit="${c.id}" title="点击编辑/删除">
+        <div class="stat-num">${c.count}</div><div class="stat-label">${esc(c.name)}</div>
+      </div>`).join('')}`;
 
   // 操作动作 key → 中文标签
   const ACTION_LABEL = {
@@ -145,7 +192,7 @@ export function render(viewEl) {
   viewEl.innerHTML = `
     <div class="section-divider"><span class="section-tag">工作</span></div>
     <div class="card">
-      <div class="card-head"><h2>${state.today} · ${weekday(state.today)}</h2></div>
+      <div class="card-head"><h2>工作总览</h2><button class="btn btn-sm" id="addCustomBtn">＋ 添加自定义</button></div>
       <div class="grid grid-4">${statsHtml}</div>
     </div>
 
@@ -175,6 +222,11 @@ export function render(viewEl) {
   viewEl.querySelectorAll('.stat-card[data-goto]').forEach((c) => {
     c.addEventListener('click', () => { location.hash = '#/' + c.dataset.goto; });
   });
+  viewEl.querySelectorAll('[data-ccadd], #addCustomBtn').forEach((b) => b.addEventListener('click', () => openCustomCardModal(null)));
+  viewEl.querySelectorAll('[data-ccedit]').forEach((b) => b.addEventListener('click', () => {
+    const c = (h.customCards || []).find((x) => x.id === Number(b.dataset.ccedit));
+    if (c) openCustomCardModal(c);
+  }));
 
   viewEl.querySelectorAll('[data-done]').forEach((cb) => {
     cb.addEventListener('change', () => toggleTodo(cb).catch((e) => err(e.message)));

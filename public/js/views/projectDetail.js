@@ -16,6 +16,45 @@ import { markdownToolbar } from '../components/mdtoolbar.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
+// 进度节点"加入计划"：选某一天（日期框 + 快速模板）
+function isoDate(n) {
+  const d = new Date(); d.setDate(d.getDate() + n);
+  const p = (x) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function openJoinPlanModal(stageId) {
+  openModal({
+    title: '加入计划',
+    body: `
+      <div class="form-row"><label>加入日期</label><input id="joinDate" class="input datepicker" readonly value="${isoDate(0)}"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+        <button class="btn btn-sm" data-jt="0">今天</button>
+        <button class="btn btn-sm" data-jt="1">明天</button>
+        <button class="btn btn-sm" data-jt="2">后天</button>
+        <button class="btn btn-sm" data-jt="7">下周</button>
+      </div>
+      <p style="color:var(--text-3);font-size:12px;margin:10px 0 0">可点快速模板或直接改日期，然后点「加入计划」。</p>`,
+    footer: [
+      { text: '取消', class: '' },
+      { text: '加入计划', class: 'btn-primary', onClick: async (close) => {
+        const plan = document.getElementById('joinDate').value;
+        if (!plan) { err('请选择日期'); return; }
+        try {
+          const r = await api('/api/todos/from-stage', { method: 'POST', body: { stage_id: stageId, plan_date: plan } });
+          close(); toast(r.duplicated ? '该节点已在计划中' : `已加入 ${plan} 计划`);
+        } catch (e) { err(e.message); }
+      } },
+    ],
+    onMount: (bodyEl) => {
+      const inp = bodyEl.querySelector('#joinDate');
+      toPicker(inp);
+      bodyEl.querySelectorAll('[data-jt]').forEach((b) => b.addEventListener('click', () => {
+        inp.value = isoDate(Number(b.dataset.jt));
+      }));
+    },
+  });
+}
+
 export async function load(params) {
   await ensureDicts();
   state.currentProject = await api(`/api/projects/${params.id}`);
@@ -234,7 +273,7 @@ function renderStages(el, p, d) {
       <td><span class="badge ${s.status === '已完成' ? 'green' : (s.id === p.current_stage_id ? 'orange' : '')}">${esc(s.status)}</span></td>
       <td style="white-space:nowrap">
         <button class="btn btn-sm" data-done="${s.id}" data-status="${s.status}">${s.status === '已完成' ? '撤销' : '完成'}</button>
-        <button class="btn btn-sm" data-join="${s.id}">加入今日</button>
+        <button class="btn btn-sm" data-join="${s.id}">加入计划</button>
         <button class="btn btn-sm" data-editstage="${s.id}">修改</button>
         <button class="btn btn-sm btn-danger" data-delstage="${s.id}">删除</button>
       </td>
@@ -271,9 +310,8 @@ function renderStages(el, p, d) {
     await api(`/api/stages/${b.dataset.done}`, { method: 'PATCH', body: { status: done ? '已完成' : '进行中' } });
     reload(p.id);
   }));
-  el.querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', async () => {
-    await api('/api/todos/from-stage', { method: 'POST', body: { stage_id: Number(b.dataset.join) } });
-    toast('已加入今日计划'); 
+  el.querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => {
+    openJoinPlanModal(Number(b.dataset.join));
   }));
   el.querySelector('[data-add]').addEventListener('click', () => {
     stageModal();

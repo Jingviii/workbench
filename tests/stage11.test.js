@@ -11,6 +11,7 @@ const path = require('node:path');
 const config = require('../server/config.js');
 const dbm = require('../server/db/index.js');
 const svc = require('../server/lib/projectService.js');
+const d = require('../server/lib/date.js');
 const { buildApp } = require('../server/index.js');
 
 const PWD = 'test-pass-123';
@@ -194,5 +195,236 @@ test('品牌图标：上传到服务器、重复上传覆盖旧图、删除后�
   assert.strictEqual(r.statusCode, 200);
   r = await app.inject({ method: 'GET', url: '/api/settings/brand-icon', headers: H(cookie) });
   assert.strictEqual(r.statusCode, 404, '删除后不可读');
+  await app.close();
+});
+
+// ---------- 业务规则：初稿已完成 → 不再标超期 ----------
+test('业务规则：初稿阶段已完成 → stage_done=1；未完成 → 0', async () => {
+  const { app, cookie } = await setup();
+  const done = await mkProject(app, cookie, { name: '初稿已完成项目', project_type: '结算审核', status: '进行中' });
+  const notDone = await mkProject(app, cookie, { name: '初稿未完成项目', project_type: '结算审核', status: '进行中' });
+
+  const det = await app.inject({ method: 'GET', url: `/api/projects/${done}`, headers: H(cookie) });
+  const init = det.json().stages.find((s) => s.name === '初稿');
+  await app.inject({ method: 'PATCH', url: `/api/stages/${init.id}`, headers: H(cookie), payload: { status: '已完成' } });
+
+  const list = await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) });
+  const items = list.json().items;
+  assert.strictEqual(items.find((x) => x.id === done).stage_done, 1, '初稿已完成 → stage_done=1');
+  assert.strictEqual(items.find((x) => x.id === notDone).stage_done, 0, '初稿未完成 → stage_done=0');
+
+  // 看板同样带 stage_done
+  const board = await app.inject({ method: 'GET', url: '/api/projects/board?cat=audit', headers: H(cookie) });
+  const bd = flatten(board.json()).find((p) => p.id === done);
+  assert.strictEqual(bd.stage_done, 1);
+  await app.close();
+});
+
+// ---------- 超期预警：筛选 + 首页计数 ----------
+test('超期预警：7天内与已超期筛选及首页计数（初稿已完成不算）', async () => {
+  const { app, cookie } = await setup();
+  const today = d.today();
+  await mkProject(app, cookie, { name: '超期项目', project_type: '结算审核', deadline_date: d.addDays(today, -2), status: '进行中' });
+  await mkProject(app, cookie, { name: '近到期项目', project_type: '结算审核', deadline_date: d.addDays(today, 3), status: '进行中' });
+  await mkProject(app, cookie, { name: '远期项目', project_type: '结算审核', deadline_date: d.addDays(today, 10), status: '进行中' });
+  // 超期但初稿已完成 → 不算预警
+  const doneId = await mkProject(app, cookie, { name: '超期但初稿done', project_type: '结算审核', deadline_date: d.addDays(today, -2), status: '进行中' });
+  const det = await app.inject({ method: 'GET', url: `/api/projects/${doneId}`, headers: H(cookie) });
+  const chugao = det.json().stages.find((s) => s.name === '初稿');
+  await app.inject({ method: 'PATCH', url: `/api/stages/${chugao.id}`, headers: H(cookie), payload: { status: '已完成' } });
+
+  const overdue = await app.inject({ method: 'GET', url: '/api/projects?alert=overdue', headers: H(cookie) });
+  const onames = overdue.json().items.map((x) => x.name);
+  assert.ok(onames.includes('超期项目'), '已超期筛选应含超期项目');
+  assert.ok(!onames.includes('近到期项目'), '已超期不含近到期');
+  assert.ok(!onames.includes('超期但初稿done'), '初稿已完成的超期项目不算已超期');
+
+  const due7 = await app.inject({ method: 'GET', url: '/api/projects?alert=7d', headers: H(cookie) });
+  const dnames = due7.json().items.map((x) => x.name);
+  assert.ok(dnames.includes('近到期项目'), '7天内筛选应含近到期');
+  assert.ok(!dnames.includes('超期项目') && !dnames.includes('远期项目'), '7天内不含已超期/远期');
+
+  const summary = await app.inject({ method: 'GET', url: '/api/home/summary', headers: H(cookie) });
+  const st = summary.json().stats;
+  assert.strictEqual(st.alert_overdue, 1, '已超期=1（exclude初稿done）');
+  assert.strictEqual(st.alert_due7, 1, '7天内=1');
+  await app.close();
+});
+
+// ---------- 自定义数据卡片：CRUD + 自动计数 ----------
+test('自定义数据卡片：新增/修改/删除并自动统计项目数', async () => {
+  const { app, cookie } = await setup();
+  await mkProject(app, cookie, { name: '预1', project_type: '预算编制', status: '进行中' });
+  await mkProject(app, cookie, { name: '预2', project_type: '预算编制', status: '进行中' });
+  await mkProject(app, cookie, { name: '审1', project_type: '预算审核', status: '进行中' });
+
+  const add = await app.inject({ method: 'POST', url: '/api/custom-cards', headers: H(cookie), payload: { name: '预算编制项目', field: 'project_type', value: '预算编制' } });
+  assert.strictEqual(add.statusCode, 200);
+  const id = add.json().id;
+
+  const list = await app.inject({ method: 'GET', url: '/api/custom-cards', headers: H(cookie) });
+  const card = list.json().items.find((x) => x.id === id);
+  assert.strictEqual(card.count, 2, '自动统计字段匹配的项目数');
+
+  const summary = await app.inject({ method: 'GET', url: '/api/home/summary', headers: H(cookie) });
+  assert.strictEqual(summary.json().customCards.find((x) => x.id === id).count, 2);
+
+  await app.inject({ method: 'PATCH', url: `/api/custom-cards/${id}`, headers: H(cookie), payload: { name: '预算类', field: 'project_type', value: '预算审核' } });
+  let l2 = await app.inject({ method: 'GET', url: '/api/custom-cards', headers: H(cookie) });
+  assert.strictEqual(l2.json().items.find((x) => x.id === id).count, 1);
+
+  await app.inject({ method: 'DELETE', url: `/api/custom-cards/${id}`, headers: H(cookie) });
+  l2 = await app.inject({ method: 'GET', url: '/api/custom-cards', headers: H(cookie) });
+  assert.ok(!l2.json().items.some((x) => x.id === id), '删除后列表不含');
+  await app.close();
+});
+
+// ---------- 今天要处理：完成后仍保留在已完成组 ----------
+test('首页今天要处理：完成事项保留在 done 组（可取消）', async () => {
+  const { app, cookie } = await setup();
+  const id = await mkProject(app, cookie, { name: '计划P', project_type: '结算审核', status: '进行中' });
+  const det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: H(cookie) });
+  const stage = det.json().stages[0];
+  await app.inject({ method: 'POST', url: '/api/todos/from-stage', headers: H(cookie), payload: { stage_id: stage.id, plan_date: d.today() } });
+
+  let sum = await app.inject({ method: 'GET', url: '/api/home/summary', headers: H(cookie) });
+  const all = [...Object.values(sum.json().groups).flat()];
+  const t = all.find((x) => x.source_id === stage.id);
+  assert.ok(t && t.done === 0, '未完成时在待处理');
+
+  await app.inject({ method: 'PATCH', url: `/api/todos/${t.id}`, headers: H(cookie), payload: { done: true } });
+  sum = await app.inject({ method: 'GET', url: '/api/home/summary', headers: H(cookie) });
+  assert.strictEqual(sum.json().groups.done.length, 1, '完成后保留在已完成组');
+  await app.close();
+});
+
+// ---------- 进度节点加入计划：可选某一天 ----------
+test('加入计划：from-stage 支持 plan_date', async () => {
+  const { app, cookie } = await setup();
+  const id = await mkProject(app, cookie, { name: '计划P2', project_type: '结算审核', status: '进行中' });
+  const det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: H(cookie) });
+  const stage = det.json().stages[0];
+  const plan = d.addDays(d.today(), 3);
+  const r = await app.inject({ method: 'POST', url: '/api/todos/from-stage', headers: H(cookie), payload: { stage_id: stage.id, plan_date: plan } });
+  assert.strictEqual(r.statusCode, 200);
+  assert.strictEqual(r.json().duplicated, false);
+  const todo = app.db.prepare(`SELECT * FROM todos WHERE source_id=?`).get(stage.id);
+  assert.strictEqual(todo.plan_date, plan, '计划日期写入指定天数');
+  await app.close();
+});
+
+// ---------- 节点事项当天完成进入往期 ----------
+test('往期日程：节点事项今天勾选完成也会出现在往期', async () => {
+  const { app, cookie } = await setup();
+  const id = await mkProject(app, cookie, { name: '今日节点事项', project_type: '结算审核', status: '进行中' });
+  const det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: H(cookie) });
+  const stage = det.json().stages[0];
+  await app.inject({ method: 'POST', url: '/api/todos/from-stage', headers: H(cookie), payload: { stage_id: stage.id, plan_date: d.today() } });
+  const t = app.db.prepare(`SELECT id FROM todos WHERE source_id=?`).get(stage.id);
+  await app.inject({ method: 'PATCH', url: `/api/todos/${t.id}`, headers: H(cookie), payload: { done: true } });
+
+  const past = await app.inject({ method: 'GET', url: '/api/todos?mode=past', headers: H(cookie) });
+  const inPast = past.json().items.some((x) => x.source_id === stage.id && x.done === 1);
+  assert.ok(inPast, '完成后的节点事项应出现在往期日程');
+  await app.close();
+});
+
+// ---------- 待归档：卡在"归档"节点且未完成 ----------
+test('待归档：停留归档节点且未完成计入，已完成不算', async () => {
+  const { app, cookie } = await setup();
+  const make = async (name, status) => {
+    const id = await mkProject(app, cookie, { name, project_type: '结算审核', status });
+    return id;
+  };
+  const idArch = await make('待归档项目', '进行中');
+  const det = await app.inject({ method: 'GET', url: `/api/projects/${idArch}`, headers: H(cookie) });
+  const gui = det.json().stages.find((s) => s.name === '归档');
+  app.db.prepare(`UPDATE projects SET current_stage_id=?, status='进行中' WHERE id=?`).run(gui.id, idArch);
+
+  const idDone = await make('转已完成', '进行中');
+  const det2 = await app.inject({ method: 'GET', url: `/api/projects/${idDone}`, headers: H(cookie) });
+  const gui2 = det2.json().stages.find((s) => s.name === '归档');
+  app.db.prepare(`UPDATE projects SET current_stage_id=?, status='已完成' WHERE id=?`).run(gui2.id, idDone);
+
+  const summary = await app.inject({ method: 'GET', url: '/api/home/summary', headers: H(cookie) });
+  assert.strictEqual(summary.json().stats.to_archive, 1, '待归档=1（已完成不算）');
+
+  const r = await app.inject({ method: 'GET', url: '/api/projects?toarchive=1', headers: H(cookie) });
+  const ids = r.json().items.map((x) => x.id);
+  assert.ok(ids.includes(idArch), '筛选应含待归档项目');
+  assert.ok(!ids.includes(idDone), '筛选不含已完成');
+  await app.close();
+});
+
+// ---------- 自定义卡片：进度节点字段 ----------
+test('自定义卡片：进度节点字段统计当前停留节点', async () => {
+  const { app, cookie } = await setup();
+  const id = await mkProject(app, cookie, { name: '报告节点项目', project_type: '结算审核', status: '进行中' });
+  const det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: H(cookie) });
+  const baogao = det.json().stages.find((s) => s.name === '报告');
+  app.db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(baogao.id, id);
+  await app.inject({ method: 'POST', url: '/api/custom-cards', headers: H(cookie), payload: { name: '报告节点', field: 'stage', value: '报告' } });
+  const list = await app.inject({ method: 'GET', url: '/api/custom-cards', headers: H(cookie) });
+  const card = list.json().items.find((x) => x.field === 'stage');
+  assert.strictEqual(card.count, 1, '统计当前停在报告节点的项目数=1');
+  await app.close();
+});
+
+// ---------- 费用台账：只显示有费用记录的项目 ----------
+test('费用台账：只显示填过费用的项目；收清后 unpaid=0', async () => {
+  const { app, cookie } = await setup();
+  await mkProject(app, cookie, { name: '无费用', project_type: '结算审核', status: '进行中' });
+  const withFee = await mkProject(app, cookie, { name: '有费用', project_type: '结算审核', status: '进行中' });
+  await app.inject({ method: 'POST', url: `/api/projects/${withFee}/fees`, headers: H(cookie), payload: { fee_name: '咨询费', calc_mode: 'fixed', fee_cents: 100 } });
+
+  let ledger = (await app.inject({ method: 'GET', url: '/api/fees/ledger', headers: H(cookie) })).json();
+  const names = ledger.items.map((x) => x.name);
+  assert.ok(names.includes('有费用'), '含填过费用的项目');
+  assert.ok(!names.includes('无费用'), '不显示未填费用的项目');
+
+  const fee = app.db.prepare('SELECT id FROM fees WHERE project_id=?').get(withFee);
+  await app.inject({ method: 'POST', url: `/api/fees/${fee.id}/payments`, headers: H(cookie), payload: { amount: 100, pay_date: d.today() } });
+  ledger = (await app.inject({ method: 'GET', url: '/api/fees/ledger', headers: H(cookie) })).json();
+  assert.strictEqual(ledger.items.find((x) => x.id === withFee).unpaid, 0, '收清后 unpaid=0');
+  await app.close();
+});
+
+// ---------- 已完结台账：只收"已完结/已终止"，已完成不进档案 ----------
+test('已完结：已完成留在主列表，?archived=1 只含已完结/已终止', async () => {
+  const { app, cookie } = await setup();
+  await mkProject(app, cookie, { name: '已完结项目', project_type: '结算审核', status: '已完结' });
+  await mkProject(app, cookie, { name: '进行中项目', project_type: '结算审核', status: '进行中' });
+  await mkProject(app, cookie, { name: '已完成项目', project_type: '结算审核', status: '已完成' });
+  const list = (await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) })).json();
+  const names = list.items.map((x) => x.name);
+  assert.ok(names.includes('进行中项目'), '主列表含进行中');
+  assert.ok(names.includes('已完成项目'), '已完成仍在主列表');
+  assert.ok(!names.includes('已完结项目'), '主列表不含已完结');
+
+  const arc = (await app.inject({ method: 'GET', url: '/api/projects?archived=1', headers: H(cookie) })).json();
+  const anames = arc.items.map((x) => x.name);
+  assert.ok(anames.includes('已完结项目'), 'archived=1 含已完结');
+  assert.ok(!anames.includes('进行中项目'), 'archived=1 不含进行中');
+  assert.ok(!anames.includes('已完成项目'), 'archived=1 不含已完成');
+  await app.close();
+});
+
+// ---------- 已完结/已终止 限制：有未完成节点或未结清收费禁止，除非标记坏账 ----------
+test('已完结/已终止：未完成/未结清禁止，标记坏账后可转', async () => {
+  const { app, cookie } = await setup();
+  const id = await mkProject(app, cookie, { name: '未完成项目', project_type: '结算审核', status: '进行中' });
+  // 有未完成阶段 → 不能转已完结 / 已终止
+  let r = await app.inject({ method: 'PATCH', url: `/api/projects/${id}`, headers: H(cookie), payload: { status: '已完结' } });
+  assert.strictEqual(r.statusCode, 400, '有未完成节点不能转已完结');
+  assert.ok(r.json().error.includes('坏账'), '提示先标记坏账');
+  r = await app.inject({ method: 'PATCH', url: `/api/projects/${id}`, headers: H(cookie), payload: { status: '已终止' } });
+  assert.strictEqual(r.statusCode, 400, '有未完成节点不能转已终止');
+
+  // 标记坏账（坏账金额 = 应收 - 已收 由费用派生）后即可转
+  await app.inject({ method: 'PATCH', url: `/api/projects/${id}/bad-debt`, headers: H(cookie), payload: { is_bad_debt: true } });
+  r = await app.inject({ method: 'PATCH', url: `/api/projects/${id}`, headers: H(cookie), payload: { status: '已终止' } });
+  assert.strictEqual(r.statusCode, 200, '标记坏账后可转已终止');
+  const g = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: H(cookie) });
+  assert.strictEqual(g.json().project.status, '已终止');
   await app.close();
 });

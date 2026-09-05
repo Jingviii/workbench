@@ -152,12 +152,14 @@ const routes = async (app) => {
   app.get('/api/fees/ledger', async () => {
     const rows = app.db.prepare(`
       SELECT p.id, p.code, p.name, p.project_type, p.source, p.is_bad_debt, p.status,
+        p.entrust_date AS entrust_date, p.created_at AS created_at,
         COALESCE((SELECT SUM(f.fee_cents) FROM fees f WHERE f.project_id = p.id), 0) AS receivable,
         COALESCE((SELECT SUM(pm.amount_cents) FROM payments pm
           JOIN fees f2 ON f2.id = pm.fee_id WHERE f2.project_id = p.id), 0) AS received,
         (SELECT COUNT(*) FROM fees f3 WHERE f3.project_id = p.id) AS fee_count
       FROM projects p
       WHERE p.deleted_at IS NULL
+        AND (SELECT COUNT(*) FROM fees f WHERE f.project_id = p.id) > 0   -- 只显示填过费用的项目
       ORDER BY p.id DESC`).all();
 
     const items = rows.map((r) => ({

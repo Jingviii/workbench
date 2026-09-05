@@ -48,8 +48,11 @@ const routes = async (app) => {
       // 含已完成：误勾选的未来事项仍要留在列表里，方便取消勾选恢复
       rows = app.db.prepare(`${BASE_SELECT} WHERE t.plan_date > ? ORDER BY t.plan_date, t.sort_order, t.id`).all(today);
     } else if (mode === 'past') {
-      // 往期日程：今天之前的事项（含已完成，作为历史记录），按日期倒序
-      rows = app.db.prepare(`${BASE_SELECT} WHERE t.plan_date < ? ORDER BY t.plan_date DESC, t.sort_order, t.id`).all(today);
+      // 往期日程：今天之前的事项（含已完成，作为历史记录）；另含今天已完成的事项
+      //（否则"从节点加入今天"的事项今天勾完就看不见了）
+      rows = app.db.prepare(
+        `${BASE_SELECT} WHERE (t.plan_date < ? OR (t.plan_date = ? AND t.done = 1))
+         ORDER BY t.plan_date DESC, t.sort_order, t.id`).all(today, today);
     } else if (mode === 'date') {
       const day = date || today;
       rows = app.db.prepare(`${BASE_SELECT} WHERE t.plan_date = ? ORDER BY t.sort_order, t.id`).all(day);

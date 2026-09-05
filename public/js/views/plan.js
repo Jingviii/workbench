@@ -136,32 +136,43 @@ export function render(viewEl) {
     });
   });
 
-  // ---------- 往期日程（按日期分组，含已完成） ----------
+  // ---------- 往期日程（按年份 chip 切换 + 月份分组，避免越堆越高） ----------
   const pastList = viewEl.querySelector('#pastList');
+  const rowHtml = (t) => `
+    <div class="todo-item" data-id="${t.id}">
+      <span class="todo-title ${t.done ? 'strikethrough' : ''}">
+        <span class="t">${esc(t.title)}</span>
+        ${t.project_name ? `<span class="sub">${esc(t.project_name)}</span>` : ''}
+      </span>
+      ${t.done ? '<span class="badge green">已完成</span>' : '<span class="badge orange">未完成</span>'}
+      <button class="btn btn-sm" data-bring="${t.id}">移回今天</button>
+    </div>`;
   if (!past.length) {
     pastList.innerHTML = `<div class="empty">暂无往期记录</div>`;
   } else {
-    const byDate = new Map();
-    for (const t of past) {
-      if (!byDate.has(t.plan_date)) byDate.set(t.plan_date, []);
-      byDate.get(t.plan_date).push(t);
-    }
-    pastList.innerHTML = [...byDate.entries()].map(([date, list]) => `
-      <div style="margin:10px 0 4px;font-size:12px;color:var(--text-3)">
-        ${esc(date)} · ${weekday(date)}${date === addDays(state.today, -1) ? '（昨天）' : ''}
-      </div>
-      ${list.map((t) => `<div class="todo-item" data-id="${t.id}">
-        <span class="todo-title ${t.done ? 'strikethrough' : ''}">
-          <span class="t">${esc(t.title)}</span>
-          ${t.project_name ? `<span class="sub">${esc(t.project_name)}</span>` : ''}
-        </span>
-        ${t.done ? '<span class="badge green">已完成</span>' : '<span class="badge orange">未完成</span>'}
-        <button class="btn btn-sm" data-bring="${t.id}">移回今天</button>
-      </div>`).join('')}`).join('');
-    pastList.querySelectorAll('[data-bring]').forEach((b) => b.addEventListener('click', async () => {
-      await api(`/api/todos/${b.dataset.bring}`, { method: 'PATCH', body: { plan_date: state.today } });
-      reload();
-    }));
+    const byYear = {};
+    past.forEach((t) => { const y = t.plan_date.slice(0, 4); (byYear[y] = byYear[y] || []).push(t); });
+    const years = Object.keys(byYear).sort((a, b) => +b - +a);
+    let activeYear = state.histYearPlan && byYear[state.histYearPlan] ? state.histYearPlan : years[0];
+    const renderPast = () => {
+      state.histYearPlan = activeYear;
+      const recs = byYear[activeYear] || [];
+      const byM = {};
+      recs.forEach((t) => { const ym = t.plan_date.slice(0, 7); (byM[ym] = byM[ym] || []).push(t); });
+      const months = Object.keys(byM).sort((a, b) => b.localeCompare(a));
+      pastList.innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+          ${years.map((y) => `<button type="button" class="yr-chip ${y === activeYear ? 'on' : ''}" data-yr="${y}">${y}</button>`).join('')}
+        </div>
+        ${months.map((ym) => `<div class="hist-month"><div class="hm-title">${ym}</div>${byM[ym].map(rowHtml).join('')}</div>`).join('')}`;
+      pastList.querySelectorAll('.yr-chip').forEach((chip) => chip.addEventListener('click', () => { activeYear = chip.dataset.yr; renderPast(); }));
+      pastList.querySelectorAll('[data-bring]').forEach((b) => b.addEventListener('click', async () => {
+        // 移回今天时一并恢复为未完成，否则完成事项移回今天仍留在往期、看起来"没反应"
+        await api(`/api/todos/${b.dataset.bring}`, { method: 'PATCH', body: { plan_date: state.today, done: false } });
+        reload();
+      }));
+    };
+    renderPast();
   }
 
   // ---------- 日历切换 ----------

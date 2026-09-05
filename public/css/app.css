@@ -323,7 +323,7 @@ html[data-mode="dark"] .brand-mark { color: #1F1814; }
 
 /* 搜索框（拟物内嵌感；收窄更轻量） */
 .search {
-  flex: 1; max-width: 320px; margin-left: 6px;
+  flex: 1; max-width: 240px; margin-left: 6px;
   min-height: 34px; font-size: 13px;
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius);
@@ -488,6 +488,12 @@ html[data-mode="dark"] .nav-item.active { color: #1F1814; }
 
 /* ---- 底部移动端 Tab：默认不显示 ---- */
 .bottom-tabs { display: none; }
+.bottom-group {
+  font: inherit; color: inherit; background: none; border: none; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* 手机端分组二级菜单：默认仅靠 [hidden] 控制显隐（勿用 display 覆盖） */
+.mobile-menu { position: fixed; }
 
 /* ===========================================================
    7. 卡片 / 统计卡 / 徽章 —— 拟物风（粗边框 + 硬投影）
@@ -656,6 +662,21 @@ table.table { width: 100%; border-collapse: separate; border-spacing: 0; }
 .todo-title { flex: 1; min-width: 0; }
 .todo-title .t { font-size: var(--fs-base); line-height: 1.4; }
 .todo-title .sub { font-size: var(--fs-sm); color: var(--text-3); margin-top: 2px; }
+/* 已完成事项：保留显示并置灰 */
+.todo-item.is-done { opacity: .72; }
+.todo-item.is-done .t { text-decoration: line-through; color: var(--text-3); }
+/* 往期日程：按年月折叠 */
+.past-month { border-bottom: 1px solid var(--border-hair); }
+.past-month:last-child { border-bottom: none; }
+.past-month-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 4px; cursor: pointer; user-select: none;
+  font-weight: 700; font-size: 13px; color: var(--text-2);
+}
+.past-month-head:hover { color: var(--primary); }
+.past-month-count { font-weight: 400; font-size: 12px; color: var(--text-3); margin-left: auto; }
+.past-month-caret { color: var(--text-3); }
+.past-month-body { padding: 0 0 8px; }
 
 /* ===========================================================
    10. 附件横幅
@@ -778,6 +799,9 @@ html[data-mode="dark"] .modal-mask { background: rgba(0, 0, 0, .60); }
    13. 看板
    =========================================================== */
 .board { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 10px; }
+/* 看板：三类模块平铺时的分组标题 */
+.board-cat { margin-bottom: 26px; }
+.board-cat-head { font-weight: 700; font-size: var(--fs-md); color: var(--text); margin-bottom: 8px; padding-left: 2px; }
 .board-col {
   flex: none; width: 256px;
   background: var(--surface-sunken);
@@ -1153,7 +1177,7 @@ html[data-mode="dark"] .dict-btn:hover:not([disabled]) {
   .brand-mark svg { width: 18px; height: 18px; }
   .brand-text { display: none; }
   .topbar-actions { border-left: none; padding: 0; }
-  .search { max-width: none; flex: 1; margin-left: 0; }
+  .search { max-width: 42vw; flex: 1; margin-left: 0; }
 
   /* 侧边栏打开态：手机抽屉 */
   .sidebar.open {
@@ -1217,6 +1241,77 @@ html[data-mode="dark"] .dict-btn:hover:not([disabled]) {
   .dict-cats  { grid-template-columns: 1fr; gap: 12px; }
   .settings-tabs { overflow-x: auto; flex-wrap: nowrap; }
   .settings-tabs a { flex: none; white-space: nowrap; }
+
+  /* ---- 底部分组大入口（工作/生活/我的 为按钮） ---- */
+  .bottom-group {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+    padding: 8px 0 6px;
+    font-size: var(--fs-xs); color: var(--text-3); font-weight: 500;
+  }
+  .bottom-group.active { color: var(--primary); }
+  .bottom-group .nav-ic svg { width: 22px; height: 22px; }
+
+  /* ---- 手机端分组二级菜单 ---- */
+  .mobile-menu {
+    left: 0; right: 0; bottom: var(--tabbar-h); z-index: 39;
+    background: var(--card);
+    border-top: 1px solid var(--border-hair);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    box-shadow: 0 -6px 24px rgba(0,0,0,.10);
+    max-height: 48vh; overflow: auto; padding-bottom: 6px;
+  }
+  .mobile-menu-title { padding: 12px 16px 6px; font-weight: 700; font-size: 13px; color: var(--text-2); }
+  .mobile-menu-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 0 12px 10px; }
+  .mobile-menu-grid a {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+    padding: 10px 12px; text-decoration: none; color: var(--text);
+    background: var(--surface-sunken); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow-1);
+  }
+  .mobile-menu-grid a .nav-ic svg { width: 22px; height: 22px; color: var(--primary); }
+  .mobile-menu-grid a span { font-weight: 600; font-size: 13.5px; }
+  .mobile-menu-grid a small { color: var(--text-3); font-size: 11px; line-height: 1.3; }
+  .mobile-menu-grid a.active { box-shadow: inset 0 0 0 2px var(--primary), var(--shadow-1); }
+
+  /* ---- 层高与间距变量（底栏高度用于菜单定位） ---- */
+  :root { --tabbar-h: 62px; }
+
+  /* ---- 拥挤优化：统一间距与层级 ---- */
+  .view { padding-top: 14px; }
+  .card { padding: 14px; margin-bottom: 12px; }
+  .card-head { margin-bottom: 4px; }
+  .card-head h2 { font-size: 15.5px; }
+  .section-title { margin-bottom: 8px; }
+  .section-title h2 { font-size: 17px; }
+  .grid-3 { grid-template-columns: 1fr; gap: 10px; }
+  /* 看板横滑，避免多列被压扁 */
+  .board { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .board-col { min-width: 220px; }
+  /* 卡片头部按钮组/筛选组在窄屏换行，避免溢出 */
+  .card-head > div { flex-wrap: wrap; row-gap: 6px; }
+  .board-cat { margin-bottom: 18px; }
+  /* 表格转卡片更紧凑，避免一列占掉大半屏 */
+  table.table tr { padding: 2px 0; margin-bottom: 8px; }
+  table.table td { padding: 5px 12px; font-size: 13px; gap: 8px; }
+  table.table td::before { font-size: var(--fs-xs); }
+
+  /* 台账卡片紧凑版：名称独占一行 + 元数据两列 + 状态/标记一行，隐藏次要列 */
+  .table.table-projects tr { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; padding: 8px 10px; }
+  .table.table-projects td { display: block; border: none; padding: 3px 6px; }
+  .table.table-projects td::before { display: inline; margin-right: 5px; }
+  .table.table-projects td:nth-child(2),                            /* 名称 */
+  .table.table-projects td:nth-child(8) { grid-column: 1 / -1; }    /* 状态 */
+  .table.table-projects td:nth-child(4) { display: none; }          /* 来源 */
+  .table.table-projects td:nth-child(2) a { font-weight: 700; font-size: 14.5px; }
+
+  .table.table-fees tr { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; padding: 8px 10px; }
+  .table.table-fees td { display: block; border: none; padding: 3px 6px; }
+  .table.table-fees td::before { display: inline; margin-right: 5px; }
+  .table.table-fees td:nth-child(2),                                /* 名称 */
+  .table.table-fees td:nth-child(9) { grid-column: 1 / -1; }        /* 标记 */
+  .table.table-fees td:nth-child(4),                                /* 来源 */
+  .table.table-fees td:nth-child(5) { display: none; }              /* 笔数 */
+  .table.table-fees td:nth-child(2) a { font-weight: 700; font-size: 14.5px; }
 }
 
 /* 平板：中等屏（侧栏图标模式） */
@@ -1475,6 +1570,14 @@ html[data-mode="dark"] .datepicker-pop .dp-cell.dp-selected { color: #fff; }
 }
 .cal-cell.today { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
 .cal-cell.cal-other { background: var(--secondary); border-color: transparent; }
+/* 星期表头 */
+.cal-dow {
+  font-size: 12px; font-weight: 700; color: var(--text-3);
+  text-align: center; padding: 3px 0; align-self: end; line-height: 1;
+}
+.cal-dow:nth-child(1), .cal-dow:nth-child(7) { color: var(--red); }
+/* 超级日历：重复提醒 + 倒计时 两框（手机上方有媒体查询改为上下堆叠） */
+.sc-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; margin-top: 16px; }
 .cal-num { font-size: 12px; font-weight: 700; color: var(--text-2); margin-bottom: 4px; }
 .cal-chips { display: flex; flex-direction: column; gap: 3px; }
 .cal-chip {
@@ -1544,6 +1647,12 @@ html[data-mode="dark"] .datepicker-pop .dp-cell.dp-selected { color: #fff; }
 .t-btn:hover { background: var(--secondary-hover); color: var(--text); }
 
 @media (max-width: 767px) {
-  .cal-grid { grid-template-columns: repeat(2, 1fr); }
-  .cal-cell { min-height: 0; }
+  /* 日历保持 7 列（含星期表头），手机上压缩格子高度 */
+  .cal-grid { gap: 2px; }
+  .cal-cell { min-height: 64px; padding: 4px; }
+  .cal-num { font-size: 11px; margin-bottom: 2px; }
+  .cal-chip { font-size: 10px; padding: 2px 4px; }
+  .cal-dow { font-size: 11px; padding: 1px 0; }
+  /* 超级日历两个框：改为上下堆叠，避免窄屏挤变形 */
+  .sc-two { grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
 }

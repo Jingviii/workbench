@@ -80,6 +80,8 @@ export function render(viewEl) {
   let cells = '';
   const first = new Date(y, m - 1, 1).getDay();
   const days = new Date(y, m, 0).getDate();
+  // 星期表头（日一二三四五六），7 列，与日期格对齐
+  cells += DOW.map((w) => `<div class="cal-dow">${w}</div>`).join('');
   for (let i = 0; i < first; i++) cells += `<div class="cal-cell cal-other"></div>`;
   for (let d = 1; d <= days; d++) {
     const dd = ds(y, m, d);

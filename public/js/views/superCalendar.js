@@ -136,7 +136,7 @@ export function render(viewEl) {
       <div class="card-head"><h2>超级日历</h2></div>
       <div style="color:var(--text-2);font-size:13px">管理纪念日、倒数日等生活事件，自动算下一次并倒数提醒。</div>
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;margin-top:16px">
+    <div class="sc-two">
       ${box('重复提醒', '每日 / 工作日 / 周末 / 每周 / 每月 / 每年，到点自动算下一次。', repeatItems, 'addRepeatBtn')}
       ${box('倒计时', '一次性事件，到点即结束，显示剩余天数。', countItems, 'addCountBtn')}
     </div>

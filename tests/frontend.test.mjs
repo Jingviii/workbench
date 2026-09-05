@@ -405,19 +405,24 @@ test('费用台账：坏账项目在此呈现且可筛选（需求1/2h）', () =
     bad: { count: 1, receivable: 500000, unpaid: 500000 },
   };
   state.feeFilter = { bad: 'all', unpaid: false, source: '' };
+  state.feeView = 'main';
   const el = fakeEl();
   feesView.render(el);
-  assert.ok(el.innerHTML.includes('合计应收'), '应有合计应收卡');
-  assert.ok(el.innerHTML.includes('未收合计'), '应有未收合计卡');
-  assert.ok(el.innerHTML.includes('坏账项目'), '坏账项目在费用台账可见');
-  assert.ok(el.innerHTML.includes('某某集团'), '来源列显示');
+  const html = el.innerHTML;
+  assert.ok(html.includes('合计应收'), '应有合计应收卡');
+  assert.ok(html.includes('未收合计'), '应有未收合计卡');
+  assert.ok(html.includes('坏账台账'), '应有坏账台账切换');
+  assert.ok(html.includes('某某集团'), '来源列显示');
+  assert.ok(html.includes('XM-1'), '未收清含正常项目');
+  assert.ok(!html.includes('坏账项目'), '主页面不直接显示坏账项目');
 
-  state.feeFilter.bad = '1';
+  state.feeView = 'bad';
   const el2 = fakeEl();
   feesView.render(el2);
-  const t2 = el2.innerHTML;
-  assert.ok(t2.includes('坏账项目'), '仅坏账筛选下显示坏账项目');
-  assert.ok(!t2.includes('XM-1'), '不显示正常项目的行（XM-1）');
+  const h2 = el2.innerHTML;
+  assert.ok(h2.includes('坏账应收'), '坏账台账有数据卡片');
+  assert.ok(h2.includes('坏账未收'), '坏账未收卡');
+  assert.ok(h2.includes('坏账项目'), '坏账台账页显示坏账项目');
 });
 
 test('造价数据：编制类只显示编制金额，审核类才显示核减额/核减率', () => {

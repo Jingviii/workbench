@@ -149,14 +149,39 @@
     <main id="view" class="view" aria-live="polite"></main>
   </div>
 
-  <!-- 移动端底部 Tab（FR-BASE-08 / AC-1.10） — 保持原有结构不变 -->
+  <!-- 移动端底部导航：分组大入口（首页 / 工作 / 生活 / 我的） -->
   <nav class="bottom-tabs" aria-label="移动端导航">
     <a href="#/home" data-nav="home"><span class="nav-ic" data-ic="home"></span><span>首页</span></a>
-    <a href="#/plan" data-nav="plan"><span class="nav-ic" data-ic="plan"></span><span>计划</span></a>
-    <a href="#/projects" data-nav="projects"><span class="nav-ic" data-ic="projects"></span><span>台账</span></a>
-    <a href="#/fees" data-nav="fees"><span class="nav-ic" data-ic="fees"></span><span>费用</span></a>
-    <a href="#/settings" data-nav="settings"><span class="nav-ic" data-ic="settings"></span><span>设置</span></a>
+    <button type="button" class="bottom-group" data-gnav="work"><span class="nav-ic" data-ic="work"></span><span>工作</span></button>
+    <button type="button" class="bottom-group" data-gnav="life"><span class="nav-ic" data-ic="heart"></span><span>生活</span></button>
+    <button type="button" class="bottom-group" data-gnav="me"><span class="nav-ic" data-ic="user"></span><span>我的</span></button>
   </nav>
+
+  <!-- 手机端分组二级菜单（底栏上方滑出的网格） -->
+  <div class="mobile-menu" id="mobileMenu" hidden aria-label="模块菜单">
+    <div class="mobile-menu-panel" data-gpanel="work" hidden>
+      <div class="mobile-menu-title">工作</div>
+      <div class="mobile-menu-grid">
+        <a href="#/plan" data-nav="plan"><span class="nav-ic" data-ic="plan"></span><span>今日计划</span><small>今天要处理的事</small></a>
+        <a href="#/projects" data-nav="projects"><span class="nav-ic" data-ic="projects"></span><span>项目台账</span><small>项目与进度</small></a>
+        <a href="#/fees" data-nav="fees"><span class="nav-ic" data-ic="fees"></span><span>费用台账</span><small>应收与流水</small></a>
+      </div>
+    </div>
+    <div class="mobile-menu-panel" data-gpanel="life" hidden>
+      <div class="mobile-menu-title">生活</div>
+      <div class="mobile-menu-grid">
+        <a href="#/super-calendar" data-nav="super-calendar"><span class="nav-ic" data-ic="calendarHeart"></span><span>超级日历</span><small>纪念日与倒数</small></a>
+        <a href="#/fitness" data-nav="fitness"><span class="nav-ic" data-ic="fitness"></span><span>健身计划</span><small>打卡与身体数据</small></a>
+        <a href="#/leisure" data-nav="leisure"><span class="nav-ic" data-ic="map"></span><span>休闲娱乐</span><small>出游与奖励</small></a>
+      </div>
+    </div>
+    <div class="mobile-menu-panel" data-gpanel="me" hidden>
+      <div class="mobile-menu-title">我的</div>
+      <div class="mobile-menu-grid">
+        <a href="#/settings" data-nav="settings"><span class="nav-ic" data-ic="settings"></span><span>设置与数据</span><small>主题 · 字典 · 备份</small></a>
+      </div>
+    </div>
+  </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   <div id="modalRoot"></div>

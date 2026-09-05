@@ -336,3 +336,14 @@ CREATE TABLE IF NOT EXISTS body_records (
   note         TEXT,
   created_at   TEXT NOT NULL
 );
+
+-- 首页自定义数据卡片（按项目字段自动统计个数）
+CREATE TABLE IF NOT EXISTS custom_cards (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT NOT NULL,             -- 卡片名称
+  field      TEXT NOT NULL,             -- 项目字段：project_type / status / source / region
+  value      TEXT NOT NULL,             -- 匹配值
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cc ON custom_cards(field, value);

@@ -18,9 +18,12 @@ const refresh = () => window.__zj && window.__zj.refreshAll();
 // 列表会一直停在初始的空数据（这是"点台账显示 0 条"的根因）
 export async function load(params) {
   await ensureDicts();   // 筛选项/编辑表单的下拉都依赖字典
-  // 首页数字卡跳转带过来的筛选（#/projects?missing=1 等）
-  if (params && params.missing === '1') state.projectQuery.missing = true;
-  if (params && params.unpaid === '1') state.projectQuery.unpaid = true;
+  // 首页数字卡跳转带过来的筛选（#/projects?missing=1 等）。
+  // 注意：必须存字符串 '1'（与页内复选框一致），否则 usp 会发出 "true" 而后端 === '1' 匹配失败
+  if (params && params.missing === '1') state.projectQuery.missing = '1';
+  if (params && params.unpaid === '1') state.projectQuery.unpaid = '1';
+  if (params && params.alert) state.projectQuery.alert = params.alert;
+  if (params && params.toarchive === '1') state.projectQuery.toarchive = '1';
   if (params && params.status) state.projectQuery.status = params.status;
   const q = state.projectQuery;
   const usp = new URLSearchParams();
@@ -30,6 +33,8 @@ export async function load(params) {
   if (q.source) usp.set('source', q.source);
   if (q.unpaid) usp.set('unpaid', q.unpaid);
   if (q.missing) usp.set('missing', q.missing);
+  if (q.alert) usp.set('alert', q.alert);
+  if (q.toarchive) usp.set('toarchive', q.toarchive);
   usp.set('sort', q.sort); usp.set('dir', q.dir);
   state.projects = await api(`/api/projects?${usp}`);
   // 来源筛选项：从当前可见项目里去重（坏账项目不在台账，其来源由费用台账筛选承接）
@@ -44,6 +49,8 @@ function statusBadge(p) {
 }
 
 function deadlineBadge(p) {
+  // 业务规则：初稿已完成的项目不再标超期
+  if (p.stage_done) return '';
   if (!p.deadline_date) return '';
   const d = p.remaining_days;
   if (d == null) return '';
@@ -57,16 +64,8 @@ export function render(viewEl) {
   const items = state.projects.items || [];
   const q = state.projectQuery;
 
-  viewEl.innerHTML = `
-    <div class="card">
-      <div class="card-head">
-        <h2>项目台账（${state.projects.total || 0}）</h2>
-        <div style="display:flex;gap:8px">
-          <button class="btn btn-sm ${q.view === 'list' ? 'btn-primary' : ''}" data-view="list">列表</button>
-          <button class="btn btn-sm ${q.view === 'board' ? 'btn-primary' : ''}" data-view="board">看板</button>
-          <button class="btn btn-primary btn-sm" data-new>+ 新建项目</button>
-        </div>
-      </div>
+  // 筛选条只对「列表」有效；看板用自己的分类、已完结用归档，避免两者冲突
+  const filtersHtml = q.view === 'list' ? `
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">
         <select class="input" data-filter="status" style="width:auto;min-height:36px">
           ${options('project_status', q.status, '状态：全部')}
@@ -80,12 +79,31 @@ export function render(viewEl) {
         </select>
         <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-filter="unpaid" ${q.unpaid ? 'checked' : ''}>有未收款</label>
         <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-filter="missing" ${q.missing ? 'checked' : ''}>缺资料</label>
+        <select class="input" data-filter="alert" style="width:auto;min-height:36px" title="超期预警筛选">
+          <option value=""${!q.alert ? ' selected' : ''}>超期：全部</option>
+          <option value="7d"${q.alert === '7d' ? ' selected' : ''}>7天及7天内</option>
+          <option value="overdue"${q.alert === 'overdue' ? ' selected' : ''}>已超期</option>
+        </select>
+      </div>` : '';
+
+  viewEl.innerHTML = `
+    <div class="card">
+      <div class="card-head">
+        <h2>项目台账（${state.projects.total || 0}）</h2>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-sm ${q.view === 'list' ? 'btn-primary' : ''}" data-view="list">列表</button>
+          <button class="btn btn-sm ${q.view === 'board' ? 'btn-primary' : ''}" data-view="board">看板</button>
+          <button class="btn btn-sm ${q.view === 'archived' ? 'btn-primary' : ''}" data-view="archived">已完结</button>
+          <button class="btn btn-primary btn-sm" data-new>+ 新建项目</button>
+        </div>
       </div>
+      ${filtersHtml}
       <div id="projectContent"></div>
     </div>`;
 
   const content = viewEl.querySelector('#projectContent');
   if (q.view === 'board') renderBoard(content);
+  else if (q.view === 'archived') renderArchived(content);
   else renderList(content);
 
   viewEl.querySelector('[data-new]').addEventListener('click', () => openProjectModal());
@@ -107,18 +125,18 @@ function renderList(container) {
   }
   const rows = state.projects.items.map((p) => `
     <tr>
-      <td>${esc(dash(p.code))}</td>
-      <td><a class="link" href="#/projects/${p.id}">${esc(p.name)}</a></td>
-      <td>${esc(dash(p.project_type))}</td>
-      <td>${esc(dash(p.source))}</td>
-      <td>${esc(dash(p.current_stage_name))}</td>
-      <td>${md(p.deadline_date)}${deadlineBadge(p)}</td>
-      <td class="num">${p.audit_cents != null ? fmt(p.audit_cents) : '—'}</td>
-      <td>${p.is_lead ? '<span class="badge" style="background:var(--primary-light);color:var(--primary-dark)">主办</span> ' : ''}${statusBadge(p)}
+      <td data-label="编号">${esc(dash(p.code))}</td>
+      <td data-label="名称"><a class="link" href="#/projects/${p.id}">${esc(p.name)}</a></td>
+      <td data-label="类型">${esc(dash(p.project_type))}</td>
+      <td data-label="来源">${esc(dash(p.source))}</td>
+      <td data-label="阶段">${esc(dash(p.current_stage_name))}</td>
+      <td data-label="应完成">${md(p.deadline_date)}${deadlineBadge(p)}</td>
+      <td class="num" data-label="造价">${p.audit_cents != null ? fmt(p.audit_cents) : '—'}</td>
+      <td data-label="状态">${p.is_lead ? '<span class="badge" style="background:var(--primary-light);color:var(--primary-dark)">主办</span> ' : ''}${statusBadge(p)}
         ${p.is_bad_debt ? '<span class="badge gray">坏账</span>' : ''}
         ${p.missing_docs > 0 ? `<span class="badge red">缺件 ${p.missing_docs}</span>` : ''}</td>
     </tr>`).join('');
-  container.innerHTML = `<div class="table-wrap"><table class="table">
+  container.innerHTML = `<div class="table-wrap"><table class="table table-projects">
     <thead><tr>
       <th>编号</th><th>项目名称</th><th>类型</th><th>来源</th><th>当前阶段</th><th>应完成</th><th class="num">造价金额</th><th>状态</th>
     </tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -129,7 +147,7 @@ function renderList(container) {
       await api(`/api/projects/${sel.dataset.status}`, { method: 'PATCH', body: { status: sel.value } });
       toast('状态已更新');
       reload();
-    } catch (e) { err(e.message); }
+    } catch (e) { err(e.message); reload(); }
   }));
 }
 
@@ -140,58 +158,107 @@ const BOARD_CATS = [
   ['custom', '自定义其他'],
 ];
 
-function renderBoard(container) {
-  const cat = (state.projectQuery.boardCat || 'audit');
-  const switchBar = `<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
-      ${BOARD_CATS.map(([key, label]) =>
-        `<button class="btn btn-sm ${cat === key ? 'btn-primary' : ''}" data-bcat="${key}">${label}</button>`).join('')}
-    </div>`;
-  api(`/api/projects/board?cat=${cat}`).then((b) => {
-    // 一次性写入（含类别切换条 + 看板列），保证测试桩 innerHTML 可读、并支持整板重渲染
-    container.innerHTML = `${switchBar}<div class="board">${b.columns.map((col) => `
-      <div class="board-col" data-stage="${esc(col.name)}">
-        <h3>${esc(col.name)} <span style="color:var(--text-3)">${col.projects.length}</span></h3>
-        ${col.projects.map((p) => `
-          <div class="board-card ${p.remaining_days < 0 ? 'overdue' : (p.remaining_days <= 3 ? 'duesoon' : '')}" draggable="true" data-id="${p.id}">
-            <div class="name"><a class="link" href="#/projects/${p.id}">${esc(p.name)}</a></div>
-            <div class="meta">${esc(dash(p.client_unit))}${p.remaining_days != null ? ` · ${p.remaining_days < 0 ? '超' + -p.remaining_days + '天' : p.remaining_days + '天'}` : ''}
-              ${p.missing_docs > 0 ? ` <span class="badge red">缺件 ${p.missing_docs}</span>` : ''}</div>
-          </div>`).join('')}
-      </div>`).join('')}</div>`;
-
-    // 类别切换
-    container.querySelectorAll('[data-bcat]').forEach((b) => b.addEventListener('click', () => {
-      state.projectQuery.boardCat = b.dataset.bcat;
-      renderBoard(container);
-    }));
-
-    // 拖拽推进阶段
-    let dragId = null;
-    container.querySelectorAll('.board-card').forEach((card) => {
-      card.addEventListener('dragstart', () => { dragId = card.dataset.id; });
-    });
-    container.querySelectorAll('.board-col').forEach((col) => {
-      col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('drag-over'); });
-      col.addEventListener('dragleave', () => col.classList.remove('drag-over'));
-      col.addEventListener('drop', async (e) => {
-        e.preventDefault(); col.classList.remove('drag-over');
-        if (!dragId) return;
-        const stageName = col.dataset.stage;
-        // 找该项目的目标 stage id
-        const det = await api(`/api/projects/${dragId}`);
-        const stage = det.stages.find((s) => s.name === stageName);
-        if (!stage) return;
-        await api(`/api/projects/${dragId}/stage`, { method: 'POST', body: { stage_id: stage.id } });
-        toast('已推进阶段');
-        reload();
-      });
-    });
-  }).catch((e) => { container.innerHTML = `${switchBar}<div class="empty">看板加载失败：${e.message}</div>`; });
+// 已完结台账：按接收(委托)年份归档，月份分组
+function renderArchived(container) {
+  container.innerHTML = `<div class="empty">加载中…</div>`;
+  api('/api/projects?archived=1').then((b) => {
+    const items = b.items || [];
+    if (!items.length) { container.innerHTML = `<div class="empty">暂无已完结项目</div>`; return; }
+    const yearOf = (p) => String(p.entrust_date || '').slice(0, 4) || String(p.created_at || '').slice(0, 4) || '?';
+    const byYear = {};
+    items.forEach((p) => { const y = yearOf(p); (byYear[y] = byYear[y] || []).push(p); });
+    const years = Object.keys(byYear).sort((a, b) => +b - +a);
+    let active = years[0];
+    const render = () => {
+      const recs = byYear[active] || [];
+      const byM = {};
+      recs.forEach((p) => { const ym = String(p.entrust_date || '').slice(0, 7) || String(p.created_at || '').slice(0, 7); (byM[ym] = byM[ym] || []).push(p); });
+      const months = Object.keys(byM).sort((a, b) => b.localeCompare(a));
+      container.innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
+          ${years.map((y) => `<button type="button" class="yr-chip ${y === active ? 'on' : ''}" data-yr="${y}">${y}</button>`).join('')}
+        </div>
+        ${months.map((ym) => `<div class="hist-month"><div class="hm-title">${ym}</div>${byM[ym].map((p) => `
+          <div class="hist-item">
+            <span><a class="link" href="#/projects/${p.id}">${esc(p.name)}</a>${p.audit_cents != null ? ` · 审定 ${fmt(p.audit_cents)}` : ''}</span>
+            <span style="display:flex;align-items:center;gap:8px">
+              <span style="color:var(--text-3);font-size:12px">${esc(dash(p.code))}</span>
+              <select class="status-inline" data-status="${p.id}" title="移出归档请改为进行中">${options('project_status', p.status, '')}</select>
+            </span>
+          </div>`).join('')}</div>`).join('')}`;
+      container.querySelectorAll('.yr-chip').forEach((chip) => chip.addEventListener('click', () => { active = chip.dataset.yr; render(); }));
+      // 归档项也可改状态（改回非终态即移出归档）
+      container.querySelectorAll('[data-status]').forEach((sel) => sel.addEventListener('change', async () => {
+        try {
+          await api(`/api/projects/${sel.dataset.status}`, { method: 'PATCH', body: { status: sel.value } });
+          toast('状态已更新'); reload();
+        } catch (e) { err(e.message); reload(); }
+      }));
+    };
+    render();
+  }).catch((e) => { container.innerHTML = `<div class="empty">已完结加载失败：${e.message}</div>`; });
 }
 
-export function openProjectModal(id) {
+function renderBoard(container) {
+  container.innerHTML = `<div class="empty">加载看板…</div>`;
+  Promise.all(BOARD_CATS.map(([key]) => api(`/api/projects/board?cat=${key}`)))
+    .then((results) => {
+      // 三类（编制/审核/自定义）同时平铺展示，各自一个可横向看板
+      container.innerHTML = results.map((b, ix) => {
+        const [, catLabel] = BOARD_CATS[ix];
+        return `<div class="board-cat">
+          <div class="board-cat-head">${catLabel}</div>
+          <div class="board">${b.columns.map((col) => `
+            <div class="board-col" data-stage="${esc(col.name)}">
+              <h3>${esc(col.name)} <span style="color:var(--text-3)">${col.projects.length}</span></h3>
+              ${col.projects.map((p) => {
+                const doOverdue = !p.stage_done && p.remaining_days < 0;
+                const doDueSoon = !p.stage_done && p.remaining_days >= 0 && p.remaining_days <= 3;
+                const dayTxt = (!p.stage_done && p.remaining_days != null)
+                  ? ` · ${p.remaining_days < 0 ? '超' + -p.remaining_days + '天' : p.remaining_days + '天'}` : '';
+                const cls = doOverdue ? 'overdue' : (doDueSoon ? 'duesoon' : '');
+                return `
+                <div class="board-card ${cls}" draggable="true" data-id="${p.id}">
+                  <div class="name"><a class="link" href="#/projects/${p.id}">${esc(p.name)}</a></div>
+                  <div class="meta">${esc(dash(p.client_unit))}${dayTxt}
+                    ${p.missing_docs > 0 ? ` <span class="badge red">缺件 ${p.missing_docs}</span>` : ''}</div>
+                </div>`;
+              }).join('')}
+            </div>`).join('')}
+          </div></div>`;
+      }).join('');
+
+      // 拖拽推进阶段：仅在同一看板组内
+      let dragId = null, dragBoard = null;
+      container.querySelectorAll('.board-card').forEach((card) => {
+        card.addEventListener('dragstart', () => { dragId = card.dataset.id; dragBoard = card.closest('.board'); });
+      });
+      container.querySelectorAll('.board-col').forEach((col) => {
+        col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('drag-over'); });
+        col.addEventListener('dragleave', () => col.classList.remove('drag-over'));
+        col.addEventListener('drop', async (e) => {
+          e.preventDefault(); col.classList.remove('drag-over');
+          if (!dragId || col.closest('.board') !== dragBoard) { dragId = null; return; }
+          const stageName = col.dataset.stage;
+          const det = await api(`/api/projects/${dragId}`);
+          const stage = det.stages.find((s) => s.name === stageName);
+          if (!stage) return;
+          await api(`/api/projects/${dragId}/stage`, { method: 'POST', body: { stage_id: stage.id } });
+          toast('已推进阶段');
+          reload();
+        });
+      });
+    }).catch((e) => { container.innerHTML = `<div class="empty">看板加载失败：${e.message}</div>`; });
+}
+
+export function openProjectModal(id, forcedP) {
   const isEdit = !!id;
-  const p = state.projects.items.find((x) => x.id === id);
+  const p = forcedP || state.projects.items.find((x) => x.id === id);
+  // 归档项目不在列表数据里 → 实时拉取，避免编辑框内容全空
+  if (isEdit && !p) {
+    api(`/api/projects/${id}`).then((det) => openProjectModal(id, det.project)).catch((e) => err(e.message));
+    return;
+  }
   const f = (k) => (isEdit && p ? (p[k] ?? '') : '');
   openModal({
     title: isEdit ? '编辑项目' : '新建项目',

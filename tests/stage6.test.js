@@ -69,7 +69,7 @@ test('AC-8.5/8.6 示例数据生成与清空', async () => {
   let r = await app.inject({ method: 'POST', url: '/api/settings/seed-demo', headers: H(cookie) });
   assert.strictEqual(r.json().seeded, 5);
   let list = await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) });
-  assert.strictEqual(list.json().total, 4, '台账默认不含坏账：5 条示例可见 4 条');
+  assert.strictEqual(list.json().total, 4, '台账不含坏账也不含已完结/已终止：5 条示例可见 4 条');
   assert.ok(!list.json().items.some((p) => p.is_bad_debt), '坏账不出现在台账');
   const ledger = await app.inject({ method: 'GET', url: '/api/fees/ledger', headers: H(cookie) });
   assert.ok(ledger.json().items.some((p) => p.is_bad_debt), '坏账在费用台账可见');

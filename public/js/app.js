@@ -35,10 +35,22 @@ const views = {
   leisure: leisureView,
 };
 
+// 手机端分组大入口：路由 -> 所属分组（work/life/me/home）
+const GROUP_OF = {
+  home: 'home', plan: 'work', projects: 'work', fees: 'work',
+  'super-calendar': 'life', fitness: 'life', leisure: 'life', settings: 'me',
+};
+
 function renderShell() {
   const r = state.route;
   const navKey = r.name === 'projectDetail' ? 'projects' : r.name;
   qsa('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === navKey));
+
+  // 手机端：每次跳转收起二级菜单，并高亮当前分组大入口
+  const mm = qs('#mobileMenu');
+  if (mm && !mm.hidden) mm.hidden = true;
+  const grp = GROUP_OF[navKey] || 'home';
+  qsa('.bottom-group').forEach((b) => b.classList.toggle('active', b.dataset.gnav === grp));
 
   // 附件目录不可用横幅（FR-BASE-10）
   const banner = qs('#attachBanner');
@@ -308,6 +320,28 @@ async function init() {
   // 移动端侧边栏
   qs('#menuBtn').addEventListener('click', () => qs('#sidebar').classList.toggle('open'));
   delegate(qs('#sidebar'), 'click', '.nav-item', () => qs('#sidebar').classList.remove('open'));
+
+  // 手机端分组大入口：点「工作/生活/我的」开合对应二级菜单
+  const mm = qs('#mobileMenu');
+  if (mm) {
+    qsa('.bottom-group').forEach((btn) => btn.addEventListener('click', () => {
+      const g = btn.dataset.gnav;
+      const opening = mm.hidden || mm.dataset.group !== g;
+      mm.dataset.group = g;
+      if (opening) {
+        qsa('.mobile-menu-panel').forEach((pn) => { pn.hidden = pn.dataset.gpanel !== g; });
+        mm.hidden = false;
+        qsa('.bottom-group').forEach((x) => x.classList.toggle('active', x === btn));
+      } else {
+        mm.hidden = true;
+        qsa('.bottom-group').forEach((x) => x.classList.remove('active'));
+        renderShell();
+      }
+    }));
+    // 点二级菜单里的任一模块或遮罩 → 收起菜单
+    delegate(mm, 'click', '[data-nav]', () => { mm.hidden = true; });
+    mm.addEventListener('click', (e) => { if (e.target === mm) mm.hidden = true; });
+  }
 
   // 「开发中」占位项：拦截点击 + Enter 键，提示开发中，不跳转
   const comingHandler = (e) => {

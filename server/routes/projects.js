@@ -62,7 +62,28 @@ const routes = async (app) => {
     if (q.missing === '1') {
       where.push(`p.id IN (SELECT project_id FROM doc_items WHERE is_required=1 AND received=0)`);
     }
-
+    // 超期预警下拉（全部/7天及7天内/已超期）；尊重"初稿已完成"业务规则
+    if (q.alert === '7d' || q.alert === 'overdue') {
+      const notDone = `NOT EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.name='初稿' AND st.status='已完成')`;
+      if (q.alert === '7d') {
+        where.push(`p.deadline_date IS NOT NULL AND p.deadline_date >= ? AND p.deadline_date <= ? AND ${notDone}`);
+        params.push(d.today(), d.addDays(d.today(), 7));
+      } else {
+        where.push(`p.deadline_date IS NOT NULL AND p.deadline_date < ? AND ${notDone}`);
+        params.push(d.today());
+      }
+    }
+    // 待归档：当前停在"归档"节点且未完成（用子查询，避免依赖计数查询里没有的 join 别名）
+    if (q.toarchive === '1') {
+      where.push(`p.status<>'已完成' AND EXISTS(SELECT 1 FROM stages st WHERE st.id=p.current_stage_id AND st.name='归档')`);
+    }
+    // 已完结台账：只归"已完结/已终止"；主列表默认不含这两者（已完成/已结算仍在主列表）
+    const TERMINAL = ['已完结', '已终止'];
+    if (q.archived === '1') {
+      where.push(`p.status IN ('${TERMINAL.join("','")}')`);
+    } else if (!q.status) {
+      where.push(`p.status NOT IN ('${TERMINAL.join("','")}')`);
+    }
     const whereSql = where.join(' AND ');
     const sortCol = SORTS[q.sort] || 'entrust_date';
     const dir = q.dir === 'asc' ? 'ASC' : 'DESC';
@@ -71,7 +92,8 @@ const routes = async (app) => {
     const rows = app.db.prepare(`
       SELECT p.*, s.name AS current_stage_name,
         (SELECT COUNT(*) FROM doc_items di
-          WHERE di.project_id = p.id AND di.is_required = 1 AND di.received = 0) AS missing_docs
+          WHERE di.project_id = p.id AND di.is_required = 1 AND di.received = 0) AS missing_docs,
+        EXISTS(SELECT 1 FROM stages st WHERE st.project_id = p.id AND st.name = '初稿' AND st.status = '已完成') AS stage_done
       FROM projects p
       LEFT JOIN stages s ON s.id = p.current_stage_id
       WHERE ${whereSql}
@@ -103,7 +125,8 @@ const routes = async (app) => {
     const rows = app.db.prepare(`
       SELECT p.*, s.name AS current_stage_name,
         (SELECT COUNT(*) FROM doc_items di
-          WHERE di.project_id = p.id AND di.is_required = 1 AND di.received = 0) AS missing_docs
+          WHERE di.project_id = p.id AND di.is_required = 1 AND di.received = 0) AS missing_docs,
+        EXISTS(SELECT 1 FROM stages st WHERE st.project_id = p.id AND st.name = '初稿' AND st.status = '已完成') AS stage_done
       FROM projects p LEFT JOIN stages s ON s.id = p.current_stage_id
       WHERE p.deleted_at IS NULL
         AND p.status NOT IN ('已完成','已终止','已完结','已结算')
@@ -264,6 +287,26 @@ const routes = async (app) => {
       updated_at: now,
     };
     if (!next.name) return reply.code(400).send({ error: '项目名称必填' });
+    // 业务规则：已完结/已终止 必须先满足条件（除非已标记坏账）
+    if (next.status === '已完结' || next.status === '已终止') {
+      const isBad = cur.is_bad_debt === 1;
+      if (!isBad) {
+        const unfinished = app.db.prepare(`SELECT COUNT(*) c FROM stages WHERE project_id=? AND status<>'已完成'`).get(id).c;
+        const sums = app.db.prepare(`
+          SELECT COALESCE((SELECT SUM(fee_cents) FROM fees WHERE project_id=?),0) AS recv,
+                 COALESCE((SELECT SUM(pm.amount_cents) FROM payments pm JOIN fees f2 ON f2.id=pm.fee_id WHERE f2.project_id=?),0) AS paid
+        `).get(id, id);
+        const unpaid = sums.recv - sums.paid;
+        const reasons = [];
+        if (unfinished > 0) reasons.push('还有进度节点未完成');
+        if (unpaid > 0) reasons.push('收费尚未结清');
+        if (reasons.length) {
+          return reply.code(400).send({
+            error: `不能转为「${next.status}」：${reasons.join('、')}。如需强行关闭，请先标记坏账。`,
+          });
+        }
+      }
+    }
     // 时限重算
     if (b.deadline_date !== undefined) {
       next.deadline_date = b.deadline_date || null;

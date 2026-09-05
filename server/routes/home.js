@@ -22,6 +22,24 @@ function groupTodos(items, today) {
   return groups;
 }
 
+// 首页自定义卡片：只在白名单字段上按值统计项目数（不含坏账/已删）
+const CARD_FIELDS = ['project_type', 'status', 'source', 'region', 'stage'];
+function cardCount(app, c) {
+  if (c.field === 'stage') {
+    // 进度节点：统计当前停留在该节点（current_stage）且未完成的项目
+    return app.db.prepare(`SELECT COUNT(*) c FROM projects p
+      LEFT JOIN stages s ON s.id = p.current_stage_id
+      WHERE p.deleted_at IS NULL AND p.is_bad_debt=0 AND p.status<>'已完成' AND s.name=?`).get(c.value).c;
+  }
+  const col = CARD_FIELDS.includes(c.field) ? c.field : 'status';
+  return app.db.prepare(`SELECT COUNT(*) c FROM projects
+                         WHERE deleted_at IS NULL AND is_bad_debt=0 AND ${col}=?`).get(c.value).c;
+}
+function listCards(app) {
+  return app.db.prepare(`SELECT * FROM custom_cards ORDER BY sort_order, id`).all()
+    .map((c) => ({ id: c.id, name: c.name, field: c.field, value: c.value, count: cardCount(app, c) }));
+}
+
 const routes = async (app) => {
   app.get('/api/home/summary', async () => {
     const today = d.today();
@@ -36,6 +54,13 @@ const routes = async (app) => {
       ...t,
       deferred_days: t.plan_date < today ? d.diffDays(t.plan_date, today) : 0,
     }));
+    const groups = groupTodos(items, today);
+    // 今天已完成的事项：勾选后不消失，归入"已完成"组（可再取消）
+    groups.done = app.db.prepare(`
+      SELECT t.*, p.name AS project_name FROM todos t
+      LEFT JOIN projects p ON p.id = t.project_id
+      WHERE t.done=1 AND t.plan_date=? ORDER BY t.sort_order, t.id`).all(today)
+      .map((t) => ({ ...t, deferred_days: 0 }));
 
     // 4 张数字卡
     const inProgress = app.db.prepare(`SELECT COUNT(*) c FROM projects WHERE deleted_at IS NULL AND status='进行中'`).get().c;
@@ -47,6 +72,25 @@ const routes = async (app) => {
     const totals = totalsByProject(fees, payments, badMap);
 
     const missingDocs = app.db.prepare(`SELECT COUNT(DISTINCT project_id) c FROM doc_items WHERE is_required=1 AND received=0`).get().c;
+
+    // 超期预警（尊重业务规则：初稿已完成不算）与待结算项目
+    const notStageDone = `NOT EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.name='初稿' AND st.status='已完成')`;
+    const alertBound = d.addDays(today, 7);
+    const alertOverdue = app.db.prepare(
+      `SELECT COUNT(*) c FROM projects p WHERE p.deleted_at IS NULL AND p.is_bad_debt=0
+         AND p.deadline_date IS NOT NULL AND p.deadline_date < ? AND ${notStageDone}`).get(today).c;
+    const alertDue7 = app.db.prepare(
+      `SELECT COUNT(*) c FROM projects p WHERE p.deleted_at IS NULL AND p.is_bad_debt=0
+         AND p.deadline_date IS NOT NULL AND p.deadline_date >= ? AND p.deadline_date <= ? AND ${notStageDone}`)
+      .get(today, alertBound).c;
+    const pendingSettle = app.db.prepare(
+      `SELECT COUNT(*) c FROM projects p WHERE p.deleted_at IS NULL AND p.is_bad_debt=0 AND p.status='待结算'`).get().c;
+    const pendingLog = app.db.prepare(
+      `SELECT COUNT(*) c FROM projects p WHERE p.deleted_at IS NULL AND p.is_bad_debt=0 AND p.status='待对数'`).get().c;
+    // 待归档：当前停留在"归档"节点且尚未完成的项目
+    const toArchive = app.db.prepare(
+      `SELECT COUNT(*) c FROM projects p LEFT JOIN stages cs ON cs.id = p.current_stage_id
+       WHERE p.deleted_at IS NULL AND p.is_bad_debt=0 AND cs.name='归档' AND p.status<>'已完成'`).get().c;
 
     // 即将到来的生活事件（超级日历，未来 30 天内最多 5 条）
     const lifeRows = app.db.prepare(
@@ -63,16 +107,54 @@ const routes = async (app) => {
 
     return {
       today,
-      groups: groupTodos(items, today),
+      groups,
       stats: {
         in_progress: inProgress,
         total_receivable: totals.receivable,      // 合计应收（不含坏账）
         total_unpaid: totals.unpaid,              // 未收合计（不含坏账）
         missing_docs: missingDocs,
+        alert_overdue: alertOverdue,              // 已超期项目数
+        alert_due7: alertDue7,                    // 到期 7 天及7天内项目数
+        pending_settle: pendingSettle,            // 待结算项目数
+        pending_log: pendingLog,                  // 待对数项目数
+        to_archive: toArchive,                    // 待归档项目数
       },
+      customCards: listCards(app),                // 首页自定义数据卡片
       recent: activity.recent(app.db),
       lifeUpcoming,                               // 超级日历·即将到来
     };
+  });
+
+  // ---------- 首页自定义数据卡片 ----------
+  app.post('/api/custom-cards', async (req, reply) => {
+    const b = req.body || {};
+    const name = String(b.name || '').trim();
+    const field = String(b.field || '').trim();
+    const value = String(b.value || '').trim();
+    if (!name || !value) return reply.code(400).send({ error: '卡片名称和匹配值必填' });
+    if (!CARD_FIELDS.includes(field)) return reply.code(400).send({ error: '字段不受支持' });
+    const max = app.db.prepare(`SELECT COALESCE(MAX(sort_order), -1) m FROM custom_cards`).get().m;
+    const r = app.db.prepare(`INSERT INTO custom_cards(name, field, value, sort_order, created_at)
+                              VALUES(?,?,?,?,?)`).run(name, field, value, max + 1, d.nowStr());
+    return { ok: true, id: Number(r.lastInsertRowid) };
+  });
+  app.get('/api/custom-cards', async () => ({ items: listCards(app) }));
+  app.patch('/api/custom-cards/:id', async (req, reply) => {
+    const id = Number(req.params.id);
+    const row = app.db.prepare(`SELECT * FROM custom_cards WHERE id=?`).get(id);
+    if (!row) return reply.code(404).send({ error: '卡片不存在' });
+    const b = req.body || {};
+    const name = b.name !== undefined ? String(b.name).trim() : row.name;
+    const field = b.field !== undefined ? String(b.field).trim() : row.field;
+    const value = b.value !== undefined ? String(b.value).trim() : row.value;
+    if (!name || !value) return reply.code(400).send({ error: '卡片名称和匹配值必填' });
+    if (!CARD_FIELDS.includes(field)) return reply.code(400).send({ error: '字段不受支持' });
+    app.db.prepare(`UPDATE custom_cards SET name=?, field=?, value=? WHERE id=?`).run(name, field, value, id);
+    return { ok: true };
+  });
+  app.delete('/api/custom-cards/:id', async (req) => {
+    app.db.prepare(`DELETE FROM custom_cards WHERE id=?`).run(Number(req.params.id));
+    return { ok: true };
   });
 
   // 快速备忘（FR-HOME-04）

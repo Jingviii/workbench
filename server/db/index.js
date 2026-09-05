@@ -59,7 +59,7 @@ function ensureBase(db) {
 function migrate(db) {
   ensureBase(db);
   const current = schemaVersion(db);
-  const LATEST = 10;
+  const LATEST = 11;
   if (current >= LATEST) return { from: current, to: current, migrated: false };
 
   if (current === 0) {
@@ -265,6 +265,18 @@ const MIGRATIONS = {
       ];
       fields.forEach(([c, ddl]) => add(c, ddl));
     },
+  ],
+  // v10 -> v11：首页自定义数据卡片表
+  11: [
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS custom_cards (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        name       TEXT NOT NULL,
+        field      TEXT NOT NULL,
+        value      TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )`),
+    (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_cc ON custom_cards(field, value)`),
   ],
 };
 
