@@ -590,14 +590,22 @@ function renderTheme(el) {
   };
   renderPreview();
 
-  // 名字：保存持久化
-  const saveBrand = () => {
+  // 名字：保存到服务器（跨设备同步），localStorage 仅作本地缓存
+  const saveBrand = async () => {
     const v = (el.querySelector('#brandName').value || '').trim() || '工作台';
-    localStorage.setItem('brandName', v);
-    applyBrandTop();
-    toast('工作台名字已更新');
+    try {
+      await api('/api/settings/brand-name', { method: 'PUT', body: { name: v } });
+      try { localStorage.setItem('brandName', v); } catch { /* ignore */ }
+      applyBrandTop();
+      toast('工作台名字已更新（跨设备同步）');
+    } catch (e) { err(e.message); }
   };
   el.querySelector('#saveBrand').addEventListener('click', saveBrand);
+  // 从服务器拉真实名字，覆盖输入框默认值
+  fetch('/api/settings/brand-name', { credentials: 'same-origin' })
+    .then((r) => r.json())
+    .then((j) => { if (j && j.name) el.querySelector('#brandName').value = j.name; })
+    .catch(() => {});
 
   // 上传图标：先本地裁剪/缩放，再传服务器（跨设备持久化，多次上传覆盖旧图）
   const fi = el.querySelector('#brandFileInput');

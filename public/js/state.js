@@ -18,6 +18,7 @@ export const state = {
   // 台账
   projects: { items: [], total: 0 },
   projectQuery: { q: '', status: '', type: '', source: '', client: '', bad: '', unpaid: '', missing: '', sort: 'entrust_date', dir: 'desc', view: 'list' },
+  projectView: 'main',        // main | archived（项目台账 / 完结台账，对齐费用台账的 feeView）
   currentProject: null,   // 详情（含子表）
 
   // 超级日历·生活事件

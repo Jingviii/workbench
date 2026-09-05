@@ -25,6 +25,8 @@ export async function load(params) {
   if (params && params.alert) state.projectQuery.alert = params.alert;
   if (params && params.toarchive === '1') state.projectQuery.toarchive = '1';
   if (params && params.status) state.projectQuery.status = params.status;
+  // 从首页状态卡/搜索带筛选跳进来 = 想看主台账 → 回到「项目台账」主视图
+  if (params && (params.missing === '1' || params.unpaid === '1' || params.alert || params.status || params.toarchive === '1' || params.q)) state.projectView = 'main';
   const q = state.projectQuery;
   const usp = new URLSearchParams();
   if (q.q) usp.set('q', q.q);
@@ -63,9 +65,10 @@ function deadlineBadge(p) {
 export function render(viewEl) {
   const items = state.projects.items || [];
   const q = state.projectQuery;
+  const isArchived = state.projectView === 'archived';
 
   // 筛选条只对「列表」有效；看板用自己的分类、已完结用归档，避免两者冲突
-  const filtersHtml = q.view === 'list' ? `
+  const filtersHtml = !isArchived && q.view !== 'board' ? `
       <div class="ledger-filters">
         <select class="input" data-filter="status" style="width:auto;min-height:36px">
           ${options('project_status', q.status, '状态：全部')}
@@ -87,26 +90,37 @@ export function render(viewEl) {
       </div>` : '';
 
   viewEl.innerHTML = `
-    <div class="card">
-      <div class="card-head">
-        <h2>项目台账（${state.projects.total || 0}）</h2>
-        <div style="display:flex;gap:8px">
-          <button class="btn btn-sm ${q.view === 'list' ? 'btn-primary' : ''}" data-view="list">列表</button>
-          <button class="btn btn-sm ${q.view === 'board' ? 'btn-primary' : ''}" data-view="board">看板</button>
-          <button class="btn btn-sm ${q.view === 'archived' ? 'btn-primary' : ''}" data-view="archived">已完结</button>
-          <button class="btn btn-primary btn-sm" data-new>+ 新建项目</button>
+    <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
+      <button class="btn btn-sm ${!isArchived ? 'btn-primary' : ''}" data-pview="main">项目台账</button>
+      <button class="btn btn-sm ${isArchived ? 'btn-primary' : ''}" data-pview="archived">完结台账</button>
+    </div>
+    ${isArchived ? `
+      <div class="card">
+        <div class="card-head"><h2>完结台账</h2></div>
+        <div id="projectContent"></div>
+      </div>` : `
+      <div class="card">
+        <div class="card-head">
+          <h2>项目台账（${state.projects.total || 0}）</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button class="btn btn-sm ${q.view !== 'board' ? 'btn-primary' : ''}" data-view="list">列表</button>
+            <button class="btn btn-sm ${q.view === 'board' ? 'btn-primary' : ''}" data-view="board">看板</button>
+            <button class="btn btn-primary btn-sm" data-new>+ 新建项目</button>
+          </div>
         </div>
-      </div>
-      ${filtersHtml}
-      <div id="projectContent"></div>
-    </div>`;
+        ${filtersHtml}
+        <div id="projectContent"></div>
+      </div>`}`;
 
   const content = viewEl.querySelector('#projectContent');
-  if (q.view === 'board') renderBoard(content);
-  else if (q.view === 'archived') renderArchived(content);
+  if (isArchived) renderArchived(content);
+  else if (q.view === 'board') renderBoard(content);
   else renderList(content);
 
-  viewEl.querySelector('[data-new]').addEventListener('click', () => openProjectModal());
+  if (!isArchived) viewEl.querySelector('[data-new]').addEventListener('click', () => openProjectModal());
+  viewEl.querySelectorAll('[data-pview]').forEach((b) => b.addEventListener('click', () => {
+    state.projectView = b.dataset.pview; refresh();
+  }));
   viewEl.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
     q.view = b.dataset.view; refresh();
   }));

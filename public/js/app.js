@@ -144,10 +144,18 @@ const BRAND_ICONS = {
   shield:  '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6l7-3z" fill="currentColor"/></svg>',
 };
 
-export function applyBrand() {
+export async function applyBrand() {
   const name = (localStorage.getItem('brandName') || '').trim() || '工作台';
   const text = qs('#brandText');
+  // 先用本地缓存立即显示，再异步拉服务器名字覆盖（跨设备同步）
   if (text) text.textContent = name;
+  try {
+    const r = await fetch('/api/settings/brand-name', { credentials: 'same-origin' });
+    const j = await r.json();
+    const sname = (j && j.name) || '工作台';
+    if (text) text.textContent = sname;
+    try { localStorage.setItem('brandName', sname); } catch { /* ignore */ }
+  } catch { /* 拉取失败就用本地缓存 */ }
   const mark = qs('#brandMark');
   if (!mark) return;
   // 先显示预设图标兜底，再异步加载服务器上的自定义图标（跨设备持久化）

@@ -111,6 +111,11 @@ async function createBackup(db, { label = 'backup', destDir, keep = KEEP } = {})
     archive.append(JSON.stringify(manifest, null, 2), { name: 'manifest.json' });
     archive.append(JSON.stringify(config.sanitized(), null, 2), { name: 'config.json' });
     archive.file(snapPath, { name: 'app.db' });
+    // 品牌图标（工作台自定义上传图标，跨端同步 + 纳入备份）
+    const brandIcon = path.join(config.dataDir(), 'brand-icon.png');
+    if (fs.existsSync(brandIcon)) {
+      archive.file(brandIcon, { name: 'brand-icon.png' });
+    }
     // 附件全量（含第二个卷 /files，不会漏，AC-7.11）
     if (fs.existsSync(root)) {
       archive.directory(root, 'files');
@@ -244,6 +249,16 @@ async function restoreFromBuffer(db, buffer, { targetRoot } = {}) {
 
     // 抽查附件文件真实存在（AC-7.5）
     const attCount = ndb.prepare('SELECT COUNT(*) c FROM attachments').get().c;
+
+    // 品牌图标 + 名字：随备份一起恢复（工作台跨端一致）
+    const srcIcon = path.join(extDir, 'brand-icon.png');
+    if (fs.existsSync(srcIcon)) {
+      fs.copyFileSync(srcIcon, path.join(config.dataDir(), 'brand-icon.png'));
+    }
+    const cfgBackup = JSON.parse(fs.readFileSync(path.join(extDir, 'config.json'), 'utf8'));
+    if (cfgBackup && typeof cfgBackup.brandName === 'string') {
+      config.save({ brandName: cfgBackup.brandName.slice(0, 16) });
+    }
 
     cleanup(tmpDir);
     return { counts, attachments: attCount, protection };

@@ -14,6 +14,7 @@ const DEFAULTS = {
   displayUnit: 'wan',                            // wan | yuan
   passwordHash: null,                            // null = 未初始化
   passwordSetAt: null,
+  brandName: '',                                 // 工作台自定义名字（空 = 默认「工作台」）
 };
 
 let cache = null;

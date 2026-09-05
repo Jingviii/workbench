@@ -203,6 +203,16 @@ const routes = async (app) => {
     return { ok: true };
   });
 
+  // 工作台自定义名称（跨设备同步，存服务器 config.json）
+  app.get('/api/settings/brand-name', async () => {
+    return { name: String(config.load().brandName || '').trim() };
+  });
+  app.put('/api/settings/brand-name', async (req, reply) => {
+    const name = String((req.body || {}).name || '').trim().slice(0, 16);
+    config.save({ brandName: name });
+    return { ok: true, name };
+  });
+
   // ---------- 附件路径配置（FR-SET-11/13） ----------
   app.get('/api/settings/attach-root', async () => {
     const cfg = config.load();
