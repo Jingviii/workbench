@@ -65,14 +65,16 @@ function freeBytes(dir) {
 
 /**
  * 创建备份。返回 { filename, counts }
+ * destDir 可指定备份写入目录（默认数据目录下的 backups，主备份）；keep 为该目录内同标签保留份数
  */
-async function createBackup(db, { label = 'backup' } = {}) {
-  ensureBackupsDir();
+async function createBackup(db, { label = 'backup', destDir, keep = KEEP } = {}) {
+  const dir = destDir || backupsDir();
+  fs.mkdirSync(dir, { recursive: true });
   const root = filesLib.configuredRoot();
   const counts = tableCounts(db);
   const estSize = attachBytes(root) + 5 * 1024 * 1024;
 
-  const free = freeBytes(backupsDir());
+  const free = freeBytes(dir);
   if (free !== null && free < estSize) {
     const err = new Error('备份目标空间不足，请清理后再试');
     err.code = 'NO_SPACE';
@@ -80,7 +82,7 @@ async function createBackup(db, { label = 'backup' } = {}) {
   }
 
   const filename = `${label}-${ts()}.zip`;
-  const outPath = backupPath(filename);
+  const outPath = path.join(dir, filename);
   const tmpPath = outPath + '.part';
 
   // 1. 在线快照（一致性保证）
@@ -119,7 +121,7 @@ async function createBackup(db, { label = 'backup' } = {}) {
   fs.renameSync(tmpPath, outPath);
   try { fs.unlinkSync(snapPath); } catch { /* ignore */ }
 
-  prune(db);
+  prune(dir, keep);
   return { filename, path: outPath, counts };
 }
 
@@ -129,17 +131,24 @@ function labelOf(name) {
   return m ? m[1] : 'backup';
 }
 
-/** 自动/手动备份各自保留最近 10 份（AC-7.10），互不挤占 */
-function prune() {
+/** 自动/手动备份各自保留最近 keep 份（主目录默认 10，AC-7.10），互不挤占 */
+function prune(dir = backupsDir(), keep = KEEP) {
   const groups = new Map();
-  for (const f of listBackups()) {
-    const key = labelOf(f.name);
+  const all = (() => {
+    try { return fs.existsSync(dir) ? fs.readdirSync(dir) : []; } catch { return []; }
+  })();
+  for (const name of all) {
+    if (!name.endsWith('.zip')) continue;
+    const key = labelOf(name);
     if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(f);
+    const p = path.join(dir, name);
+    let mtime = 0;
+    try { mtime = fs.statSync(p).mtimeMs; } catch { continue; }
+    groups.get(key).push({ name, mtime, path: p });
   }
   for (const files of groups.values()) {
     files.sort((a, b) => b.mtime - a.mtime);
-    for (const f of files.slice(KEEP)) {
+    for (const f of files.slice(keep)) {
       try { fs.unlinkSync(f.path); } catch { /* ignore */ }
     }
   }
