@@ -1168,6 +1168,8 @@ html[data-mode="dark"] .dict-btn:hover:not([disabled]) {
 /* ===========================================================
    19. 响应式：手机 <768 保持原紧凑；平板 768~1023 折中
    =========================================================== */
+/* 台账筛选条：桌面换行；手机端横向滑动（见下方媒体查询） */
+.ledger-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
 @media (max-width: 767px) {
   /* 顶栏：隐藏品牌文字（显小），搜索更小 */
   :root { --topbar-h: 56px; --view-pad: 14px; --card-pad: 16px; }
@@ -1290,6 +1292,12 @@ html[data-mode="dark"] .dict-btn:hover:not([disabled]) {
   /* 卡片头部按钮组/筛选组在窄屏换行，避免溢出 */
   .card-head > div { flex-wrap: wrap; row-gap: 6px; }
   .board-cat { margin-bottom: 18px; }
+  /* 台账筛选：手机上一行横向滑动，避免纵向堆叠占太多高度 */
+  .ledger-filters {
+    flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch;
+    margin-bottom: 4px; padding-bottom: 6px;
+  }
+  .ledger-filters > * { flex: none; }
   /* 表格转卡片更紧凑，避免一列占掉大半屏 */
   table.table tr { padding: 2px 0; margin-bottom: 8px; }
   table.table td { padding: 5px 12px; font-size: 13px; gap: 8px; }

@@ -697,7 +697,7 @@ function renderFees(el, p, d) {
           <button class="btn btn-sm" data-upload>上传任意文件</button>
         </span>
       </div>
-      <div style="font-size:12px;color:var(--text-3);margin-bottom:8px">不限格式（PDF / 图片 / Word / Excel / 压缩包等均可，单文件 ≤ 50MB）</div>
+      <div style="font-size:12px;color:var(--text-3);margin-bottom:8px">不限格式、不限大小（PDF / 图片 / Word / Excel / 压缩包等均可；分类可直接点标签选择）</div>
       <div class="table-wrap"><table class="table"><thead><tr><th>文件</th><th>分类</th><th>大小</th><th></th></tr></thead>
       <tbody>${atts || '<tr><td colspan="4"><div class="empty">暂无附件</div></td></tr>'}</tbody></table></div>
     </div>

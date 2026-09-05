@@ -66,7 +66,7 @@ export function render(viewEl) {
 
   // 筛选条只对「列表」有效；看板用自己的分类、已完结用归档，避免两者冲突
   const filtersHtml = q.view === 'list' ? `
-      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+      <div class="ledger-filters">
         <select class="input" data-filter="status" style="width:auto;min-height:36px">
           ${options('project_status', q.status, '状态：全部')}
         </select>
@@ -77,8 +77,8 @@ export function render(viewEl) {
           <option value="">来源：全部</option>
           ${(state.projects.sources || []).map((s) => `<option value="${esc(s)}"${q.source === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}
         </select>
-        <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-filter="unpaid" ${q.unpaid ? 'checked' : ''}>有未收款</label>
-        <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-filter="missing" ${q.missing ? 'checked' : ''}>缺资料</label>
+        <label style="display:flex;align-items:center;gap:4px;white-space:nowrap"><input type="checkbox" data-filter="unpaid" ${q.unpaid ? 'checked' : ''}>有未收款</label>
+        <label style="display:flex;align-items:center;gap:4px;white-space:nowrap"><input type="checkbox" data-filter="missing" ${q.missing ? 'checked' : ''}>缺资料</label>
         <select class="input" data-filter="alert" style="width:auto;min-height:36px" title="超期预警筛选">
           <option value=""${!q.alert ? ' selected' : ''}>超期：全部</option>
           <option value="7d"${q.alert === '7d' ? ' selected' : ''}>7天及7天内</option>
