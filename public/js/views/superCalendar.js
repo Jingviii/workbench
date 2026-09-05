@@ -250,8 +250,12 @@ function openModal(viewEl, ev = null, presetType = null) {
   const closeModal = () => { slot.innerHTML = ''; };
   slot.querySelector('#modalClose').addEventListener('click', closeModal);
   slot.querySelector('#modalCancel').addEventListener('click', closeModal);
-  slot.querySelector('#lifeModal').addEventListener('click', (e) => {
-    if (e.target.id === 'lifeModal') closeModal();
+  // 点遮罩关闭：仅当"按下和松开都在遮罩（外部）"才关闭；在框内按下拖到框外不关
+  let downInside = false;
+  const lifeModal = slot.querySelector('#lifeModal');
+  lifeModal.addEventListener('pointerdown', (e) => { downInside = e.target !== e.currentTarget; });
+  lifeModal.addEventListener('click', (e) => {
+    if (e.target.id === 'lifeModal' && !downInside) closeModal();
   });
 
   // 分类下拉：选「新建分类」时显示输入框

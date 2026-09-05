@@ -30,14 +30,15 @@ export function render(viewEl, params) {
   // ---- 菜单合并：backup/import →「数据」(data)；storage/account →「账号与存储」(account)
   //           dict、recycle 保持不变。旧链接名做兼容映射。
   const LEGACY_MAP = { backup: 'data', import: 'data', storage: 'account' };
-  let section = params.section || 'data';
+  let section = params.section || 'theme';
   if (LEGACY_MAP[section]) section = LEGACY_MAP[section];
 
   const nav = [
-    ['data',    '数据',         '备份 · 恢复 · 导入 · 示例数据'],
-    ['account', '账号与存储',   '主题 / 密码 / 存储用量 / 附件路径'],
-    ['dict',    '字典设置',     '下拉值 · 模板 · 分类 · 单位'],
-    ['recycle', '回收站',       '30 天内的已删除项目'],
+    ['theme',   '界面主题', '自定义配色 · 明暗偏好'],
+    ['dict',    '字典',     '下拉值 · 模板 · 分类 · 单位'],
+    ['data',    '数据',     '备份 · 恢复 · 导入 · 示例数据'],
+    ['account', '账号与储存', '密码 · 存储用量 · 附件路径'],
+    ['recycle', '回收站',   '30 天内的已删除项目'],
   ];
 
   // ---------- 用"字符串先组装 + 一次性写入 + 真实 DOM 再渲染事件"的策略 ----------
@@ -52,7 +53,8 @@ export function render(viewEl, params) {
 
   // 1) 先 capture 每个 section 的 body HTML（用于测试桩 fakeEl 的一次性断言）
   let bodyHTML;
-  if (section === 'dict')    bodyHTML = captureHTML(renderDict);
+  if (section === 'theme')   bodyHTML = captureHTML(renderTheme);
+  else if (section === 'dict')    bodyHTML = captureHTML(renderDict);
   else if (section === 'account') bodyHTML = captureHTML(renderAccountAndStorage);
   else if (section === 'recycle') bodyHTML = captureHTML(renderRecycle);
   else                           bodyHTML = captureHTML(renderData);
@@ -63,7 +65,8 @@ export function render(viewEl, params) {
   // 3) 真实 DOM：取真实 settingsBody 再渲染一次 → 事件绑定落在真实节点上
   const bodyEl = viewEl.querySelector && viewEl.querySelector('#settingsBody');
   if (bodyEl && isDomNode(bodyEl)) {
-    if (section === 'dict')    renderDict(bodyEl);
+    if (section === 'theme')   renderTheme(bodyEl);
+    else if (section === 'dict')    renderDict(bodyEl);
     else if (section === 'account') renderAccountAndStorage(bodyEl);
     else if (section === 'recycle') renderRecycle(bodyEl);
     else                           renderData(bodyEl);
@@ -107,7 +110,7 @@ function renderAccountAndStorage(el) {
   const htmlStorage = captureHTML(renderStorage);
 
   el.innerHTML = `
-    <div class="section-title"><h2>账号设置</h2><span class="subtitle">界面偏好 · 登录密码</span></div>
+    <div class="section-title"><h2>账号设置</h2><span class="subtitle">登录密码</span></div>
     <section class="__slot" data-slot="account">${htmlAccount}</section>
     <div class="section-title" style="margin-top:28px"><h2>存储与附件</h2><span class="subtitle">用量统计 · 附件目录迁移</span></div>
     <section class="__slot" data-slot="storage">${htmlStorage}</section>
@@ -221,7 +224,10 @@ function renderBackup(el) {
 const DICT_CATS = [
   ['project_type',   '项目类型',       '新建/编辑项目、台账筛选、金额模式、默认资料模板'],
   ['project_status', '项目状态',       '项目状态下拉、看板列、筛选'],
-  ['stage_tpl',      '阶段模板',       '项目阶段流程、看板列、导入模板的「XX完成日期」列'],
+  ['stage_tpl',      '阶段模板（自定义）', '自定义其他项目的阶段流程、看板列'],
+  ['stage_tpl_compile', '编制阶段',       '编制项目（类型含「编制」）的阶段流程、看板列'],
+  ['stage_tpl_audit', '审核阶段',         '审核项目（类型含「审核」）的阶段流程、看板列'],
+  ['stage_tpl_custom','自定义阶段',       '无编制/审核标识项目的阶段流程、看板列'],
   ['major_type',     '专业类别',       '其他专业经办的专业类别'],
   ['doc_tpl_budget', '预算类默认资料', '新建类型名含「预算」的项目时自动放入'],
   ['doc_tpl_settle', '结算类默认资料', '新建类型名含「结算」的项目时自动放入'],
@@ -244,10 +250,13 @@ function renderDict(el) {
       ${DICT_CATS.map(([cat, label, hint]) => {
         const list = (state.dicts[cat] || []);
         const rows = list.map((x, i, arr) => `
-          <div class="dict-row">
+          <div class="dict-row" draggable="true" data-cat="${cat}" data-id="${x.id}">
             <span class="dict-idx">${i + 1}</span>
             <span class="dict-value" title="${esc(x.value)}">${esc(x.value)}</span>
             <div class="dict-actions">
+              <button class="dict-btn"  data-topdict="${x.id}" title="置顶" ${i === 0 ? 'disabled' : ''}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 3l4 5h-3v8h-2V8H8l4-5z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 19h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+              </button>
               <button class="dict-btn"  data-editdict="${x.id}" title="修改">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </button>
@@ -317,6 +326,39 @@ function renderDict(el) {
       await ensureDicts(true); reload();
     } catch (e) { err(e.message); }
   }));
+
+  // 一键置顶
+  el.querySelectorAll('[data-topdict]').forEach((b) => b.addEventListener('click', async () => {
+    try {
+      await api(`/api/dict/${b.dataset.topdict}/top`, { method: 'POST' });
+      await ensureDicts(true); reload();
+    } catch (e) { err(e.message); }
+  }));
+
+  // 拖动排序（在同类别的 dict-list 内拖动）
+  let dragCat = null, dragId = null;
+  el.querySelectorAll('.dict-row').forEach((row) => {
+    row.addEventListener('dragstart', () => { dragCat = row.dataset.cat; dragId = Number(row.dataset.id); row.classList.add('dragging'); });
+    row.addEventListener('dragend', () => row.classList.remove('dragging'));
+    row.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); row.classList.add('drag-over'); });
+    row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+    row.addEventListener('drop', async (e) => {
+      e.preventDefault(); e.stopPropagation(); row.classList.remove('drag-over');
+      if (!dragCat || dragId == null || dragCat !== row.dataset.cat || Number(row.dataset.id) === dragId) return;
+      const list = row.parentElement;
+      const from = [...list.querySelectorAll('.dict-row')].find((r) => Number(r.dataset.id) === dragId);
+      const to = row;
+      if (!from || from === to) return;
+      // 依据拖放目标在源元素之前/之后决定插入位置（Node 常量：preceding=2）
+      list.insertBefore(from, (to.compareDocumentPosition(from) & 2) ? to.nextSibling : to);
+      const ids = [...list.querySelectorAll('.dict-row')].map((r) => Number(r.dataset.id));
+      const cat = dragCat; dragCat = null; dragId = null;
+      try {
+        await api('/api/dict/reorder', { method: 'POST', body: { category: cat, ids } });
+        await ensureDicts(true); reload();
+      } catch (e2) { err(e2.message); reload(); }
+    });
+  });
 
   const add = async (cat) => {
     const inp = el.querySelector(`[data-addinput="${cat}"]`);
@@ -450,7 +492,8 @@ async function renderRecycle(el) {
 }
 
 // ---------- 账号 ----------
-function renderAccount(el) {
+// ---------- 独立的「界面主题」面板（单列使用） ----------
+function renderTheme(el) {
   // 测试/SSR 环境可能没有 localStorage，做兼容兜底
   const safeStorage = (typeof localStorage !== 'undefined') ? localStorage : { getItem: () => null };
   const currentTheme = safeStorage.getItem('theme') || 'paper';
@@ -485,7 +528,18 @@ function renderAccount(el) {
       </button>
     </div>`;
 
+  // 顶栏品牌：自定义名字 + 图标（持久化 localStorage）
+  const BRAND_ICON_LABELS = { brief: '公文包', book: '书', star: '星标', chart: '图表', bolt: '闪电', shield: '盾牌' };
+  const brandIcons = (window.__zj && window.__zj.BRAND_ICONS) ? window.__zj.BRAND_ICONS : {};
+  const currentBrandName = (localStorage.getItem('brandName') || '').trim() || '工作台';
+  const currentBrandIcon = localStorage.getItem('brandIcon') || 'brief';
+  const brandIconBtns = Object.keys(brandIcons).length
+    ? Object.entries(brandIcons).map(([id, svg]) => `
+        <button class="brand-icon ${id === currentBrandIcon ? 'is-active' : ''}" data-bicon="${id}" title="${BRAND_ICON_LABELS[id] || id}">${svg}</button>`).join('')
+    : '';
+
   el.innerHTML = `
+    <div class="section-title"><h2>界面主题</h2><span class="subtitle">自定义配色 · 明暗模式</span></div>
     <div class="card">
       <div class="card-head"><h2>界面主题</h2></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px">
@@ -494,13 +548,89 @@ function renderAccount(el) {
       </div>
       <div class="theme-grid">${themeCards}</div>
     </div>
-
-    <div class="card">
-      <div class="card-head"><h2>修改密码</h2></div>
-      <div class="form-row"><label>原密码</label><input id="oldPw" class="input" type="password" autocomplete="current-password"></div>
-      <div class="form-row"><label>新密码（至少 8 位）</label><input id="newPw" class="input" type="password" autocomplete="new-password"></div>
-      <button class="btn btn-primary" id="savePw">保存</button>
+    <div class="card" style="margin-top:20px">
+      <div class="card-head"><h2>命名你的工作台</h2></div>
+      <p style="color:var(--text-2);font-size:13px;margin:0 0 12px">自定义顶栏左侧的图标与名字，修改后即时生效并记住。可上传一张自定义图片作为图标。</p>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <div class="brand-mark brand-mark-preview" id="brandPreview" aria-hidden="true"></div>
+        <input id="brandName" class="input" maxlength="16" placeholder="工作台名字" value="${esc(currentBrandName)}" style="max-width:240px">
+        <button class="btn btn-primary btn-sm" id="saveBrand">保存名字</button>
+        <input type="file" id="brandFileInput" accept="image/*" class="hidden">
+        <button class="btn btn-sm" id="pickBrandImage">上传图标</button>
+        <button class="btn btn-sm" id="clearBrandImage" title="清除自定义图片，恢复预设图标">恢复预设</button>
+      </div>
+      <div class="brand-icons" style="margin-top:14px">${brandIconBtns}</div>
     </div>`;
+
+  // 预览渲染：从服务器取自定义图标，取不到则显示预设图标
+  const preview = el.querySelector('#brandPreview');
+  const applyBrandTop = () => { if (window.__zj && window.__zj.applyBrand) window.__zj.applyBrand(); };
+  const renderPreview = () => {
+    preview.classList.remove('has-image');
+    preview.style.backgroundImage = '';
+    const id = localStorage.getItem('brandIcon') || 'brief';
+    preview.innerHTML = (brandIcons[id] || brandIcons.brief || '');
+    fetch(`/api/settings/brand-icon?t=${Date.now()}`, { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('no-custom-icon'))))
+      .then((blob) => {
+        preview.classList.add('has-image');
+        preview.style.backgroundImage = `url(${URL.createObjectURL(blob)})`;
+        preview.innerHTML = '';
+      })
+      .catch(() => {});
+  };
+  renderPreview();
+
+  // 名字：保存持久化
+  const saveBrand = () => {
+    const v = (el.querySelector('#brandName').value || '').trim() || '工作台';
+    localStorage.setItem('brandName', v);
+    applyBrandTop();
+    toast('工作台名字已更新');
+  };
+  el.querySelector('#saveBrand').addEventListener('click', saveBrand);
+
+  // 上传图标：先本地裁剪/缩放，再传服务器（跨设备持久化，多次上传覆盖旧图）
+  const fi = el.querySelector('#brandFileInput');
+  el.querySelector('#pickBrandImage').addEventListener('click', () => fi.click());
+  fi.addEventListener('change', () => {
+    const file = fi.files && fi.files[0];
+    fi.value = '';
+    if (!file) return;
+    if (!/^image\//.test(file.type)) { err('请选择图片文件'); return; }
+    if (file.size > 15 * 1024 * 1024) { err('图片请控制在 15MB 以内'); return; }
+    const reader = new FileReader();
+    reader.onload = () => openBrandCrop(reader.result, async (dataURL) => {
+      try {
+        const blob = await (await fetch(dataURL)).blob();
+        const fd = new FormData();
+        fd.append('file', blob, 'brand-icon.png');
+        await api('/api/settings/brand-icon', { method: 'PUT', formData: fd });
+        toast('图标已上传，跨设备同步');
+        applyBrandTop(); renderPreview();
+      } catch (e) { err(e.message); }
+    });
+    reader.onerror = () => err('图片读取失败');
+    reader.readAsDataURL(file);
+  });
+
+  // 恢复预设：删除服务器图 + 用当前预设
+  el.querySelector('#clearBrandImage').addEventListener('click', async () => {
+    try { await api('/api/settings/brand-icon', { method: 'DELETE' }); } catch { /* ignore */ }
+    applyBrandTop(); renderPreview();
+    toast('已恢复预设图标');
+  });
+
+  // 预设图标选择：切换预设并清除服务器自定义图
+  el.querySelectorAll('[data-bicon]').forEach((b) => b.addEventListener('click', async () => {
+    const iconId = b.dataset.bicon;
+    localStorage.setItem('brandIcon', iconId);
+    try { await api('/api/settings/brand-icon', { method: 'DELETE' }); } catch { /* ignore */ }
+    el.querySelectorAll('[data-bicon]').forEach((x) => x.classList.toggle('is-active', x === b));
+    renderPreview();
+    applyBrandTop();
+    toast('已切换预设图标');
+  }));
 
   // 主题切换
   el.querySelectorAll('input[name="theme"]').forEach((radio) => radio.addEventListener('change', (e) => {
@@ -516,6 +646,94 @@ function renderAccount(el) {
     if (window.__zj && window.__zj.applyMode) window.__zj.applyMode(b.dataset.mode);
     el.querySelectorAll('.mode-seg-btn').forEach((x) => x.classList.toggle('is-active', x === b));
   }));
+}
+
+// ---------- 图片裁剪弹窗：上传图标前可缩放/拖动选裁剪框 → 输出正方形 PNG ----------
+function openBrandCrop(src, onCrop) {
+  const B = 220;    // 裁剪框逻辑边长（CSS px）
+  const OUT = 256;  // 输出图标边长（px），顶栏显示 22px，足够清晰
+  const img = new Image();
+  img.onload = () => {
+    const W = img.naturalWidth, H = img.naturalHeight;
+    const scale0 = Math.max(B / W, B / H);   // 初始"覆盖"整框
+    let zoom = 1, ox = 0, oy = 0;
+    let dragging = false, sx = 0, sy = 0;
+    const clamp = () => {
+      const dw = W * scale0 * zoom, dh = H * scale0 * zoom;
+      ox = Math.max(B - dw, Math.min(0, ox));   // 图片始终盖满裁剪框
+      oy = Math.max(B - dh, Math.min(0, oy));
+    };
+    const recenter = () => { ox = (B - W * scale0 * zoom) / 2; oy = (B - H * scale0 * zoom) / 2; clamp(); };
+    recenter();
+
+    let panel, imgEl, slider, label;
+    const applyView = () => {
+      const dw = W * scale0 * zoom, dh = H * scale0 * zoom;
+      panel.style.width = dw + 'px'; panel.style.height = dh + 'px';
+      panel.style.transform = `translate(${ox}px,${oy}px)`;
+      imgEl.style.width = dw + 'px'; imgEl.style.height = dh + 'px';
+      label.textContent = Math.round(zoom * 100) + '%';
+      slider.value = zoom;
+    };
+
+    openModal({
+      title: '裁剪工作台图标',
+      body: `
+        <div class="brand-crop-box" id="cropBox">
+          <div class="brand-crop-panel" id="cropPanel"><img id="cropImg" alt=""></div>
+        </div>
+        <div class="brand-crop-ctrl">
+          <button class="btn btn-sm" data-cz="-1">缩小</button>
+          <input type="range" id="cropZoom" min="1" max="4" step="0.1" value="1">
+          <span id="cropZoomLabel" style="font-variant-numeric:tabular-nums;min-width:44px;text-align:center">100%</span>
+          <button class="btn btn-sm" data-cz="1">放大</button>
+        </div>
+        <p style="color:var(--text-3);font-size:12px;margin:8px 0 0;text-align:center">拖动图片调整位置，放大/缩小调整取景范围</p>`,
+      footer: [
+        { text: '取消', class: '' },
+        { text: '裁剪并上传', class: 'btn-primary', onClick: (close) => {
+            const dispScale = scale0 * zoom;              // CSS px / 图片px
+            const sw = B / dispScale, sh = B / dispScale; // 取景范围（图片px）
+            const srcX = -ox / dispScale, srcY = -oy / dispScale;
+            const c = document.createElement('canvas'); c.width = OUT; c.height = OUT;
+            c.getContext('2d').drawImage(img, srcX, srcY, sw, sh, 0, 0, OUT, OUT);
+            close();
+            onCrop(c.toDataURL('image/png'));
+          } },
+      ],
+      onMount: (el) => {
+        panel = el.querySelector('#cropPanel');
+        imgEl = el.querySelector('#cropImg');
+        slider = el.querySelector('#cropZoom');
+        label = el.querySelector('#cropZoomLabel');
+        imgEl.src = src;
+        const box = el.querySelector('#cropBox');
+        const setZoom = (z) => { zoom = Math.min(4, Math.max(1, z)); applyView(); };
+        slider.addEventListener('input', () => setZoom(Number(slider.value)));
+        el.querySelectorAll('[data-cz]').forEach((b) => b.addEventListener('click', () => setZoom(zoom + Number(b.dataset.cz) * 0.2)));
+        box.addEventListener('wheel', (e) => { e.preventDefault(); setZoom(zoom + (e.deltaY < 0 ? 0.1 : -0.1)); }, { passive: false });
+        box.addEventListener('pointerdown', (e) => {
+          dragging = true; sx = e.clientX - ox; sy = e.clientY - oy;
+          box.setPointerCapture(e.pointerId);
+        });
+        box.addEventListener('pointermove', (e) => { if (!dragging) return; ox = e.clientX - sx; oy = e.clientY - sy; clamp(); applyView(); });
+        box.addEventListener('pointerup', () => { dragging = false; });
+        applyView();
+      },
+    });
+  };
+  img.src = src;
+}
+
+// ---------- 账号设置（密码） ----------
+function renderAccount(el) {
+  el.innerHTML = `
+    <div class="card">
+      <div class="card-head"><h2>修改密码</h2></div>
+      <div class="form-row"><label>原密码</label><input id="oldPw" class="input" type="password" autocomplete="current-password"></div>
+      <div class="form-row"><label>新密码（至少 8 位）</label><input id="newPw" class="input" type="password" autocomplete="new-password"></div>
+      <button class="btn btn-primary" id="savePw">保存</button>
+    </div>`;
 
   el.querySelector('#savePw').addEventListener('click', async () => {
     try {

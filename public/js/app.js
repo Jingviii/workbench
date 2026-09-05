@@ -9,6 +9,7 @@ import { state } from './state.js';
 import { icon, hydrateIcons } from './icons.js';
 import { qs, qsa, delegate } from './util/dom.js';
 import { today } from './util/date.js';
+import { solar2lunar } from './util/lunar.js';
 import { parseHash } from './router.js';
 import { toast } from './components/toast.js';
 
@@ -119,9 +120,49 @@ export function toggleMode() {
   applyMode(cur === 'dark' ? 'light' : 'dark');
 }
 
+// ---- 顶部工作台品牌：自定义图标 + 名字（持久化到 localStorage） ----
+// 注：图标只画"字形"（currentColor），发色由 .brand-mark 的背景色提供，
+// 避免做成白色方块导致字形白底看不见、切换后看不出变化。
+const BRAND_ICONS = {
+  brief:   '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6 8h2V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2h2a2 2 0 0 1 2 2v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V10a2 2 0 0 1 2-2zm3-2v2h6V6a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1z" fill="currentColor"/></svg>',
+  book:    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 6.5C10.4 5 8.4 4.3 6.3 4.7L5 5v15.3l1.3-.4C8.4 19.4 10.4 20 12 21.5c1.6-1.5 3.6-2.1 5.7-1.7l1.3.4V5l-1.3-.3C15.6 4.3 13.6 5 12 6.5z" fill="currentColor"/></svg>',
+  star:    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.2 1 5.8L12 17l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5z" fill="currentColor"/></svg>',
+  chart:   '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 14h3v6H4v-6zm7-6h3v12h-3V8zm7-3h3v15h-3V5zM3 20h18v2H3z" fill="currentColor"/></svg>',
+  bolt:    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M13 3L5 14h5l-2 7 9-12h-6l2-6z" fill="currentColor"/></svg>',
+  shield:  '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6l7-3z" fill="currentColor"/></svg>',
+};
+
+export function applyBrand() {
+  const name = (localStorage.getItem('brandName') || '').trim() || '工作台';
+  const text = qs('#brandText');
+  if (text) text.textContent = name;
+  const mark = qs('#brandMark');
+  if (!mark) return;
+  // 先显示预设图标兜底，再异步加载服务器上的自定义图标（跨设备持久化）
+  const iconId = localStorage.getItem('brandIcon') || 'brief';
+  mark.classList.remove('has-image');
+  mark.style.backgroundImage = '';
+  mark.innerHTML = BRAND_ICONS[iconId] || BRAND_ICONS.brief;
+  fetch(`/api/settings/brand-icon?t=${Date.now()}`, { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('no-custom-icon'))))
+    .then((blob) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        if (!reader.result) return;
+        mark.classList.add('has-image');
+        mark.style.backgroundImage = `url(${reader.result})`;
+        mark.innerHTML = '';
+      };
+      reader.readAsDataURL(blob);
+    })
+    .catch(() => {});
+}
+
 window.__zj.applyTheme = applyTheme;
 window.__zj.applyMode  = applyMode;
 window.__zj.toggleMode = toggleMode;
+window.__zj.applyBrand = applyBrand;
+window.__zj.BRAND_ICONS = BRAND_ICONS;
 
 /** 导航：先按需加载数据，再渲染 */
 async function navigate() {
@@ -214,6 +255,7 @@ async function init() {
   qsa('[data-ic]').forEach((el) => { el.innerHTML = icon(el.dataset.ic); });
   qs('#menuBtn').innerHTML = icon('menu');
   qs('#logoutBtn').innerHTML = icon('logout');
+  applyBrand();   // 顶栏自定义图标 + 名字
 
   const st = await api('/api/auth/status').catch(() => ({ initialized: false }));
   state.initialized = st.initialized;
@@ -245,6 +287,23 @@ async function init() {
   // 明/暗模式切换（顶栏按钮；图标靠 html[data-mode] 选择器自动切换）
   const modeBtn = qs('#modeToggle');
   if (modeBtn) modeBtn.addEventListener('click', toggleMode);
+
+  // 顶栏日期 / 农历（上下两行，跨分钟后仍一致，故每 30s 刷一次）
+  const clockEl = qs('#topClock');
+  if (clockEl) {
+    const updateClock = () => {
+      const d = new Date();
+      const wk = '日一二三四五六'[d.getDay()];
+      const p = (n) => String(n).padStart(2, '0');
+      const solar = `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} 周${wk} ${p(d.getHours())}:${p(d.getMinutes())}`;
+      const lu = solar2lunar(d.getFullYear(), d.getMonth() + 1, d.getDate());
+      const lunar = lu ? `${lu.cnYear}${lu.zodiac}年 ${lu.cnMonth}${lu.cnDay}` : '';
+      clockEl.querySelector('.tc-solar').textContent = solar;
+      clockEl.querySelector('.tc-lunar').textContent = lunar;
+    };
+    updateClock();
+    setInterval(updateClock, 30000);
+  }
 
   // 移动端侧边栏
   qs('#menuBtn').addEventListener('click', () => qs('#sidebar').classList.toggle('open'));

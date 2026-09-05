@@ -28,7 +28,13 @@ export function openModal({ title, body = '', onMount, footer = [] }) {
   const foot = mask.querySelector('.modal-foot');
 
   const close = () => mask.remove();
-  mask.addEventListener('click', (e) => { if (e.target === mask) close(); });
+  // 只在外层空白处"点一下"才关闭；若按下时点在弹窗内、拖到窗外松手，
+  // 不当作关闭（避免拖拽/选文字时误关弹窗）
+  let downInside = false;
+  mask.addEventListener('pointerdown', (e) => { downInside = e.target !== mask; });
+  mask.addEventListener('click', (e) => {
+    if (e.target === mask && !downInside) close();
+  });
   mask.querySelector('[data-close]').addEventListener('click', close);
 
   for (const f of footer) {

@@ -145,6 +145,64 @@ const routes = async (app) => {
     return { ok: true, moved: true };
   });
 
+  // 字典项一键置顶（需求：移到同类别的队首）
+  app.post('/api/dict/:id/top', async (req, reply) => {
+    const id = Number(req.params.id);
+    const row = app.db.prepare(`SELECT * FROM dict_items WHERE id=?`).get(id);
+    if (!row) return reply.code(404).send({ error: '字典项不存在' });
+    const list = app.db.prepare(`SELECT id FROM dict_items WHERE category=? ORDER BY sort_order, id`).all(row.category);
+    const cur = list; const idx = cur.findIndex((x) => x.id === id);
+    if (idx <= 0) return { ok: true, moved: false };
+    const reordered = [cur[idx], ...cur.slice(0, idx), ...cur.slice(idx + 1)];
+    const upd = app.db.prepare(`UPDATE dict_items SET sort_order=? WHERE id=?`);
+    app.db.transaction(() => { reordered.forEach((x, i) => upd.run(i, x.id)); })();
+    return { ok: true, moved: true };
+  });
+
+  // 字典项拖动排序（需求：按 ids 顺序批量重写同类别的 sort_order）
+  app.post('/api/dict/reorder', async (req, reply) => {
+    const b = req.body || {};
+    const ids = Array.isArray(b.ids) ? b.ids.map(Number) : [];
+    if (!b.category || !ids.length) return reply.code(400).send({ error: '参数不完整' });
+    // 只允许重排确实属于该类别的项
+    const allowed = app.db.prepare(`SELECT id FROM dict_items WHERE category=?`).all(b.category)
+      .map((x) => x.id);
+    const okIds = ids.filter((id) => allowed.includes(id));
+    if (okIds.length !== ids.length) return reply.code(400).send({ error: '包含不属于该类别的字典项' });
+    const upd = app.db.prepare(`UPDATE dict_items SET sort_order=? WHERE id=?`);
+    app.db.transaction(() => { okIds.forEach((id, i) => upd.run(i, id)); })();
+    return { ok: true, count: okIds.length };
+  });
+
+  // ---------- 工作台品牌图标（跨设备持久化，存服务器数据目录） ----------
+  const BRAND_ICON_PATH = () => path.join(config.dataDir(), 'brand-icon.png');
+  app.get('/api/settings/brand-icon', async (req, reply) => {
+    const p = BRAND_ICON_PATH();
+    if (!fs.existsSync(p)) return reply.code(404).send({ error: '未设置自定义图标' });
+    // no-store：各端每次刷新都重取，保证跨设备看到最新图标
+    return reply.type('image/png').header('Cache-Control', 'no-store').send(fs.createReadStream(p));
+  });
+  app.put('/api/settings/brand-icon', async (req, reply) => {
+    try {
+      const part = await req.file();
+      if (!part) return reply.code(400).send({ error: '未收到文件' });
+      const chunks = [];
+      for await (const chunk of part.file) chunks.push(chunk);
+      const buf = Buffer.concat(chunks);
+      if (buf.length === 0) return reply.code(400).send({ error: '文件为空' });
+      if (buf.length > 2 * 1024 * 1024) return reply.code(400).send({ error: '图片请控制在 2MB 以内' });
+      fs.writeFileSync(BRAND_ICON_PATH(), buf);   // 直接覆盖旧图，无需清理
+      return { ok: true };
+    } catch (e) {
+      return reply.code(500).send({ error: '上传失败：' + e.message });
+    }
+  });
+  app.delete('/api/settings/brand-icon', async () => {
+    const p = BRAND_ICON_PATH();
+    if (fs.existsSync(p)) fs.unlinkSync(p);
+    return { ok: true };
+  });
+
   // ---------- 附件路径配置（FR-SET-11/13） ----------
   app.get('/api/settings/attach-root', async () => {
     const cfg = config.load();

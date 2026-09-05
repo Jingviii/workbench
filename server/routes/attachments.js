@@ -24,23 +24,24 @@ const routes = async (app) => {
     const results = [];
     for await (const part of req.parts()) {
       if (part.type !== 'file') continue;
-      const v = filesLib.validateUpload({ filename: part.filename, size: part.file.bytesRead });
+      const v = filesLib.validateUpload({ filename: part.filename });
       if (!v.ok) { part.file.resume(); results.push({ error: v.reason }); continue; }
 
       const fileId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       const rel = filesLib.relativePath(id, d.today(), fileId, part.filename);
       const abs = filesLib.absolute(rel);
-      const chunks = [];
-      for await (const chunk of part.file) chunks.push(chunk);
-      const buf = Buffer.concat(chunks);
+      // 流式写盘（大文件不整块进内存），写后校验失控超限量则删除
+      const size = await filesLib.streamToFile(part.file, abs);
+      if (size > filesLib.MAX_SIZE) {
+        fs.unlinkSync(abs);
+        results.push({ error: '附件过大' });
+        continue;
+      }
 
-      if (buf.length > filesLib.MAX_SIZE) { results.push({ error: '单文件不超过 50MB' }); continue; }
-
-      filesLib.writeFileAtomic(abs, buf);
       const r = app.db.prepare(`INSERT INTO attachments(project_id,file_name,stored_path,file_size,file_type,category,uploaded_at)
                                 VALUES(?,?,?,?,?,?,?)`)
-        .run(id, part.filename, rel, buf.length, v.ext.slice(1), '其他', d.nowStr());
-      results.push({ id: Number(r.lastInsertRowid), file_name: part.filename, file_size: buf.length });
+        .run(id, part.filename, rel, size, v.ext.slice(1), '其他', d.nowStr());
+      results.push({ id: Number(r.lastInsertRowid), file_name: part.filename, file_size: size });
     }
     activity.log(app.db, id, 'upload', '上传附件');
     return { results };

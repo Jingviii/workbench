@@ -8,7 +8,9 @@ const path = require('node:path');
 const config = require('../config.js');
 
 const ALLOWED_EXT = ['.pdf', '.jpg', '.jpeg', '.png'];
-const MAX_SIZE = 50 * 1024 * 1024;   // 50MB（AC-6.9）
+// 附件大小：不限（放弃 50MB 硬限）。这里仅留 20GB 作为防失控硬顶，
+// 日常扫描件/压缩包远低于此，实际等于不限大小。
+const MAX_SIZE = 20 * 1024 * 1024 * 1024;   // 20GB
 
 function defaultRoot() {
   return path.join(config.dataDir(), 'files');
@@ -83,6 +85,25 @@ function writeFileAtomic(relAbsPath, buffer) {
   fs.renameSync(tmp, relAbsPath);
 }
 
+/**
+ * 流式写盘大文件：逐块写入临时文件，写完后原子改名到目标路径。
+ * 避免大文件整块进内存（Buffer.concat 会造成 OOM）。
+ * 返回实际写入的字节数。失控超限时在调用方校验并删除。
+ */
+async function streamToFile(readable, relAbsPath) {
+  const tmp = relAbsPath + '.tmp-' + Date.now();
+  fs.mkdirSync(path.dirname(tmp), { recursive: true });
+  const ws = fs.createWriteStream(tmp);
+  let size = 0;
+  for await (const chunk of readable) {
+    size += chunk.length;
+    if (!ws.write(chunk)) await new Promise((r) => ws.once('drain', r));
+  }
+  await new Promise((r) => ws.end(r));
+  fs.renameSync(tmp, relAbsPath);
+  return size;
+}
+
 function deleteFile(relPath) {
   const abs = absolute(relPath);
   if (fs.existsSync(abs)) fs.unlinkSync(abs);
@@ -90,15 +111,12 @@ function deleteFile(relPath) {
 }
 
 /**
- * 校验上传文件（AC-6.10 大小限制）
- * 说明：附件上传已放开为"任意文件类型"，不再限制 PDF/JPG/PNG
+ * 校验上传文件（AC-6.10 大小限制已放开为不限大小）
+ * 说明：附件上传已放开为"任意文件类型"，不再限制 PDF/JPG/PNG；大小不设限。
  */
-function validateUpload({ filename, size }) {
+function validateUpload({ filename }) {
   const name = sanitizeName(filename);
   if (!name || name === '.') return { ok: false, reason: '文件名无效' };
-  if (size > MAX_SIZE) {
-    return { ok: false, reason: '单文件不超过 50MB' };
-  }
   return { ok: true, ext: path.extname(name).toLowerCase() };
 }
 
@@ -175,6 +193,7 @@ module.exports = {
   sanitizeName,
   absolute,
   writeFileAtomic,
+  streamToFile,
   deleteFile,
   validateUpload,
   contentTypeOf,

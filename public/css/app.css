@@ -321,13 +321,13 @@ html[data-mode="dark"] .icon-btn:hover { background: var(--secondary); color: va
 html[data-mode="dark"] .brand-mark { color: #1F1814; }
 .brand-text { letter-spacing: 0.5px; }
 
-/* 搜索框（拟物内嵌感） */
+/* 搜索框（拟物内嵌感；收窄更轻量） */
 .search {
-  flex: 1; max-width: 520px; margin-left: 4px;
-  min-height: 40px; font-size: 14.5px;
+  flex: 1; max-width: 320px; margin-left: 6px;
+  min-height: 34px; font-size: 13px;
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius);
-  padding: 6px 16px;
+  padding: 4px 12px;
   background: var(--surface-sunken);
   color: var(--text);
   box-shadow: var(--shadow-inset);
@@ -346,9 +346,16 @@ html[data-mode="dark"] .search:focus { background: var(--card); }
 .topbar-actions {
   display: inline-flex; align-items: center; gap: 6px;
   padding-left: 8px; margin-left: auto;
-  border-left: var(--border-w) solid var(--border);
 }
 .topbar-actions .icon-btn { width: 38px; height: 38px; }
+/* 顶栏日期 / 农历（上下两行，靠右）；分隔线移到日期右侧 */
+.top-clock {
+  display: flex; flex-direction: column; align-items: flex-end;
+  line-height: 1.15; padding-right: 10px; white-space: nowrap; user-select: none;
+  border-right: var(--border-w) solid var(--border);
+}
+.top-clock .tc-solar { font-size: 12.5px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.top-clock .tc-lunar { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 #modeToggle .ic-light { display: inline-flex; }
 #modeToggle .ic-dark  { display: none; }
 html[data-mode="dark"] #modeToggle .ic-light { display: none; }
@@ -569,6 +576,15 @@ html[data-mode="dark"] .stat-card { border-color: var(--border); }
 .badge.orange { background: var(--orange-bg); color: var(--orange); border-color: var(--orange); }
 .badge.green  { background: var(--green-bg);  color: var(--green);  border-color: var(--green); }
 .badge.gray   { background: var(--secondary); color: var(--text-2); }
+
+/* 台账状态内联下拉：紧凑徽章外观，点击可选择 */
+.status-inline {
+  font-size: 11px; font-weight: 700; letter-spacing: .04em;
+  padding: 3px 9px; border: 1px solid var(--border);
+  border-radius: var(--radius-xs); background: var(--secondary);
+  color: var(--text-2); cursor: pointer; line-height: 1.35;
+  max-width: 120px; font-family: inherit;
+}
 
 .strikethrough { text-decoration: line-through; color: var(--text-3); }
 
@@ -973,6 +989,53 @@ html[data-mode="dark"] .md-body code { color: var(--primary); }
 }
 html[data-mode="dark"] .mode-seg-btn.is-active { color: var(--primary); }
 
+/* 命名你的工作台：图标选择 + 预览 */
+.brand-icons {
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+}
+.brand-icon {
+  width: 46px; height: 46px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--card); border: var(--border-w) solid var(--border);
+  border-radius: var(--radius); cursor: pointer;
+  transition: all .14s ease;
+}
+.brand-icon svg { width: 22px; height: 22px; }
+.brand-icon:hover { box-shadow: var(--shadow-1); }
+.brand-icon.is-active {
+  box-shadow: 0 0 0 3px var(--primary-soft), var(--shadow-1);
+  border-color: var(--primary);
+}
+.brand-mark-preview {
+  width: 40px; height: 40px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: #fff; background: var(--primary);
+  border: var(--border-w) solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-1); flex: none;
+}
+html[data-mode="dark"] .brand-mark-preview { color: #1F1814; }
+.brand-mark-preview svg { width: 22px; height: 22px; }
+/* 自定义图片图标：铺满圆角方块 */
+.brand-mark.has-image, .brand-mark-preview.has-image {
+  background-size: cover; background-position: center; background-repeat: no-repeat;
+}
+
+/* 上传图标前的裁剪弹窗 */
+.brand-crop-box {
+  position: relative; width: 220px; height: 220px; margin: 0 auto;
+  overflow: hidden; border-radius: var(--radius);
+  border: var(--border-w) solid var(--border);
+  background: repeating-conic-gradient(var(--surface-sunken) 0 25%, var(--card) 0 50%) 0 0/22px 22px;
+  cursor: grab; touch-action: none; user-select: none;
+}
+.brand-crop-box:active { cursor: grabbing; }
+.brand-crop-panel { position: absolute; left: 0; top: 0; will-change: transform; }
+.brand-crop-panel img { display: block; max-width: none; }
+.brand-crop-ctrl {
+  display: flex; align-items: center; gap: 8px; justify-content: center; margin-top: 12px;
+}
+.brand-crop-ctrl input[type="range"] { flex: 1; min-width: 120px; max-width: 200px; }
+
 /* ===========================================================
    18. 字典设置页：卡片 + 行列表美化（去掉大量 inline 符号）
    =========================================================== */
@@ -1057,6 +1120,9 @@ html[data-mode="dark"] .mode-seg-btn.is-active { color: var(--primary); }
 .dict-btn:disabled {
   opacity: .3; cursor: not-allowed;
 }
+.dict-row[draggable="true"] { cursor: grab; }
+.dict-row.dragging       { opacity: .45; }
+.dict-row.drag-over      { box-shadow: inset 0 0 0 2px var(--primary); background: var(--primary-soft); }
 html[data-mode="dark"] .dict-btn:hover:not([disabled]) {
   color: var(--primary);
 }

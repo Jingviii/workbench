@@ -38,9 +38,9 @@ export async function load(params) {
 
 async function reload() { await load(); refresh(); }
 
+// 状态列：内联下拉，点击可直接切换（不需要进编辑弹窗）
 function statusBadge(p) {
-  if (p.is_bad_debt) return `<span class="badge gray">坏账</span>`;
-  return `<span class="badge">${esc(p.status || '')}</span>`;
+  return `<select class="status-inline" data-status="${p.id}" title="点击切换状态">${options('project_status', p.status || '', '')}</select>`;
 }
 
 function deadlineBadge(p) {
@@ -122,20 +122,49 @@ function renderList(container) {
     <thead><tr>
       <th>编号</th><th>项目名称</th><th>类型</th><th>来源</th><th>当前阶段</th><th>应完成</th><th class="num">造价金额</th><th>状态</th>
     </tr></thead><tbody>${rows}</tbody></table></div>`;
+
+  // 状态内联下拉：change 即更新该项目状态
+  container.querySelectorAll('[data-status]').forEach((sel) => sel.addEventListener('change', async () => {
+    try {
+      await api(`/api/projects/${sel.dataset.status}`, { method: 'PATCH', body: { status: sel.value } });
+      toast('状态已更新');
+      reload();
+    } catch (e) { err(e.message); }
+  }));
 }
 
+// 看板类别：编制 / 审核 / 自定义（对应后端 svc.STAGE_CATEGORIES）
+const BOARD_CATS = [
+  ['compile', '编制项目'],
+  ['audit', '审核项目'],
+  ['custom', '自定义其他'],
+];
+
 function renderBoard(container) {
-  container.innerHTML = `<div class="empty">加载看板…</div>`;
-  api('/api/projects/board').then((b) => {
-    container.innerHTML = `<div class="board">${b.columns.map((col) => `
+  const cat = (state.projectQuery.boardCat || 'audit');
+  const switchBar = `<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+      ${BOARD_CATS.map(([key, label]) =>
+        `<button class="btn btn-sm ${cat === key ? 'btn-primary' : ''}" data-bcat="${key}">${label}</button>`).join('')}
+    </div>`;
+  api(`/api/projects/board?cat=${cat}`).then((b) => {
+    // 一次性写入（含类别切换条 + 看板列），保证测试桩 innerHTML 可读、并支持整板重渲染
+    container.innerHTML = `${switchBar}<div class="board">${b.columns.map((col) => `
       <div class="board-col" data-stage="${esc(col.name)}">
         <h3>${esc(col.name)} <span style="color:var(--text-3)">${col.projects.length}</span></h3>
         ${col.projects.map((p) => `
           <div class="board-card ${p.remaining_days < 0 ? 'overdue' : (p.remaining_days <= 3 ? 'duesoon' : '')}" draggable="true" data-id="${p.id}">
             <div class="name"><a class="link" href="#/projects/${p.id}">${esc(p.name)}</a></div>
-            <div class="meta">${esc(dash(p.client_unit))}${p.remaining_days != null ? ` · ${p.remaining_days < 0 ? '超' + -p.remaining_days + '天' : p.remaining_days + '天'}` : ''}</div>
+            <div class="meta">${esc(dash(p.client_unit))}${p.remaining_days != null ? ` · ${p.remaining_days < 0 ? '超' + -p.remaining_days + '天' : p.remaining_days + '天'}` : ''}
+              ${p.missing_docs > 0 ? ` <span class="badge red">缺件 ${p.missing_docs}</span>` : ''}</div>
           </div>`).join('')}
       </div>`).join('')}</div>`;
+
+    // 类别切换
+    container.querySelectorAll('[data-bcat]').forEach((b) => b.addEventListener('click', () => {
+      state.projectQuery.boardCat = b.dataset.bcat;
+      renderBoard(container);
+    }));
+
     // 拖拽推进阶段
     let dragId = null;
     container.querySelectorAll('.board-card').forEach((card) => {
@@ -157,7 +186,7 @@ function renderBoard(container) {
         reload();
       });
     });
-  }).catch((e) => { container.innerHTML = `<div class="empty">看板加载失败：${e.message}</div>`; });
+  }).catch((e) => { container.innerHTML = `${switchBar}<div class="empty">看板加载失败：${e.message}</div>`; });
 }
 
 export function openProjectModal(id) {

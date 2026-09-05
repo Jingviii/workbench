@@ -21,10 +21,23 @@ function nextCode(db) {
   return `${year}-${String(n).padStart(3, '0')}`;
 }
 
-/** 阶段模板（含权重，按 sort_order） */
-function stageTemplate(db) {
+/** 阶段模板（含权重，按 sort_order）。category 默认历史口径 stage_tpl */
+function stageTemplate(db, category) {
   return db.prepare(`SELECT value, weight FROM dict_items
-                     WHERE category='stage_tpl' ORDER BY sort_order`).all();
+                     WHERE category=? ORDER BY sort_order`).all(category || 'stage_tpl');
+}
+
+/** 按项目类型归属到对应阶段类别字典（编制/审核/自定义） */
+const STAGE_CATEGORIES = {
+  audit:    'stage_tpl_audit',
+  compile:  'stage_tpl_compile',
+  custom:   'stage_tpl_custom',
+};
+function stageCategory(projectType) {
+  const t = String(projectType || '');
+  if (t.includes('审核')) return STAGE_CATEGORIES.audit;
+  if (t.includes('编制')) return STAGE_CATEGORIES.compile;
+  return STAGE_CATEGORIES.custom;
 }
 
 /** 项目类型对应的资料模板 */
@@ -34,11 +47,12 @@ function docTemplate(db, projectType) {
 }
 
 /**
- * 为项目生成六阶段并排期（PRD 5.2 / 附录 A，AC-3.3 关联）
+ * 按项目类别阶段模板生成阶段并排期（PRD 5.2 / 附录 A，AC-3.3 关联）
  * 委托时间 + 时限 -> 按权重分配 plan_date；缺任一则 plan_date 为空
+ * projectType 决定用哪套阶段字典（编制/审核/自定义）
  */
-function generateStages(db, projectId, entrustDate, deadlineDays) {
-  const tpl = stageTemplate(db);
+function generateStages(db, projectId, entrustDate, deadlineDays, projectType) {
+  const tpl = stageTemplate(db, stageCategory(projectType));
   if (tpl.length === 0) return [];
   const total = tpl.reduce((a, s) => a + (s.weight || 0), 0);
   const hasRange = d.isValidDate(entrustDate) && Number.isFinite(Number(deadlineDays));
@@ -97,6 +111,8 @@ function stageName(stages, currentStageId) {
 module.exports = {
   nextCode,
   stageTemplate,
+  STAGE_CATEGORIES,
+  stageCategory,
   docTemplate,
   generateStages,
   applyDocTemplate,

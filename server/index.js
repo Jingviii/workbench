@@ -43,7 +43,7 @@ function buildApp() {
 
   const app = Fastify({
     logger: { level: process.env.LOG_LEVEL || 'info' },
-    bodyLimit: 60 * 1024 * 1024,
+    bodyLimit: filesLib.MAX_SIZE + 1024,
   });
 
   app.decorate('db', { getter: () => dbm.get() });

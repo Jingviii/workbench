@@ -362,7 +362,7 @@ function doImport(db, { rows, subSheets, duplicateStrategy = 'skip', addNewDicts
           if (st) db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(st.id, pid);
         }
       } else {
-        const stages = svc.generateStages(db, pid, b.entrust_date, b.deadline_days);
+        const stages = svc.generateStages(db, pid, b.entrust_date, b.deadline_days, b.project_type);
         if (stages.length) db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(stages[0].id, pid);
         if (b.current_stage) {
           const st = stages.find((s) => s.name === b.current_stage);

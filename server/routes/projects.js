@@ -92,24 +92,33 @@ const routes = async (app) => {
     return { items: rows.map((r) => mapProject(r, handlersMap)), total };
   });
 
-  // ---------- 看板（FR-PRJ-02 / AC-4.5） ----------
-  app.get('/api/projects/board', async () => {
-    const stageTpl = app.db.prepare(`SELECT value FROM dict_items WHERE category='stage_tpl' ORDER BY sort_order`).all();
+  // ---------- 看板（FR-PRJ-02 / AC-4.5）；支持按项目类别切换；隐藏终态项目；标注缺件 ----------
+  app.get('/api/projects/board', async (req) => {
+    // 类别 key：compile | audit | custom，对应 svc.STAGE_CATEGORIES
+    const catKeys = Object.keys(svc.STAGE_CATEGORIES);
+    const cat = req.query.cat && catKeys.includes(req.query.cat) ? req.query.cat : 'audit';
+    const category = svc.STAGE_CATEGORIES[cat];
+    const columns = svc.stageTemplate(app.db, category).map((t) => ({ name: t.value, projects: [] }));
+    // 终态项目（已完成/已终止/已完结/已结算）不进入看板
     const rows = app.db.prepare(`
-      SELECT p.*, s.name AS current_stage_name
+      SELECT p.*, s.name AS current_stage_name,
+        (SELECT COUNT(*) FROM doc_items di
+          WHERE di.project_id = p.id AND di.is_required = 1 AND di.received = 0) AS missing_docs
       FROM projects p LEFT JOIN stages s ON s.id = p.current_stage_id
       WHERE p.deleted_at IS NULL
+        AND p.status NOT IN ('已完成','已终止','已完结','已结算')
       ORDER BY p.updated_at DESC`).all();
-    const cols = stageTpl.map((t) => ({ name: t.value, projects: [] }));
-    const nameIdx = new Map(cols.map((c, i) => [c.name, i]));
+    const nameIdx = new Map(columns.map((c, i) => [c.name, i]));
     for (const r of rows) {
+      // 只统计归属当前类别的项目
+      if (svc.stageCategory(r.project_type) !== category) continue;
       const der = svc.derived(r, d.today());
       const item = { ...r, remaining_days: der.remaining_days, is_bad_debt: r.is_bad_debt === 1 };
       const i = nameIdx.get(r.current_stage_name);
-      if (i !== undefined) cols[i].projects.push(item);
-      else if (cols.length) cols[0].projects.push(item);
+      if (i !== undefined) columns[i].projects.push(item);
+      else if (columns.length) columns[0].projects.push(item);
     }
-    return { columns: cols };
+    return { cat, columns };
   });
 
   // ---------- 自动补全候选（FR-PRJ-10 / FR-SET-05/10） ----------
@@ -210,8 +219,8 @@ const routes = async (app) => {
         tpl.forEach((t, i) => insDoc.run(Number(r.lastInsertRowid), t.value, i));
       }
       const pid = Number(r.lastInsertRowid);
-      // 自动生成六阶段并排期
-      const stages = svc.generateStages(app.db, pid, b.entrust_date || null, days);
+      // 按项目类别自动生成阶段并排期
+      const stages = svc.generateStages(app.db, pid, b.entrust_date || null, days, b.project_type);
       if (stages.length) {
         app.db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(stages[0].id, pid);
       }

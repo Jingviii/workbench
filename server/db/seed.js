@@ -27,7 +27,7 @@ const DEFAULT_DICT = [
   ['major_type', '装饰'],
   ['major_type', '智能化'],
   ['major_type', '其他'],
-  // 阶段模板（含工期权重，C3）：接收→进行中→初稿→调整稿→报告→归档→完成
+  // 统一阶段模板（通用，Excel 导入模板 & 兜底用）
   ['stage_tpl', '接收', 5],
   ['stage_tpl', '进行中', 30],
   ['stage_tpl', '初稿', 25],
@@ -35,6 +35,29 @@ const DEFAULT_DICT = [
   ['stage_tpl', '报告', 10],
   ['stage_tpl', '归档', 10],
   ['stage_tpl', '完成', 5],
+  // 阶段模板按项目类别分三套（含工期权重 C3；与 stageCategory() 对应）：
+  //   编制阶段（去掉调整稿）/ 审核阶段（含调整稿 / 其他 自定义
+  ['stage_tpl_compile', '接收', 5],
+  ['stage_tpl_compile', '进行中', 35],
+  ['stage_tpl_compile', '初稿', 25],
+  ['stage_tpl_compile', '报告', 15],
+  ['stage_tpl_compile', '归档', 10],
+  ['stage_tpl_compile', '完成', 10],
+  ['stage_tpl_audit', '接收', 5],
+  ['stage_tpl_audit', '进行中', 30],
+  ['stage_tpl_audit', '初稿', 25],
+  ['stage_tpl_audit', '调整稿', 15],
+  ['stage_tpl_audit', '报告', 10],
+  ['stage_tpl_audit', '归档', 10],
+  ['stage_tpl_audit', '完成', 5],
+  // 其他/自定义 类别阶段（默认通用 7 节点，与历史一致；可在字典里自由增删）
+  ['stage_tpl_custom', '接收', 5],
+  ['stage_tpl_custom', '进行中', 30],
+  ['stage_tpl_custom', '初稿', 25],
+  ['stage_tpl_custom', '调整稿', 15],
+  ['stage_tpl_custom', '报告', 10],
+  ['stage_tpl_custom', '归档', 10],
+  ['stage_tpl_custom', '完成', 5],
   // 默认资料模板（按类型关键字匹配：含"预算"用 budget，含"结算"用 settle，其余不放）
   ['doc_tpl_budget', '施工图'],
   ['doc_tpl_settle', '施工图'],
@@ -132,7 +155,7 @@ function seedDemo(db) {
         s.submit != null ? s.submit * 100 : null, s.audit != null ? s.audit * 100 : null, s.area,
         s.status, s.bad ? 1 : 0, s.bad ? nowStr() : null, DEMO_BATCH, nowStr(), nowStr());
       const pid = Number(r.lastInsertRowid);
-      const stages = svc.generateStages(db, pid, s.entrust, s.days);
+      const stages = svc.generateStages(db, pid, s.entrust, s.days, s.type);
       if (stages.length) db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(stages[0].id, pid);
       if (s.audit != null) {
         // 示例收费：结算/预算审核按核减提成 5% 计一笔
