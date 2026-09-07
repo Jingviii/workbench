@@ -8,14 +8,15 @@ const d = require('./date.js');
 const m = require('./money.js');
 const svc = require('./projectService.js');
 
-// 项目表基础列（PRD 5.11.2 的 25 列 + 「是否主办」）
+// 项目表基础列（匹配现有字段：来源拆「类别/名称」；「费用名称」列已随经手人废除而移除）
 const COLUMNS = [
-  ['项目编号', 'code'], ['项目名称', 'name'], ['项目类型', 'project_type'], ['报告文号', 'report_no'], ['项目来源', 'source'],
+  ['项目编号', 'code'], ['项目名称', 'name'], ['项目类型', 'project_type'], ['报告文号', 'report_no'],
+  ['来源类别', 'source_category'], ['来源名称', 'source'],
   ['项目区域', 'region'], ['委托单位', 'client_unit'], ['建设单位', 'build_unit'], ['施工单位', 'construct_unit'],
   ['委托时间', 'entrust_date'], ['时限天数', 'deadline_days'], ['应完成日期', 'deadline_date'],
   ['送审造价（元）', 'submit'], ['审定造价（元）', 'audit'], ['建筑面积（m²）', 'area_m2'],
   ['项目状态', 'status'], ['是否主办', 'is_lead'], ['当前阶段', 'current_stage'],
-  ['费用名称', 'fee_name'], ['计费方式', 'calc_mode'],
+  ['计费方式', 'calc_mode'],
   ['计费基数（元）', 'base'], ['费率（%）', 'rate'], ['应收金额（元）', 'fee'], ['约定收款日期', 'due_date'],
   ['已收金额（元）', 'paid'], ['坏账', 'is_bad_debt'], ['备注', 'remark'],
 ];
@@ -53,16 +54,17 @@ async function buildTemplate(db) {
   help.addRow(['字段', '说明']);
   help.addRow(['项目名称', '必填。其余字段均可留空。']);
   help.addRow(['项目类型', `可选值：${dictValues(db, 'project_type').join(' / ')}（可在「设置→字典设置」里增删）`]);
-  help.addRow(['项目状态', `可选值：${dictValues(db, 'project_status').join(' / ')}（留空默认"进行中"）`]);
+  help.addRow(['项目状态', `可选值：${dictValues(db, 'project_status').join(' / ')}（留空默认"待接收"）`]);
   help.addRow(['是否主办', '填"是"或"1"表示你是主办方，留空默认否']);
   help.addRow(['当前阶段', `可选值：${dictValues(db, 'stage_tpl').join(' / ')}`]);
   help.addRow(['计费方式', '基数费率 / 核减提成 / 固定金额']);
-  help.addRow(['应收金额（元）', '统一记入该项目的「本人收费」；已收金额记入同一笔的收款流水。「费用名称」列不再生效']);
+  help.addRow(['应收金额（元）', '统一记入该项目的「本人收费」；已收金额记入同一笔的收款流水']);
   help.addRow(['委托时间 / 应完成日期', '格式 YYYY-MM-DD，如 2026-09-01。填了委托时间+时限天数会自动算应完成日期']);
   help.addRow(['金额', '单位：元，可带千分位，如 1,200,000']);
   help.addRow(['坏账', '填"是"或"1"表示坏账，留空默认否']);
   help.addRow(['各「XX完成日期」列', '对应各进度节点的实际完成日期，格式 YYYY-MM-DD。填了会自动把该节点标记为已完成']);
-  help.addRow(['项目来源', '自由填写（公司名或其他来源），导入后可在项目台账按来源筛选']);
+  help.addRow(['来源类别', `可选值：${dictValues(db, 'source_category').join(' / ')}（可在「设置→字典设置」里增删）`]);
+  help.addRow(['来源名称', '自由填写（公司名或其他来源），导入后可在项目台账按来源筛选']);
   help.addRow(['示例', '下方「项目」页已含 2 行示例，导入前请删除或修改。']);
 
   const cols = allColumns(db);
@@ -187,6 +189,7 @@ function validate(db, parsed, { addNewDicts = false } = {}) {
   const typeSet = enumSet(db, 'project_type');
   const statusSet = enumSet(db, 'project_status');
   const stageSet = enumSet(db, 'stage_tpl');
+  const srcCatSet = enumSet(db, 'source_category');
   const newDicts = new Set();
   const rows = [];
 
@@ -211,7 +214,13 @@ function validate(db, parsed, { addNewDicts = false } = {}) {
       if (!statusSet.has(rec['项目状态']) && !addNewDicts) errors.push({ column: '项目状态', reason: `"${rec['项目状态']}" 不在字典中` });
       else if (!statusSet.has(rec['项目状态'])) newDicts.add('project_status|' + rec['项目状态']);
     }
-    data.status = rec['项目状态'] || '进行中';
+    data.status = rec['项目状态'] || '待接收';
+
+    if (rec['来源类别']) {
+      if (!srcCatSet.has(rec['来源类别']) && !addNewDicts) errors.push({ column: '来源类别', reason: `"${rec['来源类别']}" 不在字典中` });
+      else if (!srcCatSet.has(rec['来源类别'])) newDicts.add('source_category|' + rec['来源类别']);
+    }
+    data.source_category = rec['来源类别'] || null;
 
     if (rec['计费方式']) {
       const cm = CALC_LABEL[rec['计费方式']] || rec['计费方式'];
@@ -260,12 +269,11 @@ function validate(db, parsed, { addNewDicts = false } = {}) {
 
     data.code = rec['项目编号'] || null;
     data.report_no = rec['报告文号'] || null;
-    data.source = (rec['项目来源'] || '').trim() || null;
+    data.source = (rec['来源名称'] || '').trim() || null;
     data.region = rec['项目区域'] || null;
     data.client_unit = rec['委托单位'] || null;
     data.build_unit = rec['建设单位'] || null;
     data.construct_unit = rec['施工单位'] || null;
-    data.fee_name = rec['费用名称'] || null;
     data.is_bad_debt = parseBad(rec['坏账']);
     data.is_lead = parseBad(rec['是否主办']);
 
@@ -329,10 +337,10 @@ function doImport(db, { rows, subSheets, duplicateStrategy = 'skip', addNewDicts
         deadline = d.calcDeadline(b.entrust_date, b.deadline_days);
       }
       const code = b.code || svc.nextCode(db);
-      const insRes = db.prepare(`INSERT INTO projects(code,name,project_type,report_no,source,region,client_unit,build_unit,construct_unit,
+      const insRes = db.prepare(`INSERT INTO projects(code,name,project_type,report_no,source_category,source,region,client_unit,build_unit,construct_unit,
           entrust_date,deadline_days,deadline_date,submit_cents,audit_cents,area_m2,status,is_lead,is_bad_debt,bad_debt_at,import_batch,remark,created_at,updated_at)
-          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-        .run(code, b.name, b.project_type, b.report_no, b.source || null, b.region, b.client_unit, b.build_unit, b.construct_unit,
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .run(code, b.name, b.project_type, b.report_no, b.source_category || null, b.source || null, b.region, b.client_unit, b.build_unit, b.construct_unit,
           b.entrust_date, b.deadline_days, deadline, b.submit, b.audit, b.area_m2,
           b.status, b.is_lead ? 1 : 0, b.is_bad_debt ? 1 : 0, b.is_bad_debt ? now : null, batchNo, b.remark || null, now, now);
       const pid = Number(insRes.lastInsertRowid);
@@ -394,8 +402,8 @@ function doImport(db, { rows, subSheets, duplicateStrategy = 'skip', addNewDicts
       const insH = db.prepare(`INSERT INTO other_handlers(project_id,major_type,handler_name,remark,sort_order) VALUES(?,?,?,?,?)`);
       (subSheets.handlers || []).filter((s) => matches(s, b)).forEach((s, i) => insH.run(pid, s['专业类别'] || null, s['姓名'], s['备注'] || null, i));
 
-      // 费用（FR-IMP 费用列）
-      if (b.fee_name || b.fee !== null || b.paid !== null) {
+      // 费用（应收/已收金额统一记入「本人收费」）
+      if (b.fee !== null || b.paid !== null) {
         let feeCents = b.fee;
         if (feeCents == null && b.calc_mode && b.calc_mode !== 'fixed') {
           try {
@@ -407,7 +415,7 @@ function doImport(db, { rows, subSheets, duplicateStrategy = 'skip', addNewDicts
         }
         if (b.calc_mode === 'fixed' && feeCents == null) feeCents = b.fee || 0;
         if (feeCents != null) {
-          // 收费/费用一律记入「本人收费」这条常驻费用（经手人字段已废除，费用名称列不再生效）
+          // 收费/费用一律记入「本人收费」这条常驻费用（经手人字段已废除）
           const fid = svc.ensureSelfFee(db, pid);
           if (feeCents > 0) {
             db.prepare(`UPDATE fees SET fee_cents=fee_cents+?, due_date=COALESCE(?,due_date) WHERE id=?`)

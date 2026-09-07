@@ -122,7 +122,9 @@ test('AC-10.1 模板仅「填写说明 + 项目」两张表，且含新增字段
   const heads = [];
   wb.getWorksheet('项目').getRow(1).eachCell((c) => heads.push(String(c.value)));
   assert.ok(heads.includes('是否主办'), '应有「是否主办」列');
-  assert.ok(heads.includes('项目来源'), '应有「项目来源」列（新增字段）');
+  assert.ok(heads.includes('来源类别'), '应有「来源类别」列');
+  assert.ok(heads.includes('来源名称'), '应有「来源名称」列');
+  assert.ok(!heads.includes('费用名称'), '不应再有「费用名称」列（经手人废除）');
   assert.ok(heads.includes('接收完成日期'), '应有「接收完成日期」列');
   assert.ok(heads.includes('归档完成日期'), '应有「归档完成日期」列');
   await app.close();
@@ -210,7 +212,7 @@ test('AC-10.6 校验：空名称/坏日期/坏金额被拦，其余行不受影�
 test('AC-10.2/10.3/10.4/10.5 导入 3 行：自动排期、费用自动算、已收流水', async () => {
   const { app, cookie } = await setup();
   const buf = await buildRows([
-    { '项目名称': '导入一', '委托时间': '2026-09-01', '时限天数': 15, '费用名称': '咨询费', '计费方式': '基数费率', '计费基数（元）': '1000000', '费率（%）': '0.3', '已收金额（元）': '1000' },
+    { '项目名称': '导入一', '委托时间': '2026-09-01', '时限天数': 15, '计费方式': '基数费率', '计费基数（元）': '1000000', '费率（%）': '0.3', '已收金额（元）': '1000' },
     { '项目名称': '导入二', '项目类型': '结算审核' },
     { '项目名称': '导入三', '委托时间': '2026-08-01', '时限天数': 10 },
   ]);
@@ -238,19 +240,20 @@ test('AC-10.2/10.3/10.4/10.5 导入 3 行：自动排期、费用自动算、已
   await app.close();
 });
 
-test('AC-10.x 导入「项目来源」写入并在台账可筛选', async () => {
+test('AC-10.x 导入「来源名称」写入并在台账可筛选', async () => {
   const { app, cookie } = await setup();
   const buf = await buildRows([
-    { '项目名称': '来源甲', '项目来源': '某某集团' },
+    { '项目名称': '来源甲', '来源类别': '公司', '来源名称': '某某集团' },
     { '项目名称': '来源乙' },
   ]);
   const v = imp.validate(app.db, await imp.readWorkbook(buf));
   assert.strictEqual(v.ok, true);
   const r = imp.doImport(app.db, { rows: v.rows, subSheets: {}, duplicateStrategy: 'skip' });
   assert.strictEqual(r.imported, 2);
-  const a = app.db.prepare(`SELECT source FROM projects WHERE name='来源甲'`).get();
+  const a = app.db.prepare(`SELECT source, source_category FROM projects WHERE name='来源甲'`).get();
   const b = app.db.prepare(`SELECT source FROM projects WHERE name='来源乙'`).get();
-  assert.strictEqual(a.source, '某某集团', '来源写入');
+  assert.strictEqual(a.source, '某某集团', '来源名称写入');
+  assert.strictEqual(a.source_category, '公司', '来源类别写入');
   assert.strictEqual(b.source, null, '不填则为空');
   await app.close();
 });
