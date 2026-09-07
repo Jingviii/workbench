@@ -67,9 +67,9 @@ test('AC-8.7/8.8 常用区域字典维护', async () => {
 test('AC-8.5/8.6 示例数据生成与清空', async () => {
   const { app, cookie } = await setup();
   let r = await app.inject({ method: 'POST', url: '/api/settings/seed-demo', headers: H(cookie) });
-  assert.strictEqual(r.json().seeded, 5);
+  assert.strictEqual(r.json().seeded, 50);
   let list = await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) });
-  assert.strictEqual(list.json().total, 4, '台账不含坏账也不含已完结/已终止：5 条示例可见 4 条');
+  assert.strictEqual(list.json().total, 37, '台账不含坏账也不含已完结/已终止：50 条示例可见 37 条');
   assert.ok(!list.json().items.some((p) => p.is_bad_debt), '坏账不出现在台账');
   const ledger = await app.inject({ method: 'GET', url: '/api/fees/ledger', headers: H(cookie) });
   assert.ok(ledger.json().items.some((p) => p.is_bad_debt), '坏账在费用台账可见');
@@ -327,7 +327,7 @@ test('AC-10.12/10.13 批次撤销后项目进回收站，可还原', async () =>
   const r = imp.doImport(app.db, { rows: v.rows, subSheets: {}, duplicateStrategy: 'skip' });
   assert.strictEqual(r.imported, 2);
 
-  const rev = await app.inject({ method: 'POST', url: `/api/import/batches/${r.batch_no}/revoke`, headers: H(cookie) });
+  const rev = await app.inject({ method: 'POST', url: `/api/import/batches/${r.batch_no}/revoke`, headers: H(cookie), payload: { password: PWD } });
   assert.strictEqual(rev.json().revoked, 2);
   let list = await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) });
   assert.strictEqual(list.json().total, 0, '撤销后列表为空');

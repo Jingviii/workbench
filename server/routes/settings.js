@@ -121,7 +121,14 @@ const routes = async (app) => {
   });
 
   app.delete('/api/dict/:id', async (req, reply) => {
-    app.db.prepare(`DELETE FROM dict_items WHERE id=?`).run(Number(req.params.id));
+    const id = Number(req.params.id);
+    const row = app.db.prepare(`SELECT * FROM dict_items WHERE id=?`).get(id);
+    if (!row) return reply.code(404).send({ error: '字典项不存在' });
+    // 完结台账关键字段不可删除：已完结/已终止 是终态，删除会破坏归档口径
+    if (row.category === 'project_status' && (row.value === '已完结' || row.value === '已终止')) {
+      return reply.code(400).send({ error: '「已完结」「已终止」是完结台账关键字段，不可删除' });
+    }
+    app.db.prepare(`DELETE FROM dict_items WHERE id=?`).run(id);
     return { ok: true };
   });
 

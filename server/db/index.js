@@ -59,7 +59,7 @@ function ensureBase(db) {
 function migrate(db) {
   ensureBase(db);
   const current = schemaVersion(db);
-  const LATEST = 11;
+  const LATEST = 13;
   if (current >= LATEST) return { from: current, to: current, migrated: false };
 
   if (current === 0) {
@@ -95,6 +95,23 @@ function addColumnIfMissing(db, table, column, ddl) {
   if (cols.includes(column)) return false;
   db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
   return true;
+}
+
+/**
+ * 删列（列不存在时跳过）。同样必须幂等。
+ * SQLite 3.35+ 才支持 DROP COLUMN，且列被索引/约束引用时会报错 —— 用 try/catch 兜住，
+ * 删不掉也不影响启动（列留着只是不再写入）。
+ */
+function dropColumnIfExists(db, table, column) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!cols.includes(column)) return false;
+  try {
+    db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+    return true;
+  } catch (e) {
+    console.warn(`[db] 删除 ${table}.${column} 失败，已跳过：${e.message}`);
+    return false;
+  }
 }
 
 // 每一步都是「可重复执行」的函数，而不是裸 SQL
@@ -277,6 +294,14 @@ const MIGRATIONS = {
         created_at TEXT NOT NULL
       )`),
     (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_cc ON custom_cards(field, value)`),
+  ],
+  // v11 -> v12：项目来源类别（经手人字段已废弃）
+  12: [
+    (db) => addColumnIfMissing(db, 'projects', 'source_category', 'source_category TEXT'),
+  ],
+  // v12 -> v13：废除 fees.owner（错误加入的经手人字段），改由费用名称「本人收费」区分本人
+  13: [
+    (db) => dropColumnIfExists(db, 'fees', 'owner'),
   ],
 };
 

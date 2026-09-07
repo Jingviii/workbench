@@ -84,6 +84,8 @@ export const THEME_OPTIONS = [
   { id: 'google',  label: 'Material 复古' },
   { id: 'apple',   label: 'Aqua 拟物' },
   { id: 'warm',    label: '墨水纸感' },
+  { id: 'glass',   label: 'iOS 液态玻璃' },
+  { id: 'luxury',  label: '轻奢质感' },
 ];
 
 // 每个主题对应的明/暗主题色（用于 PWA 顶栏色 + 浏览器 UI）
@@ -93,6 +95,8 @@ const THEME_PALETTES = {
   google:   { light: '#4285F4', dark: '#8AB4F8' },
   apple:    { light: '#1A6DD0', dark: '#0E4FAE' },
   warm:     { light: '#8B2C1F', dark: '#C9482F' },
+  glass:    { light: '#0A84FF', dark: '#0A84FF' },
+  luxury:   { light: '#B8935A', dark: '#C9A96A' },
 };
 
 function refreshThemeColor() {
@@ -162,7 +166,7 @@ export async function applyBrand() {
   const iconId = localStorage.getItem('brandIcon') || 'brief';
   mark.classList.remove('has-image');
   mark.style.backgroundImage = '';
-  mark.innerHTML = BRAND_ICONS[iconId] || BRAND_ICONS.brief;
+  // 有自定义图片时不先刷预设图标（避免刷新时预设一闪）；图片加载失败才回落到预设
   fetch(`/api/settings/brand-icon?t=${Date.now()}`, { credentials: 'same-origin' })
     .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('no-custom-icon'))))
     .then((blob) => {
@@ -175,7 +179,9 @@ export async function applyBrand() {
       };
       reader.readAsDataURL(blob);
     })
-    .catch(() => {});
+    .catch(() => {
+      mark.innerHTML = BRAND_ICONS[iconId] || BRAND_ICONS.brief;
+    });
 }
 
 window.__zj.applyTheme = applyTheme;
@@ -368,18 +374,53 @@ async function init() {
   // 路由变化
   window.addEventListener('hashchange', navigate);
 
-  // 全局搜索 → 台账（FR-PRJ-05）
+  // 全局搜索（1b）：工作类(项目)优先，生活类(日历/健身/休闲/备忘)其后，回车回落项目台账
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // 命中关键词高亮：先转义再插 <mark>，避免把用户输入当 HTML 执行
+  const hl = (s, kw) => {
+    const t = esc(s);
+    if (!kw) return t;
+    const k = esc(kw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    try { return t.replace(new RegExp(k, 'gi'), (m) => `<mark>${m}</mark>`); } catch { return t; }
+  };
   let searchTimer = null;
-  qs('#globalSearch').addEventListener('input', (e) => {
+  const searchInput = qs('#globalSearch');
+  const searchBox = qs('#searchResults');
+  const hideSearch = () => { if (searchBox) searchBox.hidden = true; };
+  document.addEventListener('click', (e) => { if (e.target !== searchInput && e.target.closest && !e.target.closest('#searchResults')) hideSearch(); });
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault(); hideSearch();
+      state.projectQuery.q = searchInput.value.trim();
+      location.hash = '#/projects';
+      navigate();
+    } else if (e.key === 'Escape') {
+      hideSearch();
+    }
+  });
+  searchInput.addEventListener('input', (e) => {
+    const kw = e.target.value.trim();
+    if (!kw) { hideSearch(); return; }
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-      state.projectQuery.q = e.target.value.trim();
-      if (state.route.name !== 'projects' && state.route.name !== 'projectDetail') {
-        location.hash = '#/projects';
-      } else {
-        navigate();
-      }
-    }, 300);
+    searchTimer = setTimeout(async () => {
+      try {
+        const r = await (await fetch(`/api/search?q=${encodeURIComponent(kw)}`, { credentials: 'same-origin' })).json();
+        // 结果只标「来源」+ 命中的那一句，不再拼装项目台账信息（编号/类型/状态）
+        const rows = (r.results || []).map((it) => {
+          const cls = it.group === '生活' ? 'life' : 'work';
+          return `<a class="sr-item" data-goto="${esc(it.target)}" title="${esc(it.text)}">
+            <span class="sr-tag ${cls}">${esc(it.kind)}</span>
+            <span class="sr-text">${hl(it.text, kw)}</span></a>`;
+        });
+        searchBox.innerHTML = rows.length ? rows.join('') : '<div class="sr-empty">无匹配结果</div>';
+        searchBox.hidden = false;
+        searchBox.querySelectorAll('a').forEach((a) => a.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          location.hash = a.dataset.goto;
+          hideSearch(); searchInput.value = '';
+        }));
+      } catch { hideSearch(); }
+    }, 250);
   });
 }
 

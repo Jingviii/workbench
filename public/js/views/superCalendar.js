@@ -95,7 +95,7 @@ function eventRow(ev) {
       ${noteHtml}
     </div>
     <button class="icon-btn" data-edit="${ev.id}" title="编辑"></button>
-    <button class="icon-btn" data-del="${ev.id}" title="删除"></button>
+    <button class="icon-btn icon-del" data-del="${ev.id}" title="删除"></button>
   </div>`;
 }
 

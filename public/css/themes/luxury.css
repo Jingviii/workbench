@@ -1,0 +1,156 @@
+/* ==========================================================
+   主题：轻奢质感 · Quiet Luxury
+   设计语言：高级 · 克制 · 精致（类奢侈品品牌调性）
+   核心特征：
+     · 暖米白画布 + 纯白卡片 + 细浅边框
+     · 香槟金主色 + 金色点缀（数字 / 徽章 / 线条）
+     · 深咖文字 + 低饱和语义色（红棕 / 琥珀 / 墨绿）
+     · 精致柔和阴影，去拟物粗边框与硬投影
+     · 正文无衬线，标题/大数字用优雅衬线
+   ========================================================== */
+
+/* ---------- Light Mode · 轻奢质感 ---------- */
+html[data-theme="luxury"] {
+  --primary:        #B8935A;
+  --primary-dark:   #9C7A45;
+  --primary-600:    #85683A;
+  --primary-light:  rgba(184, 147, 90, 0.15);
+  --primary-soft:   rgba(184, 147, 90, 0.08);
+
+  --bg:             #F6F3EE;
+  --surface-sunken: #EDE8DF;
+  --card:           #FFFFFF;
+  --card-hover:     #FCFAF6;
+  --card-foreground: #2B2622;
+
+  --secondary:        #F1ECE4;
+  --secondary-hover:  #E9E2D6;
+  --secondary-foreground: #5A524A;
+
+  --border-hair:    #E7E0D4;
+  --border:         #D9D0C2;
+  --border-strong:  #C4B9A8;
+
+  --text:           #2B2622;
+  --text-2:         #5A524A;
+  --text-3:         #9C938A;
+  --text-4:         #BAB2A8;
+
+  --red:      #B85C4A;   --red-bg:   #F6E6E0;
+  --orange:   #C28A3B;   --orange-bg:#F5EBD9;
+  --green:    #5F7A5A;   --green-bg: #E5EDE1;
+  --purple:   #8A6FA8;
+  --gray:     #9C938A;
+
+  --radius-xs: 5px;
+  --radius:    9px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 999px;
+  --border-w: 1px;
+
+  --shadow-1:   0 1px 2px rgba(90, 70, 40, 0.05);
+  --shadow:     0 1px 3px rgba(90, 70, 40, 0.06), 0 6px 18px rgba(90, 70, 40, 0.06);
+  --shadow-2:   0 2px 6px rgba(90, 70, 40, 0.07), 0 14px 32px rgba(90, 70, 40, 0.09);
+  --shadow-3:   0 8px 24px rgba(90, 70, 40, 0.09), 0 24px 52px rgba(90, 70, 40, 0.12);
+  --shadow-inset: inset 0 1px 2px rgba(90, 70, 40, 0.06);
+  --shadow-press: inset 0 1px 3px rgba(90, 70, 40, 0.10);
+
+  --font:         "Noto Sans SC", "PingFang SC", "Microsoft YaHei",
+                  -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif:   "Noto Serif SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+  --font-mono:    "JetBrains Mono", Consolas, Menlo, monospace;
+  --font-display: "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
+}
+
+/* 画布：暖米白纯色（去网格纸） */
+html[data-theme="luxury"] body {
+  background-image: none;
+  background-color: var(--bg);
+}
+
+/* 顶栏：细底边 + 极淡金线 */
+html[data-theme="luxury"] .topbar {
+  box-shadow: 0 1px 0 var(--border-hair);
+}
+
+/* 悬停：轻微上浮 */
+html[data-theme="luxury"] .card:hover,
+html[data-theme="luxury"] .stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-2);
+}
+
+/* 按下：轻微缩放 */
+html[data-theme="luxury"] .btn:active,
+html[data-theme="luxury"] .btn-primary:active,
+html[data-theme="luxury"] .icon-btn:active,
+html[data-theme="luxury"] .stat-card:active {
+  transform: scale(0.97);
+}
+
+/* 主按钮：香槟金 */
+html[data-theme="luxury"] .btn-primary {
+  background: var(--primary);
+  border-color: var(--primary-dark);
+  color: #fff;
+  box-shadow: var(--shadow-1);
+}
+html[data-theme="luxury"] .btn-primary:hover { background: var(--primary-dark); }
+
+/* 导航选中：金色柔和填充 */
+html[data-theme="luxury"] .nav-item.active { box-shadow: none; border-color: var(--primary); }
+
+/* 品牌印章用金色 */
+/* 品牌印章用香槟金（用 background-color，避免覆盖自定义图片的 background-size） */
+html[data-theme="luxury"] .brand-mark { background-color: var(--primary); }
+
+/* 滚动条圆角 */
+html[data-theme="luxury"] ::-webkit-scrollbar-thumb { border-radius: 8px; border-width: 3px; }
+
+/* ==========================================================
+   DARK MODE · 轻奢质感暗模式（深墨 + 金色）
+   ========================================================== */
+html[data-theme="luxury"][data-mode="dark"] {
+  --primary:        #C9A96A;
+  --primary-dark:   #B8935A;
+  --primary-600:    #9C7A45;
+  --primary-light:  rgba(201, 169, 106, 0.18);
+  --primary-soft:   rgba(201, 169, 106, 0.10);
+
+  --bg:             #16130F;
+  --surface-sunken: #100E0B;
+  --card:           #221D17;
+  --card-hover:     #2A241C;
+
+  --secondary:      #2A241C;
+  --secondary-hover:#342C22;
+
+  --border-hair:    #2E2820;
+  --border:         #3A3228;
+  --border-strong:  #4A4032;
+
+  --text:           #EAE4DA;
+  --text-2:         #B9AF9F;
+  --text-3:         #857B6C;
+  --text-4:         #5C5448;
+
+  --red:      #D08A78;   --red-bg:   rgba(208, 138, 120, 0.18);
+  --orange:   #D8A95F;   --orange-bg:rgba(216, 169, 95, 0.18);
+  --green:    #8FA77F;   --green-bg: rgba(143, 167, 127, 0.18);
+  --purple:   #B29CC9;
+
+  --shadow-1:   0 1px 2px rgba(0, 0, 0, 0.30);
+  --shadow:     0 1px 3px rgba(0, 0, 0, 0.32), 0 6px 18px rgba(0, 0, 0, 0.36);
+  --shadow-2:   0 2px 6px rgba(0, 0, 0, 0.34), 0 14px 32px rgba(0, 0, 0, 0.42);
+  --shadow-3:   0 8px 24px rgba(0, 0, 0, 0.40), 0 24px 52px rgba(0, 0, 0, 0.50);
+  --shadow-inset: inset 0 1px 2px rgba(0, 0, 0, 0.40);
+  --shadow-press: inset 0 1px 3px rgba(0, 0, 0, 0.50);
+}
+
+/* 暗模式：主按钮/导航/品牌文字白 */
+html[data-theme="luxury"][data-mode="dark"] .btn-primary,
+html[data-theme="luxury"][data-mode="dark"] .nav-item.active,
+html[data-theme="luxury"][data-mode="dark"] .brand-mark {
+  color: #fff;
+}

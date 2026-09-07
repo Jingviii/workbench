@@ -42,11 +42,11 @@ export function today() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-/** '2026-09-03' -> '09月03日' */
+/** '2026-09-03' -> '09月03日'（月日均补零，保证日期列对齐） */
 export function md(s) {
   if (!s) return '';
   const parts = String(s).slice(0, 10).split('-');
-  return `${parts[1]}月${Number(parts[2])}日`;
+  return `${parts[1]}月${parts[2]}日`;
 }
 
 export function weekday(s) {

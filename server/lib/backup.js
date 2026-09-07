@@ -67,8 +67,9 @@ function freeBytes(dir) {
  * 创建备份。返回 { filename, counts }
  * destDir 可指定备份写入目录（默认数据目录下的 backups，主备份）；keep 为该目录内同标签保留份数
  */
-async function createBackup(db, { label = 'backup', destDir, keep = KEEP } = {}) {
+async function createBackup(db, { label = 'backup', destDir, keep } = {}) {
   const dir = destDir || backupsDir();
+  if (keep == null) keep = Number(config.load().backupKeep) || KEEP;
   fs.mkdirSync(dir, { recursive: true });
   const root = filesLib.configuredRoot();
   const counts = tableCounts(db);
@@ -130,32 +131,22 @@ async function createBackup(db, { label = 'backup', destDir, keep = KEEP } = {})
   return { filename, path: outPath, counts };
 }
 
-/** 从文件名 `label-YYYYMMDD-HHMMSS-ms.zip` 提取 label（自动/手动各自独立保留） */
-function labelOf(name) {
-  const m = /^([a-z-]{1,40})-\d{8}-\d{6}/.exec(path.basename(name));
-  return m ? m[1] : 'backup';
-}
-
-/** 自动/手动备份各自保留最近 keep 份（主目录默认 10，AC-7.10），互不挤占 */
+/** 备份保留（3a：按「总数」保留——全部备份文件合并保留最近 keep 份，不区分自动/手动 label） */
 function prune(dir = backupsDir(), keep = KEEP) {
-  const groups = new Map();
   const all = (() => {
     try { return fs.existsSync(dir) ? fs.readdirSync(dir) : []; } catch { return []; }
   })();
+  const files = [];
   for (const name of all) {
     if (!name.endsWith('.zip')) continue;
-    const key = labelOf(name);
-    if (!groups.has(key)) groups.set(key, []);
     const p = path.join(dir, name);
     let mtime = 0;
     try { mtime = fs.statSync(p).mtimeMs; } catch { continue; }
-    groups.get(key).push({ name, mtime, path: p });
+    files.push({ name, mtime, path: p });
   }
-  for (const files of groups.values()) {
-    files.sort((a, b) => b.mtime - a.mtime);
-    for (const f of files.slice(keep)) {
-      try { fs.unlinkSync(f.path); } catch { /* ignore */ }
-    }
+  files.sort((a, b) => b.mtime - a.mtime);
+  for (const f of files.slice(keep)) {
+    try { fs.unlinkSync(f.path); } catch { /* ignore */ }
   }
 }
 

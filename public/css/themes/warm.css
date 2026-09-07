@@ -90,9 +90,9 @@ html[data-theme="warm"] body {
     );
 }
 
-/* 品牌 Logo Mark → 印章红方印 */
+/* 品牌 Logo Mark → 印章红方印（用 background-color，避免覆盖自定义图片的 background-size） */
 html[data-theme="warm"] .brand-mark {
-  background: var(--primary);
+  background-color: var(--primary);
   border-color: var(--border);
 }
 

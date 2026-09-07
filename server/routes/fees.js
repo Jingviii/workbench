@@ -5,7 +5,7 @@
 
 const d = require('../lib/date.js');
 const m = require('../lib/money.js');
-const { feeSummary, totalsByProject } = require('../lib/fee.js');
+const { feeSummary } = require('../lib/fee.js');
 const activity = require('../lib/activity.js');
 
 function parseRate(v) {
@@ -149,45 +149,68 @@ const routes = async (app) => {
   });
 
   // ---------- 费用台账（需求1：全项目应收/未收/坏账总览，坏账项目在此呈现） ----------
-  app.get('/api/fees/ledger', async () => {
-    const rows = app.db.prepare(`
-      SELECT p.id, p.code, p.name, p.project_type, p.source, p.is_bad_debt, p.status,
-        p.entrust_date AS entrust_date, p.created_at AS created_at,
-        COALESCE((SELECT SUM(f.fee_cents) FROM fees f WHERE f.project_id = p.id), 0) AS receivable,
-        COALESCE((SELECT SUM(pm.amount_cents) FROM payments pm
-          JOIN fees f2 ON f2.id = pm.fee_id WHERE f2.project_id = p.id), 0) AS received,
-        (SELECT COUNT(*) FROM fees f3 WHERE f3.project_id = p.id) AS fee_count
-      FROM projects p
-      WHERE p.deleted_at IS NULL
-        AND (SELECT COUNT(*) FROM fees f WHERE f.project_id = p.id) > 0   -- 只显示填过费用的项目
-      ORDER BY p.id DESC`).all();
+  app.get('/api/fees/ledger', async (req) => {
+    const feeName = (req.query && req.query.fee_name) || '';        // '' = 全部费用名称（本人收费 / 其他名称）
+    const srcCats = [].concat(req.query.source_cats || []).filter(Boolean);
+    const srcNames = [].concat(req.query.source_names || []).filter(Boolean);
 
-    const items = rows.map((r) => ({
-      ...r,
-      unpaid: r.receivable - r.received,
-      is_bad_debt: r.is_bad_debt === 1,
-    }));
+    const projects = app.db.prepare(`
+      SELECT id, code, name, project_type, source_category, source, is_bad_debt, status, entrust_date, created_at
+      FROM projects WHERE deleted_at IS NULL`).all();
+    const fees = app.db.prepare(`SELECT id, project_id, fee_name, fee_cents FROM fees`).all();
+    const payments = app.db.prepare(`SELECT pm.fee_id, pm.amount_cents FROM payments pm JOIN fees f ON f.id=pm.fee_id`).all();
+
+    const feeById = new Map();                        // fee_id -> fee
+    for (const f of fees) feeById.set(f.id, f);
+
+    // 项目聚合（按当前费用名称筛选）
+    const byProj = new Map();
+    for (const p of projects) byProj.set(p.id, { ...p, receivable: 0, received: 0, fee_count: 0 });
+    for (const f of fees) {
+      if (feeName && f.fee_name !== feeName) continue;
+      const pr = byProj.get(f.project_id);
+      if (!pr) continue;
+      pr.receivable += f.fee_cents;
+      pr.fee_count += 1;
+    }
+    for (const pm of payments) {
+      const fid = pm.fee_id;
+      const nf = feeById.get(fid);
+      if (!nf) continue;
+      if (feeName && nf.fee_name !== feeName) continue;
+      const pr = byProj.get(nf.project_id);
+      if (pr) pr.received += pm.amount_cents;
+    }
+    // 每个项目都有 0 元的「本人收费」占位行，0 元项目不该出现在费用台账/收清台账里
+    let items = [...byProj.values()].filter((r) => r.fee_count > 0 && (r.receivable > 0 || r.received > 0));
+    if (srcCats.length) items = items.filter((r) => srcCats.includes(r.source_category));
+    if (srcNames.length) items = items.filter((r) => srcNames.includes(r.source));
+    items = items.map((r) => ({ ...r, unpaid: r.receivable - r.received, is_bad_debt: r.is_bad_debt === 1 }));
+
+    // 来源/费用名称 选项（源数据全局，不受筛选影响）
+    const feeNames = [...new Set(fees.map((f) => f.fee_name).filter(Boolean))].sort();
+    const sourceCats = [...new Set(projects.map((p) => p.source_category).filter(Boolean))];
+    const sourceNames = [...new Set(projects.map((p) => p.source).filter(Boolean))].sort();
+    const sourceCatMap = {};
+    for (const p of projects) if (p.source) sourceCatMap[p.source] = p.source_category || '';
 
     const sum = (key, list) => list.reduce((a, r) => a + r[key], 0);
     const normal = items.filter((r) => !r.is_bad_debt);
     const bad = items.filter((r) => r.is_bad_debt);
     return {
       items,
-      sources: [...new Set(items.map((r) => r.source).filter(Boolean))].sort(),
+      feeNames,
+      sourceCats,
+      sources: sourceNames,
+      sourceCatMap,
       total: {
-        receivable: sum('receivable', items),
-        received: sum('received', items),
-        unpaid: sum('unpaid', items),
+        receivable: sum('receivable', items), received: sum('received', items), unpaid: sum('unpaid', items),
       },
       normal: {
-        count: normal.length,
-        receivable: sum('receivable', normal),
-        unpaid: sum('unpaid', normal),
+        count: normal.length, receivable: sum('receivable', normal), unpaid: sum('unpaid', normal),
       },
       bad: {
-        count: bad.length,
-        receivable: sum('receivable', bad),
-        unpaid: sum('unpaid', bad),
+        count: bad.length, receivable: sum('receivable', bad), unpaid: sum('unpaid', bad),
       },
     };
   });

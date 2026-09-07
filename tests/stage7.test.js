@@ -73,7 +73,7 @@ test('迁移 v1->v2：新增是否主办字段与往来截图表，且原有数�
 
   // 3) 重新打开 -> 自动迁移到最新版
   db = dbm.open();
-  assert.strictEqual(dbm.schemaVersion(db), 11, '应已迁移到最新版 v11');
+  assert.strictEqual(dbm.schemaVersion(db), 13, '应已迁移到最新版 v13');
 
   // 列与表都回来
   const cols = db.prepare(`PRAGMA table_info(projects)`).all().map((c) => c.name);
@@ -240,8 +240,45 @@ test('收费：可删除费用，连带收款流水一起清掉', async () => {
 
   const del = await app.inject({ method: 'DELETE', url: `/api/fees/${fid}`, headers: H(cookie) });
   assert.strictEqual(del.statusCode, 200);
-  assert.strictEqual(app.db.prepare('SELECT COUNT(*) c FROM fees').get().c, 0, '费用已删');
+  // 项目自带一条「本人收费」常驻行，删掉的应该是新建的那条「咨询费」
+  assert.strictEqual(app.db.prepare('SELECT COUNT(*) c FROM fees WHERE id=?').get(fid).c, 0, '费用已删');
+  assert.strictEqual(app.db.prepare(`SELECT COUNT(*) c FROM fees WHERE fee_name='本人收费'`).get().c, 1, '本人收费保留');
   assert.strictEqual(app.db.prepare('SELECT COUNT(*) c FROM payments').get().c, 0, '流水级联删除');
+  await app.close();
+});
+
+// ---------- 本人收费常驻行（v13） ----------
+test('每个项目自动生成一条「本人收费」（金额 0），老项目打开详情时补建', async () => {
+  const { app, cookie } = await setup();
+  const pid = await mkProject(app, cookie, { name: '本人收费' });
+  const rows = app.db.prepare(`SELECT fee_name, fee_cents FROM fees WHERE project_id=?`).all(pid);
+  assert.strictEqual(rows.length, 1, '新建项目自带一条本人收费');
+  assert.strictEqual(rows[0].fee_name, '本人收费');
+  assert.strictEqual(rows[0].fee_cents, 0, '金额默认 0');
+
+  // 老项目（没有本人收费）→ 打开详情自动补一条
+  const old = app.db.prepare(`INSERT INTO projects(name,status,created_at,updated_at) VALUES('老项目','进行中','2026-01-01 00:00:00','2026-01-01 00:00:00')`).run();
+  const oldId = Number(old.lastInsertRowid);
+  assert.strictEqual(app.db.prepare(`SELECT COUNT(*) c FROM fees WHERE project_id=?`).get(oldId).c, 0);
+  const det = await app.inject({ url: `/api/projects/${oldId}`, headers: H(cookie) });
+  assert.strictEqual(det.statusCode, 200);
+  assert.strictEqual(det.json().fees.length, 1, '老项目打开详情后补建');
+  assert.strictEqual(det.json().fees[0].fee_name, '本人收费');
+  await app.close();
+});
+
+test('费用台账：0 元的「本人收费」不会让项目凭空出现', async () => {
+  const { app, cookie } = await setup();
+  const pid = await mkProject(app, cookie, { name: '零费用项目' });
+  let led = (await app.inject({ url: '/api/fees/ledger', headers: H(cookie) })).json();
+  assert.strictEqual(led.items.filter((r) => r.id === pid).length, 0, '0 元项目不进台账');
+  // 给本人收费填金额后应出现
+  const fee = app.db.prepare(`SELECT id FROM fees WHERE project_id=? AND fee_name='本人收费'`).get(pid);
+  await app.inject({ method: 'PATCH', url: `/api/fees/${fee.id}`, headers: H(cookie), payload: { fee_cents: 5000 } });
+  led = (await app.inject({ url: '/api/fees/ledger', headers: H(cookie) })).json();
+  const row = led.items.find((r) => r.id === pid);
+  assert.ok(row, '有金额后应出现');
+  assert.strictEqual(row.receivable, 500000);
   await app.close();
 });
 
@@ -269,21 +306,21 @@ test('示例数据：可生成、可清空，且不会误删真实项目', async
   await mkProject(app, cookie, { name: '我自己的项目' });
 
   const seed = await app.inject({ method: 'POST', url: '/api/settings/seed-demo', headers: H(cookie) });
-  assert.strictEqual(seed.json().seeded, 5, '应生成 5 条示例');
+  assert.strictEqual(seed.json().seeded, 50, '应生成 50 条示例');
   let list = await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) });
   // 台账主列表不含坏账项目（2h）也不含"已完结/已终止"（进已完结档案）；已完成仍在主列表
-  // 示例 5 条里 1 条坏账(已终止)被排除，其余 4 条可见 + 真实 1 = 5
-  assert.strictEqual(list.json().total, 5, '真实项目 1 + 示例可见 4（坏账在别处）');
+  // 示例 50 条里 2 坏账 + 8 已完结 + 4 已终止(其一与坏账重叠)= 排除 13 条，可见 37 条 + 真实 1 = 38
+  assert.strictEqual(list.json().total, 38, '真实项目 1 + 示例可见 37（坏账/已完结/已终止在别处）');
 
   // 重复点不应叠加
   const seed2 = await app.inject({ method: 'POST', url: '/api/settings/seed-demo', headers: H(cookie) });
   assert.strictEqual(seed2.json().seeded, 0, '已存在则不重复生成');
   list = await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) });
-  assert.strictEqual(list.json().total, 5, '数量不变');
+  assert.strictEqual(list.json().total, 38, '数量不变');
 
   // 清空示例
   const cleared = await app.inject({ method: 'POST', url: '/api/settings/clear-demo', headers: H(cookie) });
-  assert.strictEqual(cleared.json().cleared, 5);
+  assert.strictEqual(cleared.json().cleared, 50);
   list = await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) });
   assert.strictEqual(list.json().total, 1, '只剩自己的项目');
   assert.strictEqual(list.json().items[0].name, '我自己的项目', '真实数据未被误删');

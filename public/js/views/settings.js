@@ -167,8 +167,21 @@ function renderBackup(el) {
 
   el.innerHTML = `<div class="card">
     <div class="card-head"><h2>备份</h2><button class="btn btn-primary btn-sm" id="doBackup">立即备份</button></div>
-    <p style="color:var(--text-2);font-size:13px">数据只存在你的 NAS 上，没有云端副本。建议每月备份一次，并把备份文件复制到移动硬盘或网盘。</p>
+    <p style="color:var(--text-2);font-size:13px">数据只存在你的 NAS 上，没有云端副本。建议设置自动备份并定期把备份文件复制到移动硬盘或网盘。</p>
     <div id="backupList">${items}</div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>备份设置</h2></div>
+    <div class="form-row"><label>自动备份时机（可多选）</label>
+      <div style="display:flex;gap:14px;flex-wrap:wrap">
+        <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="bkVisit"> 每次进入网页时</label>
+        <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="bkHourly"> 每整点自动一次</label>
+        <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="bkDaily"> 每天自动一次</label>
+      </div></div>
+    <div class="form-row"><label>备份文件保留总份数（自动+手动合计）</label>
+      <input id="bkKeep" class="input" type="number" min="1" max="120" value="10" style="max-width:120px"></div>
+    <button class="btn btn-primary" id="saveBkCfg">保存备份设置</button>
+    <p id="bkCfgHint" style="color:var(--text-3);font-size:12px;margin-top:8px"></p>
   </div>
   <div class="card">
     <div class="card-head"><h2>恢复</h2></div>
@@ -204,6 +217,32 @@ function renderBackup(el) {
   el.querySelector('#doBackup').addEventListener('click', async () => {
     await api('/api/settings/backup', { method: 'POST' }); toast('备份完成'); reload();
   });
+  // 备份设置：载入当前值 + 保存
+  el.querySelector('#saveBkCfg').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/settings/backup-config', { method: 'PUT', body: {
+        auto: {
+          visit: el.querySelector('#bkVisit').checked,
+          hourly: el.querySelector('#bkHourly').checked,
+          daily: el.querySelector('#bkDaily').checked,
+        },
+        keep: Number(el.querySelector('#bkKeep').value),
+      } });
+      const tags = [];
+      if (r.auto.visit) tags.push('每次进入网页');
+      if (r.auto.hourly) tags.push('每整点');
+      if (r.auto.daily) tags.push('每天');
+      toast(`备份设置已保存：${tags.length ? tags.join('、') : '仅手动'} · 保留 ${r.keep} 份（总数）`);
+    } catch (e) { err(e.message); }
+  });
+  api('/api/settings/backup-config').then((c) => {
+    if (c && c.auto) {
+      el.querySelector('#bkVisit').checked = !!c.auto.visit;
+      el.querySelector('#bkHourly').checked = !!c.auto.hourly;
+      el.querySelector('#bkDaily').checked = !!c.auto.daily;
+      el.querySelector('#bkKeep').value = c.keep;
+    }
+  }).catch(() => {});
   el.querySelectorAll('[data-dl]').forEach((b) => b.addEventListener('click', () => download(`/api/settings/backups/${encodeURIComponent(b.dataset.dl)}`)));
   el.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
     await api(`/api/settings/backups/${encodeURIComponent(b.dataset.del)}`, { method: 'DELETE' }); reload();
@@ -229,15 +268,12 @@ const DICT_CATS = [
   ['stage_tpl_audit', '审核阶段',         '审核项目（类型含「审核」）的阶段流程、看板列'],
   ['stage_tpl_custom','自定义阶段',       '无编制/审核标识项目的阶段流程、看板列'],
   ['major_type',     '专业类别',       '其他专业经办的专业类别'],
-  ['doc_tpl_budget', '预算类默认资料', '新建类型名含「预算」的项目时自动放入'],
-  ['doc_tpl_settle', '结算类默认资料', '新建类型名含「结算」的项目时自动放入'],
+  ['source_category', '来源类别',       '项目来源的类别（公司/个人/其他）'],
   ['region',         '常用区域',       '项目区域自动补全'],
   ['attach_cat',     '附件分类',       '附件的分类下拉'],
-  ['doc_tpl',        '资料模板',       '资料清单模板'],
-  ['unit',           '常用单位',       '委托/建设/施工单位自动补全'],
+  ['doc_quick',      '快速添加资料',   '资料清单「快速添加」的可勾选字段'],
   ['corr_direction', '往来方向',       '往来记录的方向下拉'],
   ['corr_channel',   '往来渠道',       '往来记录的渠道下拉'],
-  ['fee_name',       '费用名称',       '新增费用时的名称下拉'],
 ];
 
 function renderDict(el) {
@@ -473,10 +509,23 @@ function renderImport(el) {
         <span>${esc(b.batch_no)} · 导入 ${b.imported} / 跳过 ${b.skipped} ${b.revoked ? '<span class="badge gray">已撤销</span>' : ''}</span>
         ${!b.revoked ? `<button class="btn btn-sm btn-danger" data-revoke="${esc(b.batch_no)}">撤销</button>` : ''}
       </div>`).join('') || '<div class="empty">暂无导入记录</div>';
-    el.querySelectorAll('[data-revoke]').forEach((b) => b.addEventListener('click', async () => {
-      if (!confirm('撤销该批次导入？相关项目将进入回收站。')) return;
-      await api(`/api/import/batches/${b.dataset.revoke}/revoke`, { method: 'POST' });
-      toast('已撤销'); loadBatches();
+    el.querySelectorAll('[data-revoke]').forEach((b) => b.addEventListener('click', () => {
+      openModal({
+        title: '撤销该批次导入',
+        body: `<p style="margin:0 0 10px;color:var(--text-2)">撤销会把该批次导入的项目移入回收站，请验证登录密码：</p>
+          <div class="form-row"><label>密码</label><input id="revPw" class="input" type="password" autocomplete="current-password" placeholder="登录密码"></div>`,
+        footer: [
+          { text: '取消', class: '' },
+          { text: '确认撤销', class: 'btn-danger', onClick: async (close) => {
+            const pw = document.getElementById('revPw').value;
+            if (!pw) { err('请填写密码'); return; }
+            try {
+              await api(`/api/import/batches/${encodeURIComponent(b.dataset.revoke)}/revoke`, { method: 'POST', body: { password: pw } });
+              close(); toast('已撤销'); loadBatches();
+            } catch (e) { err(e.message); }
+          } },
+        ],
+      });
     }));
   };
   loadBatches();
@@ -513,6 +562,8 @@ function renderTheme(el) {
     { id: 'google', label: 'Material 复古',desc: 'Google 四色 · 黑边硬投影 · Web 2.0', swatch: 'linear-gradient(135deg,#4285F4 0%,#EA4335 33%,#FBBC04 66%,#34A853 100%)' },
     { id: 'apple',  label: 'Aqua 拟物', desc: '水滴塑料 · 糖果按钮 · 金属拉丝', swatch: 'linear-gradient(135deg,#2A9BE8 0%,#1A6DD0 50%,#0E4FAE 100%)' },
     { id: 'warm',   label: '墨水纸感', desc: '泛黄账本 · 墨黑文字 · 红墨印章', swatch: 'linear-gradient(135deg,#3D2817 0%,#D4B896 50%,#8B2C1F 100%)' },
+    { id: 'glass',  label: 'iOS 液态玻璃', desc: '弥散渐变 · 毛玻璃卡片 · iOS 蓝', swatch: 'linear-gradient(135deg,#0A84FF 0%,#F1E9FE 55%,#FCE9EF 100%)' },
+    { id: 'luxury', label: '轻奢质感', desc: '暖米白 · 香槟金点缀 · 精致克制', swatch: 'linear-gradient(135deg,#B8935A 0%,#F6F3EE 60%,#2B2622 100%)' },
   ].map((t) => `
     <label class="theme-card ${t.id === currentTheme ? 'is-active' : ''}" title="${t.desc}">
       <input type="radio" name="theme" value="${t.id}" ${t.id === currentTheme ? 'checked' : ''} hidden>
@@ -569,6 +620,9 @@ function renderTheme(el) {
         <button class="btn btn-sm" id="clearBrandImage" title="清除自定义图片，恢复预设图标">恢复预设</button>
       </div>
       <div class="brand-icons" style="margin-top:14px">${brandIconBtns}</div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-top:18px;user-select:none">
+      <span style="color:var(--text-4);font-size:12px;letter-spacing:.4px">© 2026 ZHANG. All Rights Reserved.</span>
     </div>`;
 
   // 预览渲染：从服务器取自定义图标，取不到则显示预设图标

@@ -7,6 +7,8 @@ const path = require('node:path');
 const imp = require('../lib/import.js');
 const backup = require('../lib/backup.js');
 const d = require('../lib/date.js');
+const auth = require('../lib/auth.js');
+const config = require('../config.js');
 
 const routes = async (app) => {
   // 下载模板（FR-IMP-01 / AC-10.1）
@@ -97,6 +99,11 @@ const routes = async (app) => {
   });
 
   app.post('/api/import/batches/:no/revoke', async (req, reply) => {
+    // 4a：撤销需验证密码，防误触
+    const { password } = req.body || {};
+    if (!auth.verifyPassword(String(password || ''), config.load().passwordHash)) {
+      return reply.code(403).send({ error: '密码不正确，无法撤销' });
+    }
     const no = req.params.no;
     const batch = app.db.prepare(`SELECT * FROM import_batches WHERE batch_no=?`).get(no);
     if (!batch) return reply.code(404).send({ error: '批次不存在' });

@@ -1,38 +1,55 @@
 'use strict';
 
-// 费用台账（需求1）：全项目应收/未收/坏账总览
-// 坏账项目只在这里呈现（2h），台账不再显示；首页合计应收/未收合计可跳转进来并自动带筛选
+// 费用台账：费用汇总 / 坏账台账 / 收清台账 三页签
+// 费用名称 + 来源多选筛选；本人收费卡片（本人 = 费用名称「本人收费」，经手人字段已废除）
 
 import { api } from '../api.js';
+import { srcFilterHtml, bindSrcFilter } from '../components/srcFilter.js';
 import { state } from '../state.js';
 import { esc } from '../util/dom.js';
-import { fmt } from '../util/money.js';
+import { fmt, fmtCn } from '../util/money.js';
 import { toast } from '../components/toast.js';
+import { openDetailModal } from './projectDetail.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
+let srcPanelOpen = false;   // 来源面板是否保持展开（reload 重渲染后自动恢复）
+let viewBound = false;      // #view 上的委托监听是否已绑定（防重复叠加）
 
 export async function load(params) {
-  state.feesLedger = await api('/api/fees/ledger');
-  // 从首页跳转时带筛选：#/fees?filter=unpaid / ?filter=receivable
-  state.feeFilter = {
-    bad: (params && params.bad) || 'all',        // all | 0 | 1
-    unpaid: (params && params.unpaid) === '1',
-    source: (params && params.source) || '',
-  };
+  // 费用名称筛选走服务端（台账按项目聚合，前端无法按费用拆分不同名称）
+  const fq = [];
+  if (state.feeFilter && state.feeFilter.feeName) fq.push(`fee_name=${encodeURIComponent(state.feeFilter.feeName)}`);
+  state.feesLedger = await api(`/api/fees/ledger${fq.length ? '?' + fq.join('&') : ''}`);
+  if (!state.feeFilter || state.feeFilter.feeName === undefined) {
+    state.feeFilter = {
+      feeName: (state.feeFilter && state.feeFilter.feeName) || '',
+      sourceCats: (state.feeFilter && state.feeFilter.sourceCats) || [],
+      sourceNames: (state.feeFilter && state.feeFilter.sourceNames) || [],
+    };
+  }
   if (params && params.filter === 'unpaid') state.feeFilter.unpaid = true;
   if (params && params.filter === 'receivable') state.feeFilter.unpaid = false;
 }
 
 function filtered() {
   const led = state.feesLedger || { items: [] };
-  const f = state.feeFilter;
-  // 这里只按"来源"筛；坏账是否纳入由 render 的 normal/bad 划分决定
-  return led.items.filter((r) => (!f.source || r.source === f.source));
+  const f = state.feeFilter || {};
+  const cats = f.sourceCats || [], names = f.sourceNames || [];
+  return led.items.filter((r) => {
+    const inCat = cats.length
+      ? (cats.includes(r.source_category) || (cats.includes('未分类') && !r.source_category))
+      : true;
+    if (!inCat) return false;
+    if (names.length && !names.includes(r.source)) return false;
+    return true;
+  });
 }
 
 export function render(viewEl) {
-  const led = state.feesLedger || { items: [], total: {}, normal: {}, bad: {}, sources: [] };
-  const f = state.feeFilter;
+  const led = state.feesLedger || { items: [], total: {}, normal: {}, bad: {}, sources: [], sourceCats: [], feeNames: [], me: {} };
+  const f = state.feeFilter || {};
+  const selCats = f.sourceCats || [];
+  const selNames = f.sourceNames || [];
   const all = filtered();
 
   // 接收年份统一筛选（作用于汇总卡 + 坏账 + 未收清列表）
@@ -41,23 +58,20 @@ export function render(viewEl) {
   const activeYear = state.feeYear && years.includes(state.feeYear) ? state.feeYear : 'all';
   const base = (activeYear === 'all' ? all : all.filter((r) => yKey(r) === activeYear)).sort((a, b) => b.unpaid - a.unpaid);
 
-  const bad = base.filter((r) => r.is_bad_debt);          // 坏账单独成行
-  const normal = base.filter((r) => !r.is_bad_debt);      // 汇总不含坏账
-  const topRows = normal.filter((r) => r.unpaid > 0);     // 未收清
-  const settled = normal.filter((r) => r.unpaid <= 0);    // 已收清
+  const bad = base.filter((r) => r.is_bad_debt);
+  const normal = base.filter((r) => !r.is_bad_debt);
+  const topRows = normal.filter((r) => r.unpaid > 0);
+  const settled = normal.filter((r) => r.unpaid <= 0);
   const sum = (k, list) => list.reduce((a, r) => a + r[k], 0);
   const n = { receivable: sum('receivable', normal), received: sum('received', normal), unpaid: sum('unpaid', normal) };
   const b = { receivable: sum('receivable', bad), received: sum('received', bad), unpaid: sum('unpaid', bad), count: bad.length };
   const shown = { receivable: sum('receivable', topRows), received: sum('received', topRows), unpaid: sum('unpaid', topRows) };
 
-  const sourceOpts = ['<option value="">来源：全部</option>']
-    .concat((led.sources || []).map((s) => `<option value="${esc(s)}"${f.source === s ? ' selected' : ''}>${esc(s)}</option>`)).join('');
-
   const rowHtml = (r) => `<tr>
     <td data-label="编号">${esc(r.code || '—')}</td>
-    <td data-label="名称"><a class="link" href="#/projects/${r.id}">${esc(r.name)}</a></td>
+    <td data-label="名称"><a class="link" href="#/projects/${r.id}" data-opendetail="${r.id}">${esc(r.name)}</a></td>
     <td data-label="类型">${esc(r.project_type || '—')}</td>
-    <td data-label="来源">${esc(r.source || '—')}</td>
+    <td data-label="来源">${esc(r.source_category || '')}${r.source ? (r.source_category ? '·' : '') + esc(r.source) : ''}</td>
     <td class="num" data-label="笔数">${r.fee_count}</td>
     <td class="num" data-label="应收">${r.receivable ? fmt(r.receivable) : '—'}</td>
     <td class="num" data-label="已收">${r.received ? fmt(r.received) : '—'}</td>
@@ -65,83 +79,145 @@ export function render(viewEl) {
     <td data-label="标记">${r.is_bad_debt ? '<span class="badge gray">坏账</span>' : ''}${r.unpaid > 0 && !r.is_bad_debt ? '<span class="badge orange">未收清</span>' : ''}</td>
   </tr>`;
 
-  const yearChips = `
-    <div id="feeYearChips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
-      <button type="button" class="yr-chip ${activeYear === 'all' ? 'on' : ''}" data-yr="all">全部</button>
-      ${years.map((y) => `<button type="button" class="yr-chip ${y === activeYear ? 'on' : ''}" data-yr="${y}">${y}</button>`).join('')}
+  // ---------- 筛选工具栏（时间 + 费用名称 + 来源多选） ----------
+  // 来源名称 → 类别映射（用后端全量映射，避免筛选后变「未分类」）
+  const catOf = Object.assign({}, led.sourceCatMap || {});
+  (led.items || []).forEach((r) => { if (r.source && catOf[r.source] === undefined) catOf[r.source] = r.source_category || '未分类'; });
+  // 费用名称：本人收费固定排「全部」后第一行，其余按 A~Z（拼音）排序
+  const SELF = '本人收费';
+  const feeNamesSorted = (led.feeNames || []).slice().sort((a, b) => {
+    if (a === SELF) return -1;
+    if (b === SELF) return 1;
+    return a.localeCompare(b, 'zh-CN');
+  });
+  const feeNameOpts = ['<option value="">费用名称：全部</option>']
+    .concat(feeNamesSorted.map((n) => `<option value="${esc(n)}"${f.feeName === n ? ' selected' : ''}>${esc(n)}</option>`)).join('');
+  // 时间筛选下拉（默认全部，展开显示各接收年份）；放最左边，三个页签共用。单一年份时不单独列年份
+  const yearOpts = ['<option value="all">时间：全部</option>']
+    .concat(years.length > 1
+      ? years.map((y) => `<option value="${y}"${activeYear === y ? ' selected' : ''}>${y} 年</option>`)
+      : []).join('');
+
+  const filterBar = `
+    <div class="card" style="margin-bottom:12px">
+      <div class="ledger-filters" style="margin-bottom:0">
+        <select class="filter-sel" data-feefilter="year" title="按接收年份筛选">${yearOpts}</select>
+        <select class="filter-sel" data-ffeefilter="feeName" title="按费用名称筛选（本人收费 / 其他名称）">${feeNameOpts}</select>
+        ${srcFilterHtml({ names: led.sources || [], catOf, selected: selNames })}
+      </div>
     </div>`;
 
+  // ---------- 页签 ----------
   const viewBad = state.feeView === 'bad';
+  const viewSettled = state.feeView === 'settled';
+  const tabs = `
+    <div style="display:flex;gap:8px;margin-bottom:12px">
+      <button class="btn btn-sm ${!viewBad && !viewSettled ? 'btn-primary' : ''}" data-fview="main">费用台账</button>
+      <button class="btn btn-sm ${viewBad ? 'btn-primary' : ''}" data-fview="bad">坏账台账</button>
+      <button class="btn btn-sm ${viewSettled ? 'btn-primary' : ''}" data-fview="settled">收清台账</button>
+    </div>`;
+
+  const yearSub = activeYear === 'all' ? '全部年份' : `${activeYear} 年`;
   const badCardHtml = `
     <div class="grid grid-4">
-      <div class="card stat"><div class="stat-label">坏账应收</div><div class="stat-num">${fmt(b.receivable)}</div><div class="stat-sub">不含正常</div></div>
-      <div class="card stat"><div class="stat-label">坏账已收</div><div class="stat-num">${fmt(b.received)}</div><div class="stat-sub">含正常</div></div>
-      <div class="card stat"><div class="stat-label">坏账未收</div><div class="stat-num" style="color:var(--red)">${fmt(b.unpaid)}</div><div class="stat-sub">含正常</div></div>
-      <div class="card stat"><div class="stat-label">坏账项目</div><div class="stat-num">${b.count} 个</div><div class="stat-sub">${years.length} 年可选</div></div>
+      <div class="card stat"><div class="stat-label">坏账应收</div><div class="stat-num">${fmt(b.receivable)}</div><div class="stat-sub">${yearSub}</div></div>
+      <div class="card stat"><div class="stat-label">坏账已收</div><div class="stat-num">${fmt(b.received)}</div><div class="stat-sub">${yearSub}</div></div>
+      <div class="card stat"><div class="stat-label">坏账未收</div><div class="stat-num" style="color:var(--red)">${fmt(b.unpaid)}</div><div class="stat-sub">${yearSub}</div></div>
+      <div class="card stat"><div class="stat-label">坏账项目</div><div class="stat-num">${b.count} 个</div><div class="stat-sub">${yearSub}</div></div>
     </div>
     <div class="card" style="margin-top:12px">
       <div class="card-head"><h2>坏账项目明细（${bad.length}）</h2></div>
       <div id="badList"></div>
     </div>`;
 
-  viewEl.innerHTML = `
-    <div style="display:flex;gap:8px;margin-bottom:12px">
-      <button class="btn btn-sm ${!viewBad ? 'btn-primary' : ''}" data-fview="main">费用台账</button>
-      <button class="btn btn-sm ${viewBad ? 'btn-primary' : ''}" data-fview="bad">坏账台账</button>
+  const mainHtml = `
+    <div class="card">
+      <div class="card-head"><h2>费用汇总</h2></div>
+      <div class="grid grid-3">
+        <div class="card stat"><div class="stat-label">合计应收</div><div class="stat-num">${fmt(n.receivable)}</div><div class="stat-sub">${fmtCn(n.receivable)}</div></div>
+        <div class="card stat"><div class="stat-label">已收合计</div><div class="stat-num">${fmt(n.received)}</div><div class="stat-sub">${fmtCn(n.received)}</div></div>
+        <div class="card stat"><div class="stat-label">未收合计</div><div class="stat-num" style="color:var(--red)">${fmt(n.unpaid)}</div><div class="stat-sub">${fmtCn(n.unpaid)}</div></div>
+      </div>
     </div>
-    ${viewBad ? (yearChips + badCardHtml) : `
-      <div class="card">
-        <div class="card-head"><h2>费用汇总</h2></div>
-        ${yearChips}
-        <div class="grid grid-4">
-          <div class="card stat"><div class="stat-label">合计应收</div><div class="stat-num">${fmt(n.receivable)}</div><div class="stat-sub">不含坏账</div></div>
-          <div class="card stat"><div class="stat-label">已收合计</div><div class="stat-num">${fmt(n.received)}</div><div class="stat-sub">不含坏账</div></div>
-          <div class="card stat"><div class="stat-label">未收合计</div><div class="stat-num" style="color:var(--red)">${fmt(n.unpaid)}</div><div class="stat-sub">不含坏账</div></div>
-        </div>
+    <div class="card" style="margin-top:12px">
+      <div class="card-head"><h2>未收清费用台账</h2></div>
+      <div style="font-size:12px;color:var(--text-3);margin-bottom:6px">
+        当前：${topRows.length} 个项目 · 应收 ${fmt(shown.receivable)} · 未收 <b style="color:var(--red)">${fmt(shown.unpaid)}</b>
       </div>
+      <div class="table-wrap"><table class="table table-fees">
+        <thead><tr>
+          <th>编号</th><th>项目名称</th><th>类型</th><th>来源</th>
+          <th class="num">费用笔数</th><th class="num">应收</th><th class="num">已收</th><th class="num">未收</th><th>标记</th>
+        </tr></thead>
+        <tbody>
+          ${topRows.length ? topRows.map(rowHtml).join('') : '<tr><td colspan="9"><div class="empty">没有未收清的项目，全部已收清</div></td></tr>'}
+        </tbody>
+      </table></div>
+    </div>`;
 
-      <div class="card">
-        <div class="card-head"><h2>未收清费用台账</h2>
-          <select class="input" data-ffeefilter="source" style="width:auto;min-height:36px">${sourceOpts}</select>
-        </div>
-        <div style="font-size:12px;color:var(--text-3);margin-bottom:6px">
-          当前：${topRows.length} 个项目 · 应收 ${fmt(shown.receivable)} · 未收 <b style="color:var(--red)">${fmt(shown.unpaid)}</b>
-        </div>
-        <div class="table-wrap"><table class="table table-fees">
-          <thead><tr>
-            <th>编号</th><th>项目名称</th><th>类型</th><th>来源</th>
-            <th class="num">费用笔数</th><th class="num">应收</th><th class="num">已收</th><th class="num">未收</th><th>标记</th>
-          </tr></thead>
-          <tbody>
-            ${topRows.length ? topRows.map(rowHtml).join('') : '<tr><td colspan="9"><div class="empty">没有未收清的项目，全部已收清</div></td></tr>'}
-          </tbody>
-        </table></div>
+  // 收清合计：跟着时间/来源/费用名称筛选汇总
+  const settledSum = { receivable: sum('receivable', settled), received: sum('received', settled) };
+  const settledHtml = `
+    <div class="card">
+      <div class="card-head"><h2>收清台账（${settled.length}）</h2></div>
+      <div class="grid grid-3">
+        <div class="card stat"><div class="stat-label">收清应收</div><div class="stat-num">${fmt(settledSum.receivable)}</div><div class="stat-sub">${fmtCn(settledSum.receivable)}</div></div>
+        <div class="card stat"><div class="stat-label">收清已收</div><div class="stat-num">${fmt(settledSum.received)}</div><div class="stat-sub">${fmtCn(settledSum.received)}</div></div>
+        <div class="card stat"><div class="stat-label">收清项目</div><div class="stat-num">${settled.length} 个</div><div class="stat-sub">${yearSub}</div></div>
       </div>
+      <div id="settledList" style="margin-top:12px"></div>
+    </div>`;
 
-      <div class="card" style="margin-top:16px">
-        <div class="card-head"><h2>已收清项目（${settled.length}）</h2></div>
-        <div id="settledList"></div>
-      </div>`}`;
+  viewEl.innerHTML = tabs + filterBar + (viewBad ? badCardHtml : (viewSettled ? settledHtml : mainHtml));
 
-  // 页内切换：费用台账 / 坏账台账
+  // ---------- 事件 ----------
   viewEl.querySelectorAll('[data-fview]').forEach((btn) => btn.addEventListener('click', () => {
     state.feeView = btn.dataset.fview; refresh();
   }));
-  // 汇总/坏账按年份筛选（限定在顶部全局筛选条内，避免与已收清内部年份切换冲突）
-  const feeYrChips = viewEl.querySelector('#feeYearChips');
-  if (feeYrChips) feeYrChips.querySelectorAll('[data-yr]').forEach((chip) => chip.addEventListener('click', () => {
-    state.feeYear = chip.dataset.yr; refresh();
-  }));
-  viewEl.querySelectorAll('[data-ffeefilter]').forEach((el) => {
-    const key = el.dataset.ffeefilter;
-    el.addEventListener('change', () => { state.feeFilter[key] = el.value; refresh(); });
+
+  // 时间筛选（接收年份）：前端过滤，切年份即重画（费用名称才需重拉服务端）
+  viewEl.querySelectorAll('[data-feefilter]').forEach((el) => {
+    el.addEventListener('change', () => { state.feeYear = el.value; refresh(); });
   });
+
+  // 费用名称筛选：重拉服务端
+  viewEl.querySelectorAll('[data-ffeefilter]').forEach((el) => {
+    el.addEventListener('change', () => { state.feeFilter[el.dataset.ffeefilter] = el.value; load().then(refresh); });
+  });
+  // 来源下拉面板（浮层挂在 body 上）
+  bindSrcFilter({
+    wrap: viewEl.querySelector('.src-wrap'),
+    open: srcPanelOpen,
+    onToggle: (v) => { srcPanelOpen = v; },
+    onChange: (act) => {
+      const nset = new Set(state.feeFilter.sourceNames || []);
+      if (act.clear) { state.feeFilter.sourceCats = []; state.feeFilter.sourceNames = []; }
+      else if (act.toggleCat) {
+        const all = act.toggleCat.every((s) => nset.has(s));
+        act.toggleCat.forEach((s) => (all ? nset.delete(s) : nset.add(s)));
+        state.feeFilter.sourceNames = [...nset];
+      } else if (act.toggleName) {
+        if (act.checked) nset.add(act.toggleName); else nset.delete(act.toggleName);
+        state.feeFilter.sourceNames = [...nset];
+      }
+      refresh();
+    },
+  });
+
+  // 弹窗详情：点项目名弹开（委托事件，覆盖坏账/收清异步渲染的内容）
+  if (!viewBound) {
+    viewBound = true;
+    viewEl.addEventListener('click', (e) => {
+      const a = e.target.closest && e.target.closest('[data-opendetail]');
+      if (a) { e.preventDefault(); openDetailModal(a.dataset.opendetail); }
+    });
+  }
 
   // 坏账项目明细：选中年份则平铺；"全部"时按年折叠、只展开最近一年
   if (viewBad) {
     const badList = viewEl.querySelector('#badList');
     const badRow = (r) => `<div class="hist-item">
-      <span><a class="link" href="#/projects/${r.id}">${esc(r.name)}</a><span style="margin-left:8px;color:var(--text-3)">${esc(r.project_type || '—')}</span></span>
+      <span><a class="link" href="#/projects/${r.id}" data-opendetail="${r.id}">${esc(r.name)}</a><span style="margin-left:8px;color:var(--text-3)">${esc(r.project_type || '—')}</span></span>
       <span style="color:var(--text-3);font-size:12px">应收 ${fmt(r.receivable)} · 已收 ${fmt(r.received)} · 未收 <b style="color:var(--red)">${fmt(r.unpaid)}</b></span>
     </div>`;
     if (!bad.length) {
@@ -164,33 +240,31 @@ export function render(viewEl) {
     }
   }
 
-  // 已收清项目（仅费用台账页）按接收年份 chip 切换 + 月份分组
-  if (!viewBad) {
+  // 收清台账：跟随顶部时间下拉；"全部"时按年份分组平铺，选某年只显示该年
+  if (viewSettled) {
     const settledList = viewEl.querySelector('#settledList');
     if (!settled.length) {
       settledList.innerHTML = `<div class="empty">暂无已收清项目</div>`;
     } else {
       const byYear = {};
       settled.forEach((r) => { const y = yKey(r); (byYear[y] = byYear[y] || []).push(r); });
-      const years2 = Object.keys(byYear).sort((a, b) => +b - +a);
-      let activeYear2 = years2[0];
-      const renderSettled = () => {
-        const recs = byYear[activeYear2] || [];
+      const yearsShown = (activeYear === 'all'
+        ? Object.keys(byYear).sort((a, b) => +b - +a)
+        : [activeYear]).filter((y) => byYear[y]);
+      const monthBlock = (recs) => {
         const byM = {};
         recs.forEach((r) => { const ym = String(r.entrust_date || '').slice(0, 7) || String(r.created_at || '').slice(0, 7); (byM[ym] = byM[ym] || []).push(r); });
-        const months = Object.keys(byM).sort((a, b) => b.localeCompare(a));
-        settledList.innerHTML = `
-          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
-            ${years2.map((y) => `<button type="button" class="yr-chip ${y === activeYear2 ? 'on' : ''}" data-yr="${y}">${y}</button>`).join('')}
-          </div>
-          ${months.length ? months.map((ym) => `<div class="hist-month"><div class="hm-title">${ym}</div>${byM[ym].map((r) => `
-            <div class="hist-item">
-              <span><a class="link" href="#/projects/${r.id}" style="font-weight:600">${esc(r.name)}</a><span style="margin-left:8px;color:var(--text-3)">${esc(r.project_type || '—')}</span></span>
-              <span class="badge green">已收清 · ${esc(r.received ? fmt(r.received) : '—')}</span>
-            </div>`).join('')}</div>`).join('') : `<div class="empty">该年暂无已收清项目</div>`}`;
-        settledList.querySelectorAll('[data-yr]').forEach((chip) => chip.addEventListener('click', () => { activeYear2 = chip.dataset.yr; renderSettled(); }));
+        return Object.keys(byM).sort((a, b) => b.localeCompare(a)).map((ym) => `<div class="hist-month"><div class="hm-title">${ym}</div>${byM[ym].map((r) => `
+          <div class="hist-item">
+            <span><a class="link" href="#/projects/${r.id}" data-opendetail="${r.id}" style="font-weight:600">${esc(r.name)}</a><span style="margin-left:8px;color:var(--text-3)">${esc(r.project_type || '—')}</span></span>
+            <span class="badge green">已收清 · ${esc(r.received ? fmt(r.received) : '—')}</span>
+          </div>`).join('')}</div>`).join('');
       };
-      renderSettled();
+      settledList.innerHTML = yearsShown.map((y) => `
+        <div class="past-month">
+          <div class="past-month-head" style="cursor:default"><span>${y} 年</span><span class="past-month-count">${byYear[y].length} 个</span></div>
+          <div class="past-month-body">${monthBlock(byYear[y])}</div>
+        </div>`).join('') || `<div class="empty">该范围内暂无已收清项目</div>`;
     }
   }
 }

@@ -7,6 +7,7 @@ const d = require('../lib/date.js');
 const m = require('../lib/money.js');
 const svc = require('../lib/projectService.js');
 const activity = require('../lib/activity.js');
+const { sanitizeHtml } = require('../lib/sanitize.js');
 
 const SORTS = {
   entrust_date: 'entrust_date',
@@ -36,20 +37,26 @@ const routes = async (app) => {
     const q = req.query;
     const where = ['p.deleted_at IS NULL'];
     const params = [];
-    const add = (sql, v) => { where.push(sql); params.push(v); };
+    const add = (sql, ...values) => { where.push(sql); params.push(...values); };
 
     if (q.q) {
       const like = `%${q.q}%`;
       add(`(p.name LIKE ? OR p.code LIKE ? OR p.report_no LIKE ? OR p.client_unit LIKE ?
             OR p.build_unit LIKE ? OR p.construct_unit LIKE ? OR p.region LIKE ? OR p.source LIKE ?
             OR p.id IN (SELECT project_id FROM other_handlers WHERE handler_name LIKE ? OR major_type LIKE ?))`,
-        [like, like, like, like, like, like, like, like, like, like]);
+        ...new Array(10).fill(like));
     }
     if (q.status) add('p.status = ?', q.status);
     if (q.type) add('p.project_type = ?', q.type);
     if (q.region) add('p.region = ?', q.region);
-    if (q.source) add('p.source = ?', q.source);
+    // 来源：类别(公司/个人/其他) 与 具体名称 均支持多选
+    const cats = [].concat(q.source_cats || []).filter(Boolean);
+    if (cats.length) add(`p.source_category IN (${cats.map(() => '?').join(',')})`, ...cats);
+    const names = [].concat(q.source_names || []).filter(Boolean);
+    if (names.length) add(`p.source IN (${names.map(() => '?').join(',')})`, ...names);
     if (q.client) add('p.client_unit = ?', q.client);
+    // 时间（接收年份）筛选：按 entrust_date 年份
+    if (q.year) add(`substr(p.entrust_date,1,4) = ?`, q.year);
     // 坏账项目默认不出现在台账（2h），只在费用台账里呈现；API 保留 bad 参数以便费用台账复用
     if (q.bad === '1') where.push('p.is_bad_debt = 1');
     else if (q.bad === '0') where.push('p.is_bad_debt = 0');
@@ -111,26 +118,56 @@ const routes = async (app) => {
         handlersMap.get(h.project_id).push(h);
       }
     }
-    return { items: rows.map((r) => mapProject(r, handlersMap)), total };
+    // 来源筛选选项：已用到的来源类别与名称 + 「名称→类别」全量映射（不受当前筛选影响）
+    const sourceCats = app.db.prepare(`SELECT DISTINCT source_category v FROM projects WHERE deleted_at IS NULL AND source_category<>''`).all().map((r) => r.v);
+    const sourceNames = app.db.prepare(`SELECT DISTINCT source v FROM projects WHERE deleted_at IS NULL AND source<>'' ORDER BY v`).all().map((r) => r.v);
+    const sourceCatMap = {};
+    for (const r of app.db.prepare(`SELECT source, source_category FROM projects WHERE deleted_at IS NULL AND source<>'' GROUP BY source, source_category`).all()) {
+      sourceCatMap[r.source] = r.source_category || '';
+    }
+    // 接收年份选项（时间筛选下拉用）；只取 4 位数字年份，排除空/异常日期
+    const years = app.db.prepare(`SELECT DISTINCT substr(entrust_date,1,4) y FROM projects WHERE deleted_at IS NULL AND entrust_date IS NOT NULL AND substr(entrust_date,1,4) GLOB '[0-9][0-9][0-9][0-9]' ORDER BY y DESC`).all().map((r) => r.y);
+    return { items: rows.map((r) => mapProject(r, handlersMap)), total, sourceCats, sourceNames, sourceCatMap, years };
   });
 
-  // ---------- 看板（FR-PRJ-02 / AC-4.5）；支持按项目类别切换；隐藏终态项目；标注缺件 ----------
+  // ---------- 看板（FR-PRJ-02 / AC-4.5）；支持按项目类别切换 + 年份/来源/缺资料筛选；隐藏终态项目 ----------
   app.get('/api/projects/board', async (req) => {
+    const q = req.query;
     // 类别 key：compile | audit | custom，对应 svc.STAGE_CATEGORIES
     const catKeys = Object.keys(svc.STAGE_CATEGORIES);
-    const cat = req.query.cat && catKeys.includes(req.query.cat) ? req.query.cat : 'audit';
+    const cat = q.cat && catKeys.includes(q.cat) ? q.cat : 'audit';
     const category = svc.STAGE_CATEGORIES[cat];
     const columns = svc.stageTemplate(app.db, category).map((t) => ({ name: t.value, projects: [] }));
-    // 终态项目（已完成/已终止/已完结/已结算）不进入看板
+    // 终态项目（已完成/已终止/已完结/已结算）不进入看板；再叠加 状态/类型/年份/来源/缺资料/超期 筛选
+    const where = [`p.deleted_at IS NULL`];
+    const params = [];
+    if (q.status) { where.push(`p.status = ?`); params.push(q.status); }
+    else { where.push(`p.status NOT IN ('已完成','已终止','已完结','已结算')`); }
+    if (q.type) { where.push(`p.project_type = ?`); params.push(q.type); }
+    if (q.year) { where.push(`substr(p.entrust_date,1,4) = ?`); params.push(q.year); }
+    const cats = [].concat(q.source_cats || []).filter(Boolean);
+    if (cats.length) { where.push(`p.source_category IN (${cats.map(() => '?').join(',')})`); params.push(...cats); }
+    const names = [].concat(q.source_names || []).filter(Boolean);
+    if (names.length) { where.push(`p.source IN (${names.map(() => '?').join(',')})`); params.push(...names); }
+    if (q.missing === '1') where.push(`p.id IN (SELECT project_id FROM doc_items WHERE is_required=1 AND received=0)`);
+    if (q.alert === '7d' || q.alert === 'overdue') {
+      const notDone = `NOT EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.name='初稿' AND st.status='已完成')`;
+      if (q.alert === '7d') {
+        where.push(`p.deadline_date IS NOT NULL AND p.deadline_date >= ? AND p.deadline_date <= ? AND ${notDone}`);
+        params.push(d.today(), d.addDays(d.today(), 7));
+      } else {
+        where.push(`p.deadline_date IS NOT NULL AND p.deadline_date < ? AND ${notDone}`);
+        params.push(d.today());
+      }
+    }
     const rows = app.db.prepare(`
       SELECT p.*, s.name AS current_stage_name,
         (SELECT COUNT(*) FROM doc_items di
           WHERE di.project_id = p.id AND di.is_required = 1 AND di.received = 0) AS missing_docs,
         EXISTS(SELECT 1 FROM stages st WHERE st.project_id = p.id AND st.name = '初稿' AND st.status = '已完成') AS stage_done
       FROM projects p LEFT JOIN stages s ON s.id = p.current_stage_id
-      WHERE p.deleted_at IS NULL
-        AND p.status NOT IN ('已完成','已终止','已完结','已结算')
-      ORDER BY p.updated_at DESC`).all();
+      WHERE ${where.join(' AND ')}
+      ORDER BY p.updated_at DESC`).all(...params);
     const nameIdx = new Map(columns.map((c, i) => [c.name, i]));
     for (const r of rows) {
       // 只统计归属当前类别的项目
@@ -197,6 +234,8 @@ const routes = async (app) => {
     for (const c of correspondences) c.images = imgMap.get(c.id) || [];
     const contacts = app.db.prepare(`SELECT * FROM contacts WHERE project_id=? ORDER BY id`).all(id);
     const handlers = app.db.prepare(`SELECT * FROM other_handlers WHERE project_id=? ORDER BY sort_order, id`).all(id);
+    // 老项目可能没有「本人收费」（该功能后加的）→ 打开详情时补一条，保证收费区常驻
+    svc.ensureSelfFee(app.db, id);
     const fees = app.db.prepare(`SELECT * FROM fees WHERE project_id=? ORDER BY id`).all(id);
     const payments = app.db.prepare(`
       SELECT pm.* FROM payments pm JOIN fees f ON f.id=pm.fee_id WHERE f.project_id=? ORDER BY pm.pay_date DESC`).all(id);
@@ -223,14 +262,14 @@ const routes = async (app) => {
       const code = (b.code && String(b.code).trim()) ? String(b.code).trim() : svc.nextCode(app.db);
       const r = app.db.prepare(`
         INSERT INTO projects(code,name,project_type,report_no,region,client_unit,build_unit,construct_unit,
-          entrust_date,deadline_days,deadline_date,submit_cents,audit_cents,area_m2,status,is_lead,is_bad_debt,source,remark,created_at,updated_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+          entrust_date,deadline_days,deadline_date,submit_cents,audit_cents,area_m2,status,is_lead,is_bad_debt,source_category,source,remark,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         code, b.name.trim(), b.project_type || null, b.report_no || null, b.region || null,
         b.client_unit || null, b.build_unit || null, b.construct_unit || null,
         b.entrust_date || null, days, deadline,
         m.parseYuan(b.submit_amount) , m.parseYuan(b.audit_amount), b.area_m2 != null && b.area_m2 !== '' ? Number(b.area_m2) : null,
-        b.status || '进行中', b.is_lead ? 1 : 0, b.is_bad_debt ? 1 : 0,
-        (b.source || '').trim() || null, b.remark || null, now, now);
+        b.status || '待接收', b.is_lead ? 1 : 0, b.is_bad_debt ? 1 : 0,
+        b.source_category || null, (b.source || '').trim() || null, b.remark || null, now, now);
 
       // 按项目类型套默认资料清单（2d：预算类→doc_tpl_budget，结算类→doc_tpl_settle，其余不放）
       const tname = String(b.project_type || '');
@@ -246,6 +285,13 @@ const routes = async (app) => {
       const stages = svc.generateStages(app.db, pid, b.entrust_date || null, days, b.project_type);
       if (stages.length) {
         app.db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(stages[0].id, pid);
+      }
+      // 每个项目固定一条「本人收费」（金额 0，可改）——收费区的常驻行
+      svc.ensureSelfFee(app.db, pid);
+      // 2h：新建即为已完结/已终止 → 默认完成全部节点（旧数据存档）
+      if ((b.status === '已完结' || b.status === '已终止') && stages.length) {
+        app.db.prepare(`UPDATE stages SET status='已完成', actual_date=COALESCE(actual_date,?) WHERE project_id=?`).run(d.today(), pid);
+        app.db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(stages[stages.length - 1].id, pid);
       }
       // 可选套用资料模板
       if (b.apply_doc_template) svc.applyDocTemplate(app.db, pid, b.project_type);
@@ -280,9 +326,10 @@ const routes = async (app) => {
       area_m2: b.area_m2 !== undefined ? (b.area_m2 === '' ? null : Number(b.area_m2)) : cur.area_m2,
       status: b.status !== undefined ? b.status : cur.status,
       is_lead: b.is_lead !== undefined ? (b.is_lead ? 1 : 0) : cur.is_lead,
+      source_category: b.source_category !== undefined ? (b.source_category || null) : cur.source_category,
       source: b.source !== undefined ? ((b.source || '').trim() || null) : cur.source,
       remark: b.remark !== undefined ? b.remark : cur.remark,
-      notes: b.notes !== undefined ? b.notes : cur.notes,
+      notes: b.notes !== undefined ? sanitizeHtml(b.notes) : cur.notes,
       code: b.code !== undefined ? (b.code === '' ? null : String(b.code).trim()) : cur.code,
       updated_at: now,
     };
@@ -317,10 +364,10 @@ const routes = async (app) => {
     }
     app.db.prepare(`
       UPDATE projects SET code=?,name=?,project_type=?,report_no=?,region=?,client_unit=?,build_unit=?,construct_unit=?,
-        entrust_date=?,deadline_days=?,deadline_date=?,submit_cents=?,audit_cents=?,area_m2=?,status=?,is_lead=?,source=?,remark=?,notes=?,updated_at=?
+        entrust_date=?,deadline_days=?,deadline_date=?,submit_cents=?,audit_cents=?,area_m2=?,status=?,is_lead=?,source_category=?,source=?,remark=?,notes=?,updated_at=?
       WHERE id=?`).run(next.code, next.name, next.project_type, next.report_no, next.region, next.client_unit, next.build_unit,
         next.construct_unit, next.entrust_date, next.deadline_days, next.deadline_date, next.submit_cents, next.audit_cents,
-        next.area_m2, next.status, next.is_lead, next.source, next.remark, next.notes, now, id);
+        next.area_m2, next.status, next.is_lead, next.source_category, next.source, next.remark, next.notes, now, id);
     activity.log(app.db, id, 'edit', '编辑项目');
     return { ok: true };
   });
@@ -370,6 +417,21 @@ const routes = async (app) => {
       }
     })();
     activity.log(app.db, id, 'stage', `推进到「${target.name}」`);
+    return { ok: true };
+  });
+
+  // 阶段节点自定义排序（2j）：只改本项目阶段的 seq，不影响看板列顺序（看板以字典为准）
+  app.post('/api/projects/:id/stages/reorder', async (req, reply) => {
+    const id = Number(req.params.id);
+    const p = app.db.prepare(`SELECT id FROM projects WHERE id=? AND deleted_at IS NULL`).get(id);
+    if (!p) return reply.code(404).send({ error: '项目不存在' });
+    const ids = [].concat((req.body || {}).ids || []).map(Number);
+    if (!ids.length) return reply.code(400).send({ error: '参数不完整' });
+    const valid = new Set(app.db.prepare(`SELECT id FROM stages WHERE project_id=?`).all(id).map((s) => s.id));
+    const ok = ids.filter((i) => valid.has(i));
+    if (ok.length !== ids.length) return reply.code(400).send({ error: '包含不存在的阶段' });
+    const upd = app.db.prepare(`UPDATE stages SET seq=? WHERE id=?`);
+    app.db.transaction(() => { ok.forEach((sid, i) => upd.run(i + 1, sid)); })();
     return { ok: true };
   });
 

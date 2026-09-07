@@ -25,6 +25,8 @@
       nordic:   { light: '#D6336C', dark: '#FF6B9D' },
       default:  { light: '#D6336C', dark: '#FF6B9D' },   // 暖橘拟物（app.css 基底）
       paper:    { light: '#3F5BE3', dark: '#6E7FFF' },  // 简约日常（默认）
+      glass:    { light: '#0A84FF', dark: '#0A84FF' },  // iOS 液态玻璃
+      luxury:   { light: '#B8935A', dark: '#C9A96A' },  // 轻奢质感
     };
     const mode  = localStorage.getItem('mode')  || 'light';   // light | dark
     const stored = localStorage.getItem('theme');
@@ -72,7 +74,10 @@
       </span>
       <span class="brand-text" id="brandText">工作台</span>
     </div>
-    <input id="globalSearch" class="search" type="search" placeholder="搜索项目 / 编号 / 文号 / 单位…">
+    <div class="search-wrap">
+      <input id="globalSearch" class="search" type="search" placeholder="搜索项目 / 编号 / 文号 / 单位 / 生活…" autocomplete="off">
+      <div id="searchResults" class="search-results" hidden></div>
+    </div>
     <!-- PC 顶栏：日期/农历 + 主题 + 明/暗 + 退出（视觉分组） -->
     <div class="topbar-actions">
       <div class="top-clock" id="topClock" aria-hidden="true">

@@ -185,7 +185,7 @@ function planRow(p) {
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="${COLOR_BADGE[p.color] || 'badge gray'}">${esc(p.name)}</span><span class="badge gray">${esc(planLabel(p))}</span>${p.streak > 0 ? `<span class="badge green">连 ${p.streak} 天</span>` : ''}</div>
       <div style="margin-top:4px;color:var(--text-3);font-size:12px">累计 ${p.total} 次</div>
     </div>
-    <button class="icon-btn" data-edit="${p.id}"></button><button class="icon-btn" data-del="${p.id}"></button>
+    <button class="icon-btn" data-edit="${p.id}"></button><button class="icon-btn icon-del" data-del="${p.id}"></button>
   </div>`;
 }
 
@@ -415,7 +415,7 @@ function renderHistory(viewEl) {
     listEl.innerHTML = months.map((ym) => {
       const rows = byM[ym].map((r) => `<div class="hist-item">${esc(r.record_date)}${r.bmi != null ? ` · BMI ${r.bmi}` : ''}<span>
         <button class="icon-btn" data-bedit="${r.id}" title="编辑"></button>
-        <button class="icon-btn" data-bdel="${r.id}" title="删除"></button></span></div>`).join('');
+        <button class="icon-btn icon-del" data-bdel="${r.id}" title="删除"></button></span></div>`).join('');
       return `<div class="hist-month"><div class="hm-title">${ym}</div>${rows}</div>`;
     }).join('');
     yearsEl.querySelectorAll('[data-yr]').forEach((b) => b.addEventListener('click', () => { activeYear = b.dataset.yr; render(); }));

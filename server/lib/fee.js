@@ -5,6 +5,10 @@
 
 const { sumCents } = require('./money.js');
 
+// 每个项目固定一条「本人收费」：新建项目自动生成（金额 0），导入与手工登记都落到这条
+// （v13 起废除 fees.owner 经手人字段，本人/他人改由费用名称区分）
+const SELF_FEE_NAME = '本人收费';
+
 /**
  * 单个项目（或单笔费用）的三项金额与状态
  * @param {Array<{fee_cents:number}>} fees
@@ -71,4 +75,4 @@ function totalsByProject(fees, payments, badDebtByProject, { includeBadDebt = fa
   return out;
 }
 
-module.exports = { feeSummary, feeStatus, totalsByProject };
+module.exports = { feeSummary, feeStatus, totalsByProject, SELF_FEE_NAME };

@@ -10,11 +10,36 @@ import { md } from '../util/date.js';
 import { openModal } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
 import { ensureDicts, options, dict } from '../dicts.js';
-import { markdownToHtml, toggleTask } from '../util/markdown.js';
+import { markdownToHtml } from '../util/markdown.js';
 import { toPicker } from '../components/datepicker.js';
-import { markdownToolbar } from '../components/mdtoolbar.js';
+import { mountWysiwyg } from '../components/wysiwyg.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
+
+// 每个项目常驻的「本人收费」（后端自动建，金额默认 0；经手人字段已废除）
+const SELF_FEE_NAME = '本人收费';
+
+// ---------- 自刷新（关键框架修复） ----------
+// 详情有两种宿主：① 台账里点项目名弹出的浮层（不在 hash 路由里）② 整页 #/projects/:id/:tab
+// 之前所有改数据后都调全局 refreshAll()，而它只重画「当前路由」= 项目台账，
+// 弹窗内容压根不在路由里 → 表现为"改了不刷新，要关掉重开"。
+// 所以这里记住自己的宿主容器和当前页签，改完数据优先只重画自己那一块。
+let selfHost = null;   // { el, id, tab }
+
+function renderSelf() {
+  if (!selfHost) return false;
+  const { el, id, tab } = selfHost;
+  // 浮层已被关掉（DOM 移除）→ 交回全局刷新
+  if (!el || !document.body.contains(el)) { selfHost = null; return false; }
+  render(el, { id, tab });
+  return true;
+}
+
+/** 数据变更后统一走这里：优先局部重画自己，失败/非浮层才整页刷新 */
+async function reload(id) {
+  await load({ id });
+  if (!renderSelf()) refresh();
+}
 
 // 进度节点"加入计划"：选某一天（日期框 + 快速模板）
 function isoDate(n) {
@@ -60,13 +85,36 @@ export async function load(params) {
   state.currentProject = await api(`/api/projects/${params.id}`);
 }
 
-async function reload(id) { await load({ id }); refresh(); }
+// 弹窗式项目详情（2a）：台账点项目名弹开，可查可改，关闭后留在台账
+export function openDetailModal(id) {
+  // 打开前先收起已存在的弹窗，避免堆叠导致要点多次关闭
+  document.querySelectorAll('.modal-mask').forEach((m) => m.remove());
+  openModal({
+    title: '项目详情',
+    width: '1180px',
+    body: `<div id="detailModalWrap" style="min-height:70vh;overflow:auto;padding-right:2px"></div>`,
+    onMount: (bodyEl) => {
+      const wrap = bodyEl.querySelector('#detailModalWrap');
+      // 登记宿主：此后改数据只重画这个 wrap，并停在当前页签（不跳回概览、不整页刷新）
+      selfHost = { el: wrap, id, tab: 'overview' };
+      load({ id }).then(() => {
+        try { render(wrap, { id, tab: 'overview' }); }
+        catch (e) { wrap.innerHTML = `<div class="empty">渲染失败：${e.message}</div>`; }
+      }).catch((e) => { wrap.innerHTML = `<div class="empty">加载失败：${e.message}</div>`; });
+    },
+    // 关闭按钮：清掉宿主标记，避免下次数据变更还去画一个已消失的浮层
+    footer: [{ text: '关闭', class: 'btn-primary', onClick: (close) => { selfHost = null; close(); } }],
+  });
+}
 
 export function render(viewEl, params) {
   const d = state.currentProject;
   if (!d) { viewEl.innerHTML = `<div class="empty">项目不存在</div>`; return; }
   const p = d.project;
-  const tab = params.tab || 'overview';
+  // 弹窗宿主：保留当前页签（局部重画时不能跳回概览）
+  const inSelf = selfHost && selfHost.el === viewEl;
+  const tab = (params && params.tab) || (inSelf ? selfHost.tab : 'overview');
+  if (inSelf) selfHost.tab = tab;
 
   viewEl.innerHTML = `
     <div class="card">
@@ -84,19 +132,33 @@ export function render(viewEl, params) {
           <button class="btn btn-sm btn-danger" data-action="delete">删除</button>
         </div>
       </div>
-      <div style="display:flex;gap:14px;margin:14px 0 0;flex-wrap:wrap">
-        ${[['overview', '概览'], ['stages', '进度节点'], ['docs', '资料与往来'], ['party', '参与方'], ['fees', '收费与附件']]
-          .map(([k, label]) => `<a class="link" data-tab="${k}" href="#/projects/${p.id}/${k}"${tab === k ? ' style="color:var(--primary);font-weight:500"' : ''}>${label}</a>`).join('')}
+      <div style="display:flex;gap:8px;margin:14px 0 0;flex-wrap:wrap">
+        ${[['overview', '概览'], ['stages', '进度节点'], ['docs', '资料与往来'], ['ops', '经办与费用']]
+          .map(([k, label]) => `<a class="detail-tab${tab === k ? ' active' : ''}" data-tab="${k}" href="#/projects/${p.id}/${k}">${label}</a>`).join('')}
       </div>
     </div>
     <div id="tabBody"></div>`;
 
   const tabBody = viewEl.querySelector('#tabBody');
-  if (tab === 'stages') renderStages(tabBody, p, d);
-  else if (tab === 'docs') renderDocs(tabBody, p, d);
-  else if (tab === 'party') renderParty(tabBody, p, d);
-  else if (tab === 'fees') renderFees(tabBody, p, d);
-  else renderOverview(tabBody, p, d);
+  const renderTab = (k) => {
+    if (k === 'stages') renderStages(tabBody, p, d);
+    else if (k === 'docs') renderDocsGroup(tabBody, p, d);
+    else if (k === 'ops') renderOpsGroup(tabBody, p, d);
+    else renderOverview(tabBody, p, d);
+  };
+  renderTab(tab);
+  // 弹窗式详情（2a）：在弹窗内点标签只切换弹窗内容，不触发 hash 路由
+  viewEl.querySelectorAll('[data-tab]').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      if (!inSelf) return;   // 整页模式走原 hash 路由
+      e.preventDefault();
+      const k = a.dataset.tab;
+      selfHost.tab = k;
+      viewEl.querySelectorAll('[data-tab]').forEach((x) => x.classList.remove('active'));
+      a.classList.add('active');
+      renderTab(k);
+    });
+  });
 
   viewEl.querySelector('[data-action="edit"]').addEventListener('click', async () => {
     const { openProjectModal } = await import('./projects.js');
@@ -119,6 +181,16 @@ function progressBar(p, stages) {
   const labels = stages.map((s) => `<span class="${s.status === '已完成' ? 'done' : (s.id === p.current_stage_id ? 'current' : '')}">${esc(s.name)}</span>`).join('');
   const bars = stages.map((s) => `<div class="step ${s.status === '已完成' ? 'done' : (s.id === p.current_stage_id ? 'current' : '')}"></div>`).join('');
   return `<div class="progress">${bars}</div><div class="progress-labels">${labels}</div><div style="color:var(--text-3);font-size:12px;margin-top:6px">已完成 ${done}/${stages.length} 阶段</div>`;
+}
+
+/** 备忘内容渲染：新数据是 HTML（后端已清洗）直接展示；旧数据是 Markdown 则先转 HTML（一次性迁移） */
+function notesToHtml(notes) {
+  const s = String(notes || '').trim();
+  if (!s) return '';
+  // 含 HTML 标签 → 已是富文本，直接返回（后端 sanitize 已保证安全）
+  if (/<\/?[a-z][^>]*>/i.test(s)) return s;
+  // 否则按旧 Markdown 转 HTML
+  return markdownToHtml(s);
 }
 
 function renderOverview(el, p, d) {
@@ -160,96 +232,50 @@ function renderOverview(el, p, d) {
     <div class="card" style="grid-column:1/-1">
       <div class="card-head"><h2>备忘</h2>
         <span>
-          <button class="btn btn-sm" data-notes-mode>${p.notes ? '编辑' : '写备忘'}</button>
+          <button class="btn btn-sm" data-notes-edit>${p.notes ? '编辑' : '写备忘'}</button>
+          <button class="btn btn-sm btn-primary" data-notes-save style="display:none">保存</button>
+          <button class="btn btn-sm" data-notes-cancel style="display:none">取消</button>
         </span>
       </div>
-      <div style="font-size:12px;color:var(--text-3);margin-bottom:8px">点上方按钮插入<b>加粗</b>、标题、列表、<b>待办勾选</b>等，右侧实时预览效果。</div>
-      <div id="notesView" class="md-body">${p.notes ? markdownToHtml(p.notes) : '<span style="color:var(--text-3)">还没有备忘，点右上「写备忘」</span>'}</div>
-      <div id="notesEdit" style="display:none">
-        <div class="md-split">
-          <div class="md-src">
-            <textarea id="notesInput" class="input" style="min-height:200px;font-family:Consolas,monospace;font-size:13px;line-height:1.6"
-                      placeholder="# 阶段记录&#10;- [ ] 待办事项·在预览里可直接点勾&#10;- **9月5日**：收齐资料"></textarea>
-          </div>
-          <div class="md-live">
-            <div class="md-live-label">实时预览</div>
-            <div id="notesLive" class="md-body"></div>
-          </div>
-        </div>
-        <div style="display:flex;gap:8px;margin-top:8px">
-          <button class="btn btn-primary" data-notes-save>保存</button>
-          <button class="btn" data-notes-cancel>取消</button>
-        </div>
-      </div>
+      <div style="font-size:12px;color:var(--text-3);margin-bottom:8px">直接像写文档一样编辑，支持标题、加粗、列表、待办勾选、表格、链接等，所见即所得。</div>
+      <div id="notesView" class="md-body notes-readonly">${p.notes ? notesToHtml(p.notes) : '<span style="color:var(--text-3)">还没有备忘，点右上「写备忘」</span>'}</div>
+      <div id="notesEdit" style="display:none"></div>
     </div>
   </div>`;
 
-  // 备忘：编辑/预览切换 + 保存
+  // 备忘：真·所见即所得编辑（contenteditable），编辑态与阅读态切换 + 保存
   const notesView = el.querySelector('#notesView');
   const notesEdit = el.querySelector('#notesEdit');
-  const modeBtn = el.querySelector('[data-notes-mode]');
-  if (modeBtn) modeBtn.addEventListener('click', () => {
-    const editing = notesEdit.style.display !== 'none';
-    if (editing) {
-      notesEdit.style.display = 'none';
-      notesView.style.display = '';
-      modeBtn.textContent = p.notes ? '编辑' : '写备忘';
-    } else {
-      const ta = el.querySelector('#notesInput');
-      ta.value = p.notes || '';
-      markdownToolbar(ta);
-      renderLive(el);
-      ta.focus();
-      notesView.style.display = 'none';
-      notesEdit.style.display = '';
-      modeBtn.textContent = '预览';
-    }
-  });
-  // 实时预览：编辑时把 Markdown 渲染到右侧
-  function renderLive(el) {
-    const ta = el.querySelector('#notesInput');
-    const live = el.querySelector('#notesLive');
-    if (!ta || !live) return;
-    live.innerHTML = markdownToHtml(ta.value);
-    bindLiveCheckboxes(el);
-  }
-  // 实时预览里的任务勾选：点勾翻转源文本
-  function bindLiveCheckboxes(el) {
-    const ta = el.querySelector('#notesInput');
-    el.querySelectorAll('#notesLive input[data-task]').forEach((cb) => cb.addEventListener('change', () => {
-      const next = toggleTask(ta.value, Number(cb.dataset.task));
-      ta.value = next;
-      renderLive(el);
-    }));
-  }
-  {
-    const ta = el.querySelector('#notesInput');
-    if (ta) ta.addEventListener('input', () => renderLive(el));
-  }
-  // 勾选任务：预览态直接点勾，翻转源文本里对应任务并自动保存（渲染函数单向，刷新由本函数统一重绑）
-  function bindNotesCheckboxes() {
-    el.querySelectorAll('#notesView input[data-task]').forEach((cb) => cb.addEventListener('change', async () => {
-      try {
-        const next = toggleTask(p.notes, Number(cb.dataset.task));
-        await api(`/api/projects/${p.id}`, { method: 'PATCH', body: { notes: next } });
-        p.notes = next;                     // 就地更新，避免整页刷新丢滚动位置
-        notesView.innerHTML = markdownToHtml(next);
-        bindNotesCheckboxes();
-      } catch (e) { err(e.message); }
-    }));
-  }
-  bindNotesCheckboxes();
-
+  const editBtn = el.querySelector('[data-notes-edit]');
+  const saveBtn = el.querySelector('[data-notes-save]');
   const cancelBtn = el.querySelector('[data-notes-cancel]');
-  if (cancelBtn) cancelBtn.addEventListener('click', () => {
+  let wys = null;
+
+  const showRead = () => {
     notesEdit.style.display = 'none';
     notesView.style.display = '';
-    modeBtn.textContent = p.notes ? '编辑' : '写备忘';
-  });
-  const saveBtn = el.querySelector('[data-notes-save]');
+    editBtn.style.display = '';
+    saveBtn.style.display = 'none';
+    cancelBtn.style.display = 'none';
+    editBtn.textContent = p.notes ? '编辑' : '写备忘';
+    wys = null;
+  };
+  const showEdit = () => {
+    notesView.style.display = 'none';
+    notesEdit.style.display = '';
+    editBtn.style.display = 'none';
+    saveBtn.style.display = '';
+    cancelBtn.style.display = '';
+    wys = mountWysiwyg(notesEdit, notesToHtml(p.notes));
+    if (wys) wys.focus();
+  };
+
+  if (editBtn) editBtn.addEventListener('click', showEdit);
+  if (cancelBtn) cancelBtn.addEventListener('click', showRead);
   if (saveBtn) saveBtn.addEventListener('click', async () => {
+    const html = wys ? wys.getHtml() : '';
     try {
-      await api(`/api/projects/${p.id}`, { method: 'PATCH', body: { notes: el.querySelector('#notesInput').value } });
+      await api(`/api/projects/${p.id}`, { method: 'PATCH', body: { notes: html } });
       toast('备忘已保存');
       reload(p.id);
     } catch (e) { err(e.message); }
@@ -272,6 +298,8 @@ function renderStages(el, p, d) {
       </td>
       <td><span class="badge ${s.status === '已完成' ? 'green' : (s.id === p.current_stage_id ? 'orange' : '')}">${esc(s.status)}</span></td>
       <td style="white-space:nowrap">
+        <button class="btn btn-sm" data-moveup="${s.id}" title="上移" ${d.stages.indexOf(s) === 0 ? 'disabled' : ''}>↑</button>
+        <button class="btn btn-sm" data-movedown="${s.id}" title="下移" ${d.stages.indexOf(s) === d.stages.length - 1 ? 'disabled' : ''}>↓</button>
         <button class="btn btn-sm" data-done="${s.id}" data-status="${s.status}">${s.status === '已完成' ? '撤销' : '完成'}</button>
         <button class="btn btn-sm" data-join="${s.id}">加入计划</button>
         <button class="btn btn-sm" data-editstage="${s.id}">修改</button>
@@ -280,6 +308,7 @@ function renderStages(el, p, d) {
     </tr>`).join('');
   el.innerHTML = `<div class="card">
     <div class="card-head"><h2>进度节点</h2><button class="btn btn-sm" data-add>+ 节点</button></div>
+    <div style="font-size:12px;color:var(--text-3);margin-bottom:6px">可点 ↑ / ↓ 调整本项目节点顺序；看板列顺序仍以字典设置为准。</div>
     <div class="table-wrap"><table class="table"><thead><tr>
       <th>节点</th><th>计划日期</th><th>实际完成（可编辑）</th><th>备注</th><th>状态</th><th>操作</th>
     </tr></thead><tbody>${rows}</tbody></table></div>
@@ -290,6 +319,21 @@ function renderStages(el, p, d) {
     await api(`/api/stages/${inp.dataset.remark}`, { method: 'PATCH', body: { remark: inp.value.trim() } });
     toast('备注已保存'); reload(p.id);
   }));
+
+  // 阶段节点上下移动（2j：仅本项目顺序，不影响看板）
+  const reorder = async (dir, id) => {
+    const arr = d.stages.slice();
+    const i = arr.findIndex((s) => s.id === Number(id));
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= arr.length) return;
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+    try {
+      await api(`/api/projects/${p.id}/stages/reorder`, { method: 'POST', body: { ids: arr.map((s) => s.id) } });
+      reload(p.id);
+    } catch (e) { err(e.message); }
+  };
+  el.querySelectorAll('[data-moveup]').forEach((b) => b.addEventListener('click', () => reorder(-1, b.dataset.moveup)));
+  el.querySelectorAll('[data-movedown]').forEach((b) => b.addEventListener('click', () => reorder(1, b.dataset.movedown)));
 
   // 修改实际完成日期：有值即视为已完成，清空则回退为进行中
   el.querySelectorAll('[data-actual]').forEach((inp) => {
@@ -347,7 +391,7 @@ function renderStages(el, p, d) {
   }
 }
 
-function renderDocs(el, p, d) {
+function renderDocsCore(el, p, d) {
   const docs = d.docItems.map((x) => `
     <tr><td>${esc(x.name)} ${x.is_required ? '<span class="badge red">必需</span>' : ''}</td>
     <td>${x.received ? '<span class="badge green">已收到</span>' : '<span class="badge orange">缺</span>'}</td>
@@ -383,12 +427,16 @@ function renderDocs(el, p, d) {
 
   el.innerHTML = `<div class="grid grid-2">
     <div class="card">
-      <div class="card-head"><h2>资料清单</h2><button class="btn btn-sm" data-adddoc>+ 增加资料</button></div>
+      <div class="card-head"><h2>资料清单</h2>
+        <span style="display:flex;gap:6px">
+          <button class="btn btn-sm" data-quickdoc>快速添加</button>
+          <button class="btn btn-sm" data-adddoc>+ 增加资料</button>
+        </span>
+      </div>
       <div class="table-wrap"><table class="table"><thead><tr><th>资料</th><th>状态</th><th></th></tr></thead><tbody>${docs}</tbody></table></div>
     </div>
     <div class="card">
-      <div class="card-head"><h2>往来记录</h2><button class="btn btn-sm" data-corr>+ 记录</button></div>
-      <div style="font-size:12px;color:var(--text-3);margin-bottom:6px">新增记录时可直接 Ctrl+V 粘贴多张截图</div>
+      <div class="card-head"><h2>往来记录</h2><button class="btn btn-sm" data-corr title="新增记录，可直接 Ctrl+V 粘贴截图">+ 记录</button></div>
       ${corr}
     </div>
   </div>`;
@@ -420,6 +468,28 @@ function renderDocs(el, p, d) {
       } }],
     });
   }));
+
+  // 快速添加资料：勾选常用字段批量加入（字段来自字典 doc_quick，可自定义）
+  el.querySelector('[data-quickdoc]').addEventListener('click', () => {
+    const quicks = dict('doc_quick').map((x) => x.value);
+    if (!quicks.length) { err('暂无快速添加字段，可到「设置 → 字典设置」里添加'); return; }
+    const opts = quicks.map((q) => `<label style="display:flex;align-items:center;gap:9px;padding:7px 2px;cursor:pointer;border-bottom:1px solid var(--border-hair)">
+      <input type="checkbox" class="qk-item" value="${esc(q)}" style="width:17px;height:17px"> ${esc(q)}</label>`).join('');
+    openModal({
+      title: '快速添加资料',
+      body: `<div style="max-height:52vh;overflow:auto">${opts}</div>`,
+      footer: [{ text: '取消', class: '' }, { text: '添加所选', class: 'btn-primary', onClick: async (close) => {
+        const checked = [...document.querySelectorAll('.qk-item:checked')].map((c) => c.value);
+        if (!checked.length) { err('请至少勾选一项'); return; }
+        try {
+          for (const name of checked) {
+            await api(`/api/projects/${p.id}/docs`, { method: 'POST', body: { name, is_required: false } });
+          }
+          close(); toast(`已添加 ${checked.length} 项资料`); reload(p.id);
+        } catch (e) { err(e.message); }
+      } }],
+    });
+  });
 
   // 自定义增加资料（替代原来无效的「套用模板」）
   el.querySelector('[data-adddoc]').addEventListener('click', () => {
@@ -559,8 +629,26 @@ function renderDocs(el, p, d) {
   });
 }
 
+// 资料与往来（2e）：附件上传 + 联系人 + 资料清单 + 往来记录
+function renderDocsGroup(el, p, d) {
+  // 布局：第一行「附件上传 + 联系人」并排，第二行「资料清单 + 往来记录」并排（窄屏自动堆叠）
+  el.innerHTML = `<div class="grid grid-2"><div id="dsAtt"></div><div id="dsCon"></div></div>
+    <div id="dsDocs" style="margin-top:12px"></div>`;
+  renderAttachments(el.querySelector('#dsAtt'), p, d);
+  renderContacts(el.querySelector('#dsCon'), p, d);
+  renderDocsCore(el.querySelector('#dsDocs'), p, d);
+}
+
+// 经办与费用（2e）：其他专业经办 + 收费
+function renderOpsGroup(el, p, d) {
+  el.innerHTML = `<div id="opHan"></div>
+    <div id="opFee"></div>`;
+  renderHandlers(el.querySelector('#opHan'), p, d);
+  renderFeesCore(el.querySelector('#opFee'), p, d);
+}
+
 // 参与方：联系人 + 其他专业经办（此前后端有接口、界面却无法增删，属功能缺口）
-function renderParty(el, p, d) {
+function renderContacts(el, p, d) {
   const contacts = (d.contacts || []).map((c) => `
     <tr>
       <td>${esc(c.name)}</td><td>${esc(c.unit || '—')}</td>
@@ -571,57 +659,28 @@ function renderParty(el, p, d) {
       </td>
     </tr>`).join('') || '<tr><td colspan="5"><div class="empty">暂无联系人</div></td></tr>';
 
-  const handlers = (d.handlers || []).map((h) => `
-    <tr>
-      <td>${esc(h.major_type || '—')}</td><td>${esc(h.handler_name)}</td>
-      <td class="num">${h.amount_cents != null ? fmt(h.amount_cents) : '—'}</td>
-      <td>${esc(h.remark || '—')}</td>
-      <td style="white-space:nowrap">
-        <button class="btn btn-sm" data-edithan="${h.id}">修改</button>
-        <button class="btn btn-sm btn-danger" data-delhan="${h.id}">删除</button>
-      </td>
-    </tr>`).join('') || '<tr><td colspan="5"><div class="empty">暂无其他专业经办</div></td></tr>';
-
-  el.innerHTML = `<div class="grid grid-2">
-    <div class="card">
-      <div class="card-head"><h2>联系人</h2><button class="btn btn-sm" data-addcon>+ 联系人</button></div>
-      <div class="table-wrap"><table class="table">
-        <thead><tr><th>姓名</th><th>单位</th><th>角色</th><th>电话</th><th>操作</th></tr></thead>
-        <tbody>${contacts}</tbody></table></div>
-    </div>
-    <div class="card">
-      <div class="card-head"><h2>其他专业经办</h2><button class="btn btn-sm" data-addhan>+ 经办</button></div>
-      <div class="table-wrap"><table class="table">
-        <thead><tr><th>专业类别</th><th>姓名</th><th class="num">涉及金额</th><th>备注</th><th>操作</th></tr></thead>
-        <tbody>${handlers}</tbody></table></div>
-    </div>
+  el.innerHTML = `<div class="card">
+    <div class="card-head"><h2>联系人</h2><button class="btn btn-sm" data-addcon>+ 联系人</button></div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>姓名</th><th>单位</th><th>角色</th><th>电话</th><th>操作</th></tr></thead>
+      <tbody>${contacts}</tbody></table></div>
   </div>`;
 
   el.querySelectorAll('[data-editcon]').forEach((b) => b.addEventListener('click', () => {
     const c = (d.contacts || []).find((x) => x.id === Number(b.dataset.editcon));
-    if (c) contactModal(c);
+    if (c) contactCon(c);
   }));
   el.querySelectorAll('[data-delcon]').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm('删除该联系人？')) return;
     await api(`/api/contacts/${b.dataset.delcon}`, { method: 'DELETE' });
     reload(p.id);
   }));
-  el.querySelectorAll('[data-edithan]').forEach((b) => b.addEventListener('click', () => {
-    const h = (d.handlers || []).find((x) => x.id === Number(b.dataset.edithan));
-    if (h) handlerModal(h);
-  }));
-  el.querySelectorAll('[data-delhan]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('删除该经办人？')) return;
-    await api(`/api/handlers/${b.dataset.delhan}`, { method: 'DELETE' });
-    reload(p.id);
-  }));
 
-  function contactModal(c) {
+  function contactCon(c) {
     openModal({
       title: c ? '修改联系人' : '新增联系人',
       body: `<div class="form-row"><label>姓名 <span class="req">*</span></label><input id="cn_name" class="input" value="${esc(c ? c.name : '')}"></div>
-        <div class="form-row"><label>单位</label><input id="cn_unit" class="input" value="${esc(c ? (c.unit || '') : '')}" list="unitList">
-          <datalist id="unitList">${dict('unit').map((x) => `<option value="${esc(x.value)}">`).join('')}</datalist></div>
+        <div class="form-row"><label>单位</label><input id="cn_unit" class="input" value="${esc(c ? (c.unit || '') : '')}"></div>
         <div class="form-row"><label>角色</label><input id="cn_role" class="input" value="${esc(c ? (c.role || '') : '')}" placeholder="如：甲方造价负责人"></div>
         <div class="form-row"><label>电话</label><input id="cn_phone" class="input" value="${esc(c ? (c.phone || '') : '')}"></div>`,
       footer: [{ text: '取消', class: '' }, { text: c ? '保存' : '添加', class: 'btn-primary', onClick: async (close) => {
@@ -640,9 +699,39 @@ function renderParty(el, p, d) {
       } }],
     });
   }
-  el.querySelector('[data-addcon]').addEventListener('click', () => contactModal(null));
+  el.querySelector('[data-addcon]').addEventListener('click', () => contactCon(null));
+}
 
-  function handlerModal(h) {
+function renderHandlers(el, p, d) {
+  const handlers = (d.handlers || []).map((h) => `
+    <tr>
+      <td>${esc(h.major_type || '—')}</td><td>${esc(h.handler_name)}</td>
+      <td class="num">${h.amount_cents != null ? fmt(h.amount_cents) : '—'}</td>
+      <td>${esc(h.remark || '—')}</td>
+      <td style="white-space:nowrap">
+        <button class="btn btn-sm" data-edithan="${h.id}">修改</button>
+        <button class="btn btn-sm btn-danger" data-delhan="${h.id}">删除</button>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="5"><div class="empty">暂无其他专业经办</div></td></tr>';
+
+  el.innerHTML = `<div class="card">
+    <div class="card-head"><h2>其他专业经办</h2><button class="btn btn-sm" data-addhan>+ 经办</button></div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>专业类别</th><th>姓名</th><th class="num">涉及金额</th><th>备注</th><th>操作</th></tr></thead>
+      <tbody>${handlers}</tbody></table></div>
+  </div>`;
+
+  el.querySelectorAll('[data-edithan]').forEach((b) => b.addEventListener('click', () => {
+    const h = (d.handlers || []).find((x) => x.id === Number(b.dataset.edithan));
+    if (h) handlerHan(h);
+  }));
+  el.querySelectorAll('[data-delhan]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('删除该经办人？')) return;
+    await api(`/api/handlers/${b.dataset.delhan}`, { method: 'DELETE' });
+    reload(p.id);
+  }));
+
+  function handlerHan(h) {
     openModal({
       title: h ? '修改专业经办' : '新增其他专业经办',
       body: `<div class="form-row"><label>专业类别</label><select id="hn_major" class="input">${options('major_type', h ? h.major_type : '', '—')}</select></div>
@@ -666,41 +755,34 @@ function renderParty(el, p, d) {
       } }],
     });
   }
-  el.querySelector('[data-addhan]').addEventListener('click', () => handlerModal(null));
+  el.querySelector('[data-addhan]').addEventListener('click', () => handlerHan(null));
 }
 
-function renderFees(el, p, d) {
-  const fees = d.fees.map((f) => {
+function renderFeesCore(el, p, d) {
+  const feeRows = d.fees.map((f) => {
     const received = d.payments.filter((pm) => pm.fee_id === f.id).reduce((a, pm) => a + pm.amount_cents, 0);
     const unpaid = f.fee_cents - received;
-    return `<tr><td>${esc(f.fee_name)}</td><td class="num">${fmt(f.fee_cents)}</td><td class="num">${fmt(received)}</td><td class="num" style="color:var(--red)">${fmt(unpaid)}</td>
-      <td style="white-space:nowrap">
-        <button class="btn btn-sm" data-pay="${f.id}">收款</button>
-        <button class="btn btn-sm" data-flow="${f.id}">流水(${d.payments.filter((x) => x.fee_id === f.id).length})</button>
-        <button class="btn btn-sm" data-editfee="${f.id}">修改</button>
-        <button class="btn btn-sm btn-danger" data-delfee="${f.id}">删除</button>
-      </td></tr>`;
+    return { f, received, unpaid };
+  });
+  const tReceivable = feeRows.reduce((a, x) => a + x.f.fee_cents, 0);
+  const tReceived = feeRows.reduce((a, x) => a + x.received, 0);
+  const tUnpaid = tReceivable - tReceived;
+  const fees = feeRows.map(({ f, received, unpaid }) => {
+    // 「本人收费」是常驻行（新建项目自动生成，金额默认 0）：只能改金额，不给删除
+    const isSelf = f.fee_name === SELF_FEE_NAME;
+    const tip = isSelf ? ' <span style="color:var(--text-3);font-size:12px">(本人收费，默认 0，可改)</span>' : '';
+    return '<tr><td>' + esc(f.fee_name) + (f.remark ? ' <span style="color:var(--text-3);font-size:12px">· ' + esc(f.remark) + '</span>' : '') + tip + '</td>'
+      + '<td class="num">' + fmt(f.fee_cents) + '</td><td class="num">' + fmt(received) + '</td><td class="num" style="color:var(--red)">' + fmt(unpaid) + '</td>' +
+      '<td style="white-space:nowrap">' +
+      '<button class="btn btn-sm" data-pay="' + f.id + '">收款</button>' +
+      '<button class="btn btn-sm" data-flow="' + f.id + '">流水(' + d.payments.filter((x) => x.fee_id === f.id).length + ')</button>' +
+      '<button class="btn btn-sm" data-editfee="' + f.id + '">修改</button>' +
+      (isSelf ? '' : '<button class="btn btn-sm btn-danger" data-delfee="' + f.id + '">删除</button>') +
+      '</td></tr>';
   }).join('');
-  const atts = d.attachments.map((a) => `<tr><td><a class="link" href="/api/attachments/${a.id}/raw" target="_blank">${esc(a.file_name)}</a></td>
-    <td><select class="input" data-cat="${a.id}" style="min-height:30px;font-size:13px">${options('attach_cat', a.category, '未分类')}</select></td>
-    <td>${(a.file_size / 1024).toFixed(1)}KB</td>
-    <td><button class="btn btn-sm" data-attdel="${a.id}">删除</button></td></tr>`).join('');
-  el.innerHTML = `<div class="grid grid-2">
-    <div class="card"><div class="card-head"><h2>收费</h2><button class="btn btn-sm" data-addfee>+ 费用</button></div>
-      <div class="table-wrap"><table class="table"><thead><tr><th>费用</th><th class="num">应收</th><th class="num">已收</th><th class="num">未收</th><th></th></tr></thead>
-      <tbody>${fees || '<tr><td colspan="5">暂无费用</td></tr>'}</tbody></table></div>
-    </div>
-    <div class="card">
-      <div class="card-head"><h2>附件上传</h2>
-        <span>
-          <input type="file" id="attInput" multiple style="display:none">
-          <button class="btn btn-sm" data-upload>上传任意文件</button>
-        </span>
-      </div>
-      <div style="font-size:12px;color:var(--text-3);margin-bottom:8px">不限格式、不限大小（PDF / 图片 / Word / Excel / 压缩包等均可；分类可直接点标签选择）</div>
-      <div class="table-wrap"><table class="table"><thead><tr><th>文件</th><th>分类</th><th>大小</th><th></th></tr></thead>
-      <tbody>${atts || '<tr><td colspan="4"><div class="empty">暂无附件</div></td></tr>'}</tbody></table></div>
-    </div>
+  el.innerHTML = `<div class="card"><div class="card-head"><h2>收费</h2><button class="btn btn-sm" data-addfee>+ 费用</button></div>
+    <div class="table-wrap"><table class="table"><thead><tr><th>费用</th><th class="num">应收</th><th class="num">已收</th><th class="num">未收</th><th></th></tr></thead>
+    <tbody>${fees || `<tr><td>${SELF_FEE_NAME} <span style="color:var(--text-3);font-size:12px">(默认 0，点「修改」填金额)</span></td><td class="num">${fmt(0)}</td><td class="num">—</td><td class="num">—</td><td></td></tr>`}${feeRows.length ? `<tr style="font-weight:600;background:var(--border-hair, rgba(0,0,0,.03))"><td>合计</td><td class="num">${fmt(tReceivable)}</td><td class="num">${fmt(tReceived)}</td><td class="num" style="color:var(--red)">${fmt(tUnpaid)}</td><td></td></tr>` : ''}</tbody></table></div>
   </div>`;
 
   el.querySelectorAll('[data-pay]').forEach((b) => b.addEventListener('click', () => {
@@ -729,27 +811,66 @@ function renderFees(el, p, d) {
   el.querySelectorAll('[data-editfee]').forEach((b) => b.addEventListener('click', () => {
     const fee = (d.fees || []).find((x) => x.id === Number(b.dataset.editfee));
     if (!fee) return;
-    const modeName = { base_rate: '基数费率', cut_rate: '核减提成', fixed: '固定金额' }[fee.calc_mode] || fee.calc_mode;
     openModal({
       title: '修改费用',
-      onMount: (bodyEl) => { toPicker(bodyEl.querySelector('#ef_due')); },
       body: `<div class="form-row"><label>费用名称 <span class="req">*</span></label>
-          <input id="ef_name" class="input" value="${esc(fee.fee_name)}" list="feeNameList2">
-          <datalist id="feeNameList2">${dict('fee_name').map((x) => `<option value="${esc(x.value)}">`).join('')}</datalist></div>
-        <div class="form-row"><label>计费方式</label><input class="input" value="${esc(modeName)}" disabled></div>
-        <div class="form-row"><label>应收金额（元）</label><input id="ef_amount" class="input" value="${fee.fee_cents != null ? (fee.fee_cents / 100) : ''}"></div>
+          <input id="ef_name" class="input" value="${esc(fee.fee_name)}"></div>
+        <div class="form-row"><label>计费方式</label><select id="ef_mode" class="input">
+          ${[['fixed', '固定金额'], ['base_rate', '基数费率'], ['cut_rate', '核减提成']]
+            .map(([v, t]) => `<option value="${v}"${fee.calc_mode === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+        <div id="ef_mode_fields"></div>
         <div class="form-row"><label>约定收款日期</label><input id="ef_due" class="input datepicker" type="text" readonly value="${esc(fee.due_date || '')}"></div>
         <div class="form-row"><label>备注</label><input id="ef_remark" class="input" value="${esc(fee.remark || '')}"></div>`,
+      onMount: (bodyEl) => {
+        toPicker(bodyEl.querySelector('#ef_due'));
+        const modeSel = bodyEl.querySelector('#ef_mode');
+        const box = bodyEl.querySelector('#ef_mode_fields');
+        // 计费方式改回可切换（之前是 disabled 只读，改不了）：切换后显示对应字段并回填原值
+        const apply = () => {
+          const mode = modeSel.value;
+          if (mode === 'base_rate') {
+            box.innerHTML = `
+              <div class="form-row"><label>计费基数（元）</label><input id="ef_base" class="input" type="number" step="0.01" value="${fee.base_cents != null ? (fee.base_cents / 100) : ''}"></div>
+              <div class="form-row"><label>费率（%）</label><input id="ef_rate" class="input" type="number" step="0.01" value="${fee.rate != null ? fee.rate : ''}"></div>
+              <div style="font-size:12px;color:var(--text-3);margin:-4px 0 8px">应收 = 基数 × 费率%</div>`;
+          } else if (mode === 'cut_rate') {
+            box.innerHTML = `
+              <div class="form-row"><label>费率（%）</label><input id="ef_rate" class="input" type="number" step="0.01" value="${fee.rate != null ? fee.rate : ''}"></div>
+              <div style="font-size:12px;color:var(--text-3);margin:-4px 0 8px">应收 = 核减额 × 费率%（核减额 = 该项目的送审 − 审定）</div>`;
+          } else {
+            box.innerHTML = `<div class="form-row"><label>应收金额（元）</label><input id="ef_amount" class="input" type="number" step="0.01" value="${fee.fee_cents != null ? (fee.fee_cents / 100) : ''}"></div>`;
+          }
+        };
+        modeSel.addEventListener('change', apply);
+        apply();
+      },
       footer: [{ text: '取消', class: '' }, { text: '保存', class: 'btn-primary', onClick: async (close) => {
         const name = document.getElementById('ef_name').value.trim();
         if (!name) { err('费用名称必填'); return; }
+        const mode = document.getElementById('ef_mode').value;
+        const body = {
+          fee_name: name,
+          calc_mode: mode,
+          due_date: document.getElementById('ef_due').value || null,
+          remark: document.getElementById('ef_remark').value.trim() || null,
+        };
+        // 提交前按所选方式校验，避免后端 400 变成未处理异常把弹窗卡住
+        if (mode === 'base_rate') {
+          const base = document.getElementById('ef_base').value;
+          const rate = document.getElementById('ef_rate').value;
+          if (!base || !rate) { err('基数费率方式：请同时填写「计费基数」和「费率」'); return; }
+          body.base_cents = base; body.rate = rate;
+        } else if (mode === 'cut_rate') {
+          const rate = document.getElementById('ef_rate').value;
+          if (!rate) { err('核减提成方式：请填写「费率」'); return; }
+          body.rate = rate;
+        } else {
+          const amt = document.getElementById('ef_amount').value;
+          if (amt === '') { err('请填写应收金额（可为 0）'); return; }
+          body.fee_cents = amt;
+        }
         try {
-          await api(`/api/fees/${fee.id}`, { method: 'PATCH', body: {
-            fee_name: name,
-            fee_cents: document.getElementById('ef_amount').value,
-            due_date: document.getElementById('ef_due').value || null,
-            remark: document.getElementById('ef_remark').value.trim() || null,
-          } });
+          await api(`/api/fees/${fee.id}`, { method: 'PATCH', body });
           close(); toast('已保存'); reload(p.id);
         } catch (e) { err(e.message); }
       } }],
@@ -783,18 +904,24 @@ function renderFees(el, p, d) {
   el.querySelector('[data-addfee]').addEventListener('click', () => {
     openModal({
       title: '新增应收费用',
-      body: `<div class="form-row"><label>费用名称</label>
-        <input id="f_name" class="input" value="咨询费" list="feeNameList" placeholder="可自定义，或从字典里选">
-        <datalist id="feeNameList">${dict('fee_name').map((x) => `<option value="${esc(x.value)}">`).join('')}</datalist>
-      </div>
+      body: `<div class="form-row"><label>费用名称 <span class="req">*</span></label>
+        <input id="f_name" class="input" value="" placeholder="手动填写，如：外聘专家咨询（王工）"></div>
         <div class="form-row"><label>计费方式</label><select id="f_mode" class="input">
           <option value="fixed" selected>固定金额</option><option value="base_rate">基数费率</option><option value="cut_rate">核减提成</option></select></div>
         <div class="form-row"><label>计费基数（元，基数费率时填）</label><input id="f_base" class="input" type="number" step="0.01"></div>
         <div class="form-row"><label>费率（%，如 0.3）</label><input id="f_rate" class="input" type="number" step="0.01"></div>
-        <div class="form-row"><label>固定金额（元，固定金额时填）</label><input id="f_fixed" class="input" type="number" step="0.01"></div>`,
+        <div class="form-row"><label>固定金额（元，固定金额时填）</label><input id="f_fixed" class="input" type="number" step="0.01"></div>
+        <div class="form-row"><label>约定收款日期</label><input id="f_due" class="input datepicker" type="text" readonly></div>
+        <div class="form-row"><label>备注</label><input id="f_remark" class="input" placeholder="如：王工外聘费用，备注说明"></div>`,
+      onMount: (bodyEl) => { toPicker(bodyEl.querySelector('#f_due')); },
       footer: [{ text: '取消', class: '' }, { text: '保存', class: 'btn-primary', onClick: async (close) => {
         const mode = document.getElementById('f_mode').value;
-        const body = { fee_name: document.getElementById('f_name').value, calc_mode: mode };
+        const body = {
+          fee_name: document.getElementById('f_name').value,
+          calc_mode: mode,
+          due_date: document.getElementById('f_due').value || null,
+          remark: document.getElementById('f_remark').value.trim() || null,
+        };
         // 提交前先按所选计费方式校验，避免后端 400 变成未处理异常把弹窗卡住
         if (mode === 'base_rate') {
           const base = document.getElementById('f_base').value;
@@ -817,6 +944,23 @@ function renderFees(el, p, d) {
       } }],
     });
   });
+}
+
+function renderAttachments(el, p, d) {
+  const atts = d.attachments.map((a) => `<tr><td><a class="link" href="/api/attachments/${a.id}/raw" target="_blank">${esc(a.file_name)}</a></td>
+    <td><select class="input" data-cat="${a.id}" style="min-height:30px;font-size:13px">${options('attach_cat', a.category, '未分类')}</select></td>
+    <td>${(a.file_size / 1024).toFixed(1)}KB</td>
+    <td><button class="btn btn-sm" data-attdel="${a.id}">删除</button></td></tr>`).join('');
+  el.innerHTML = `<div class="card">
+    <div class="card-head"><h2>附件上传</h2>
+      <span>
+        <input type="file" id="attInput" multiple style="display:none">
+        <button class="btn btn-sm" data-upload>上传任意文件</button>
+      </span>
+    </div>
+    <div class="table-wrap"><table class="table"><thead><tr><th>文件</th><th>分类</th><th>大小</th><th></th></tr></thead>
+    <tbody>${atts || '<tr><td colspan="4"><div class="empty">暂无附件（不限格式，分类可点标签直接改）</div></td></tr>'}</tbody></table></div>
+  </div>`;
   const attInput = el.querySelector('#attInput');
   el.querySelector('[data-upload]').addEventListener('click', () => attInput.click());
   attInput.addEventListener('change', async () => {

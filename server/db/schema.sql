@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS projects (
   is_lead          INTEGER NOT NULL DEFAULT 0,
   is_bad_debt      INTEGER NOT NULL DEFAULT 0,
   bad_debt_at      TEXT,
+  source_category  TEXT,
   source           TEXT,
   current_stage_id INTEGER,
   notes            TEXT,

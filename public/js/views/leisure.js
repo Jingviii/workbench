@@ -13,6 +13,7 @@ import { toPicker } from '../components/datepicker.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 const reload = async () => { await load(); refresh(); };
+const endedYears = {};   // 「已结束/已完成」各列表当前查看的年份 { trip: '2026', reward: '2025' }
 
 export async function load() {
   const [t, r] = await Promise.all([
@@ -60,7 +61,7 @@ function tripRow(tr, today) {
     </div>
     ${tr.status === 'pending' ? `<button class="icon-btn" data-trip-done="${tr.id}" title="标记已出游" style="color:var(--green);flex:none"></button>` : ''}
     <button class="icon-btn" data-trip-edit="${tr.id}" title="编辑" style="flex:none"></button>
-    <button class="icon-btn" data-trip-del="${tr.id}" title="删除" style="flex:none"></button>
+    <button class="icon-btn icon-del" data-trip-del="${tr.id}" title="删除" style="flex:none"></button>
   </div>`;
 }
 
@@ -93,7 +94,7 @@ function rewardRow(rw) {
     </div>
     ${rw.status === 'pending' ? `<button class="btn btn-sm" data-reward-plus="${rw.id}" style="flex:none">${rw.target_type === 'money' ? '记金额' : '＋1'}</button>` : ''}
     <button class="icon-btn" data-reward-edit="${rw.id}" title="编辑" style="flex:none"></button>
-    <button class="icon-btn" data-reward-del="${rw.id}" title="删除" style="flex:none"></button>
+    <button class="icon-btn icon-del" data-reward-del="${rw.id}" title="删除" style="flex:none"></button>
   </div>`;
 }
 
@@ -102,24 +103,38 @@ export function render(viewEl) {
   const rewards = state.leisureRewards || [];
   const today = state.leisureToday || '';
 
-  const tripsHtml = trips.length
-    ? trips.map((t) => tripRow(t, today)).join('')
-    : `<div class="empty" style="padding:24px">还没有出游计划，规划一次旅行或周末出游吧。</div>`;
-  const rewardsHtml = rewards.length
-    ? rewards.map(rewardRow).join('')
-    : `<div class="empty" style="padding:24px">还没有奖励计划，给自己定个目标换点小奖。</div>`;
+  // 分离「进行中」与「已结束」：已完成/已取消出游、已达成奖励 收进独立「已结束」模块
+  const activeTrips = trips.filter((t) => t.status === 'pending');
+  const endedTrips = trips.filter((t) => t.status !== 'pending');
+  const activeRewards = rewards.filter((r) => r.status === 'pending');
+  const endedRewards = rewards.filter((r) => r.status === 'done');
+
+  const activeTripsHtml = activeTrips.length
+    ? activeTrips.map((t) => tripRow(t, today)).join('')
+    : `<div class="empty" style="padding:20px">暂无待出游计划</div>`;
+  const activeRewardsHtml = activeRewards.length
+    ? activeRewards.map(rewardRow).join('')
+    : `<div class="empty" style="padding:20px">暂无进行中的奖励</div>`;
 
   viewEl.innerHTML = `
     <div class="card">
       <div class="card-head"><h2>休闲娱乐</h2></div>
-      <div style="color:var(--text-2);font-size:13px">规划出游的日期、同行人和交通；设定奖励目标并记录进度。玩得开心。</div>
+      <div style="color:var(--text-2);font-size:13px">规划出游的日期、同行人和交通；设定奖励目标并记录进度。已完成的事项会自动收进下方「已结束 / 已完成」。</div>
     </div>
     <div class="grid grid-2" style="margin-top:16px">
-      <div class="card" style="margin:0"><div class="card-head"><h2>出游计划</h2><button class="btn btn-primary" id="addTripBtn">${SVG_PLUS}<span>添加出游</span></button></div><div>${tripsHtml}</div></div>
-      <div class="card" style="margin:0"><div class="card-head"><h2>奖励计划</h2><button class="btn btn-primary" id="addRewardBtn">${SVG_PLUS}<span>添加奖励</span></button></div><div>${rewardsHtml}</div></div>
+      <div class="card" style="margin:0"><div class="card-head"><h2>出游计划</h2><button class="btn btn-primary" id="addTripBtn">${SVG_PLUS}<span>添加出游</span></button></div><div>${activeTripsHtml}</div></div>
+      <div class="card" style="margin:0"><div class="card-head"><h2>奖励计划</h2><button class="btn btn-primary" id="addRewardBtn">${SVG_PLUS}<span>添加奖励</span></button></div><div>${activeRewardsHtml}</div></div>
+    </div>
+    <div class="grid grid-2" style="margin-top:16px;align-items:start">
+      <div class="card" style="margin:0"><div class="card-head"><h2>出游 · 已结束（${endedTrips.length}）</h2></div><div id="endedTripsList"></div></div>
+      <div class="card" style="margin:0"><div class="card-head"><h2>奖励 · 已完成（${endedRewards.length}）</h2></div><div id="endedRewardsList"></div></div>
     </div>
     <div id="modalSlot"></div>
   `;
+
+  // 已结束 / 已完成：两个列表独立按年分组 + 年份 chip 切换（默认最近一年）
+  renderEndedList(viewEl.querySelector('#endedTripsList'), endedTrips, (t) => (t.plan_date || t.created_at || ''), (t) => tripRow(t, today), 'trip');
+  renderEndedList(viewEl.querySelector('#endedRewardsList'), endedRewards, (r) => (r.created_at || ''), rewardRow, 'reward');
 
   viewEl.querySelectorAll('[data-trip-done]').forEach((b) => { b.innerHTML = SVG_CHECK; });
   viewEl.querySelectorAll('[data-trip-edit]').forEach((b) => { b.innerHTML = SVG_EDIT; });
@@ -202,6 +217,33 @@ export function render(viewEl) {
       catch (e) { err(e.message); }
     });
   });
+}
+
+// 「已结束 / 已完成」列表：按年分组 + 年份 chip 切换（默认最近一年），切年份走整页刷新以重新绑定图标/事件
+function renderEndedList(el, items, keyOf, rowFn, storeKey) {
+  const list = items.filter((x) => keyOf(x));
+  if (!list.length) { el.innerHTML = `<div class="empty" style="padding:16px">暂无</div>`; return; }
+  const byYear = {};
+  list.forEach((x) => { const y = keyOf(x).slice(0, 4) || '?'; (byYear[y] = byYear[y] || []).push(x); });
+  const years = Object.keys(byYear).sort((a, b) => +b - +a);
+  let active = endedYears[storeKey] && byYear[endedYears[storeKey]] ? endedYears[storeKey] : years[0];
+  endedYears[storeKey] = active;
+  const render = () => {
+    const recs = byYear[active] || [];
+    const byM = {};
+    recs.forEach((x) => { const m = keyOf(x).slice(0, 7) || '?'; (byM[m] = byM[m] || []).push(x); });
+    const months = Object.keys(byM).sort((a, b) => b.localeCompare(a));
+    el.innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+        ${years.map((y) => `<button type="button" class="yr-chip ${y === active ? 'on' : ''}" data-yr="${y}">${y} 年</button>`).join('')}
+      </div>
+      ${months.map((m) => `<div class="hist-month"><div class="hm-title">${m}</div>${byM[m].map(rowFn).join('')}</div>`).join('')}`;
+    el.querySelectorAll('[data-yr]').forEach((chip) => chip.addEventListener('click', () => {
+      endedYears[storeKey] = chip.dataset.yr;
+      refresh();
+    }));
+  };
+  render();
 }
 
 function openTripModal(viewEl, tr = null) {

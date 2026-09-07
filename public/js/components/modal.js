@@ -5,10 +5,10 @@
 import { esc } from '../util/dom.js';
 
 /**
- * openModal({ title, body(html), onMount(bodyEl), footer: [{text, class, onClick(close)}] })
+ * openModal({ title, body(html), onMount(bodyEl), footer: [{text, class, onClick(close)}], width })
  * 返回 close 函数
  */
-export function openModal({ title, body = '', onMount, footer = [] }) {
+export function openModal({ title, body = '', onMount, footer = [], width }) {
   const root = document.getElementById('modalRoot');
   const mask = document.createElement('div');
   mask.className = 'modal-mask';
@@ -19,6 +19,7 @@ export function openModal({ title, body = '', onMount, footer = [] }) {
       <div class="modal-body"></div>
       <div class="modal-foot"></div>
     </div>`;
+  if (width) mask.querySelector('.modal').style.maxWidth = width;
   // 关闭按钮用 SVG 而非字符（禁止 emoji 当图标）
   mask.querySelector('[data-close]').innerHTML =
     `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="20" height="20"><path d="M6 6l12 12M18 6L6 18"/></svg>`;

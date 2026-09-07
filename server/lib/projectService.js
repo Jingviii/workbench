@@ -5,6 +5,7 @@
 
 const d = require('./date.js');
 const m = require('./money.js');
+const { SELF_FEE_NAME } = require('./fee.js');
 
 /** 生成项目编号 XM-YYYYMM-NNN（PRD 5.1 / 附录 D Q1） */
 function nextCode(db) {
@@ -102,6 +103,19 @@ function handlerSummary(handlers) {
   return handlers.map((h) => `${h.major_type || ''}:${h.handler_name}`.replace(/^:/, '')).join('、');
 }
 
+/**
+ * 保证项目有一条「本人收费」（金额 0，fixed 模式）
+ * 新建项目 / 导入 / 打开老项目详情时都调它，保证收费区永远有这一行可改
+ * @returns {number} 本人收费的 fee id
+ */
+function ensureSelfFee(db, projectId) {
+  const row = db.prepare(`SELECT id FROM fees WHERE project_id=? AND fee_name=?`).get(projectId, SELF_FEE_NAME);
+  if (row) return Number(row.id);
+  const r = db.prepare(`INSERT INTO fees(project_id,fee_name,calc_mode,fee_cents) VALUES(?,?,'fixed',0)`)
+    .run(projectId, SELF_FEE_NAME);
+  return Number(r.lastInsertRowid);
+}
+
 /** 当前阶段名 */
 function stageName(stages, currentStageId) {
   const s = stages.find((x) => x.id === currentStageId);
@@ -119,4 +133,6 @@ module.exports = {
   derived,
   handlerSummary,
   stageName,
+  ensureSelfFee,
+  SELF_FEE_NAME,
 };

@@ -88,6 +88,8 @@ function openCustomCardModal(card) {
   });
 }
 
+let editMode = false;   // 工作区自定义卡片「编辑」态：显示删除 ✕
+
 export function render(viewEl) {
   const h = state.home;
   const s = h.stats;
@@ -112,7 +114,8 @@ export function render(viewEl) {
     <div class="stat-card" data-goto="projects?toarchive=1"><div class="stat-num">${s.to_archive || 0}</div><div class="stat-label">待归档项目</div></div>
     <div class="stat-card" data-goto="fees?unpaid=1"><div class="stat-num red">${fmtWan(s.total_unpaid)}<span style="font-size:13px">万</span></div><div class="stat-label">未收合计</div></div>
     ${(h.customCards || []).map((c) => `
-      <div class="stat-card" data-ccedit="${c.id}" title="点击编辑/删除">
+      <div class="stat-card" data-ccedit="${c.id}" title="编辑/删除" style="position:relative">
+        ${editMode ? `<button class="cc-del" data-ccdel="${c.id}" title="删除该卡">−</button>` : ''}
         <div class="stat-num">${c.count}</div><div class="stat-label">${esc(c.name)}</div>
       </div>`).join('')}`;
 
@@ -192,7 +195,7 @@ export function render(viewEl) {
   viewEl.innerHTML = `
     <div class="section-divider"><span class="section-tag">工作</span></div>
     <div class="card">
-      <div class="card-head"><h2>工作总览</h2><button class="btn btn-sm" id="addCustomBtn">＋ 添加自定义</button></div>
+      <div class="card-head"><h2>工作总览</h2><div style="display:flex;gap:8px"><button class="btn btn-sm" id="editCustomBtn">${editMode ? '完成' : '编辑'}</button><button class="btn btn-sm" id="addCustomBtn">＋ 添加自定义</button></div></div>
       <div class="grid grid-4">${statsHtml}</div>
     </div>
 
@@ -223,6 +226,15 @@ export function render(viewEl) {
     c.addEventListener('click', () => { location.hash = '#/' + c.dataset.goto; });
   });
   viewEl.querySelectorAll('[data-ccadd], #addCustomBtn').forEach((b) => b.addEventListener('click', () => openCustomCardModal(null)));
+  // 编辑态：切换开关 + 删除自定义卡
+  const editBtn = viewEl.querySelector('#editCustomBtn');
+  if (editBtn) editBtn.addEventListener('click', () => { editMode = !editMode; render(viewEl); });
+  viewEl.querySelectorAll('[data-ccdel]').forEach((b) => b.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (!confirm('删除该自定义卡片？')) return;
+    await api(`/api/custom-cards/${b.dataset.ccdel}`, { method: 'DELETE' });
+    toast('已删除'); editMode = false; reload();
+  }));
   viewEl.querySelectorAll('[data-ccedit]').forEach((b) => b.addEventListener('click', () => {
     const c = (h.customCards || []).find((x) => x.id === Number(b.dataset.ccedit));
     if (c) openCustomCardModal(c);

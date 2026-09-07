@@ -345,12 +345,12 @@ test('字典新增项会同步出现在台账筛选下拉里（需求 3a）', ()
     corr_direction: [{ id: 5, value: '收文' }], corr_channel: [{ id: 6, value: '电话' }],
     fee_name: [{ id: 7, value: '咨询费' }],
   };
-  state.projects = { items: [{ id: 7, source: '某某集团' }], total: 1, sources: ['某某集团'] };
-  state.projectQuery = { q: '', status: '', type: '', source: '', client: '', bad: '', unpaid: '', missing: '', sort: 'entrust_date', dir: 'desc', view: 'list' };
+  state.projects = { items: [{ id: 7, source: '某某集团', source_category: '公司' }], total: 1, sourceNames: ['某某集团'], sourceCats: ['公司'], sources: ['某某集团'] };
+  state.projectQuery = { q: '', status: '', type: '', source: '', sourceCats: ['公司'], sourceNames: [], client: '', bad: '', unpaid: '', missing: '', sort: 'entrust_date', dir: 'desc', view: 'list' };
   const el = fakeEl();
   projects.render(el);
   assert.ok(el.innerHTML.includes('全过程咨询'), '新增的字典值应出现在类型筛选下拉中');
-  assert.ok(el.innerHTML.includes('某某集团'), '项目来源应进来源筛选下拉');
+  assert.ok(el.innerHTML.includes('某某集团'), '选中类别后，项目来源名称应出现在来源筛选勾选项里');
 });
 
 test('资料清单改为自定义「增加资料」，不再是无效的套用模板（需求 2a）', () => {
@@ -358,25 +358,27 @@ test('资料清单改为自定义「增加资料」，不再是无效的套用�
   state.currentProject = sampleDetail();
   const el = fakeEl();
   detail.render(el, { id: 7, tab: 'docs' });
-  const body = innerOf(el, '#tabBody');
+  const body = innerOf(el.querySelector('#tabBody'), '#dsDocs');
   assert.ok(body.includes('增加资料'), '应有「增加资料」按钮');
   assert.ok(!body.includes('套用模板'), '不应再有「套用模板」');
 });
 
-test('参与方页：联系人与经办都能显示、添加、删除', () => {
+test('资料与往来含联系人，经办与费用含其他专业经办（2e 重组）', () => {
   state.dicts = { major_type: [{ id: 1, value: '安装' }], unit: [] };
   state.currentProject = sampleDetail();
-  const el = fakeEl();
-  detail.render(el, { id: 7, tab: 'party' });
-  const body = innerOf(el, '#tabBody');
-  assert.ok(body.includes('联系人'), '应有联系人卡片');
-  assert.ok(body.includes('其他专业经办'), '应有经办卡片');
-  assert.ok(body.includes('张工'), '应显示已有联系人');
-  assert.ok(body.includes('李工'), '应显示已有经办');
-  assert.ok(body.includes('data-addcon'), '应有新增联系人按钮');
-  assert.ok(body.includes('data-addhan'), '应有新增经办按钮');
-  assert.ok(body.includes('data-delcon'), '应有删除联系人按钮');
-  assert.ok(body.includes('data-delhan'), '应有删除经办按钮');
+  const dEl = fakeEl();
+  detail.render(dEl, { id: 7, tab: 'docs' });
+  assert.ok(innerOf(dEl.querySelector('#tabBody'), '#dsCon').includes('联系人'), '资料与往来应有联系人');
+  assert.ok(innerOf(dEl.querySelector('#tabBody'), '#dsCon').includes('张工'), '应显示已有联系人');
+  assert.ok(innerOf(dEl.querySelector('#tabBody'), '#dsCon').includes('data-addcon'), '应有新增联系人按钮');
+  assert.ok(innerOf(dEl.querySelector('#tabBody'), '#dsCon').includes('data-delcon'), '应有删除联系人按钮');
+
+  const oEl = fakeEl();
+  detail.render(oEl, { id: 7, tab: 'ops' });
+  assert.ok(innerOf(oEl.querySelector('#tabBody'), '#opHan').includes('其他专业经办'), '经办与费用应有其他专业经办');
+  assert.ok(innerOf(oEl.querySelector('#tabBody'), '#opHan').includes('李工'), '应显示已有经办');
+  assert.ok(innerOf(oEl.querySelector('#tabBody'), '#opHan').includes('data-addhan'), '应有新增经办按钮');
+  assert.ok(innerOf(oEl.querySelector('#tabBody'), '#opHan').includes('data-delhan'), '应有删除经办按钮');
 });
 
 test('资料清单与收款流水都可删除（补齐"只能加不能删"的缺口）', () => {
@@ -384,11 +386,11 @@ test('资料清单与收款流水都可删除（补齐"只能加不能删"的缺
   state.currentProject = sampleDetail();
   const docsEl = fakeEl();
   detail.render(docsEl, { id: 7, tab: 'docs' });
-  assert.ok(innerOf(docsEl, '#tabBody').includes('data-deldoc'), '资料项应可删除');
+  assert.ok(innerOf(docsEl.querySelector('#tabBody'), '#dsDocs').includes('data-deldoc'), '资料项应可删除');
 
   const feeEl = fakeEl();
-  detail.render(feeEl, { id: 7, tab: 'fees' });
-  const fb = innerOf(feeEl, '#tabBody');
+  detail.render(feeEl, { id: 7, tab: 'ops' });
+  const fb = innerOf(feeEl.querySelector('#tabBody'), '#opFee');
   assert.ok(fb.includes('data-delfee'), '费用应可删除');
   assert.ok(fb.includes('data-flow'), '应有收款流水入口');
 });

@@ -89,9 +89,10 @@ html[data-theme="apple"] body {
     );
 }
 
-/* 品牌 Logo Mark → Aqua 水滴蓝渐变 */
+/* 品牌 Logo Mark → Aqua 水滴蓝渐变（用 background-image，避免覆盖自定义图片的 background-size） */
 html[data-theme="apple"] .brand-mark {
-  background: linear-gradient(180deg, #4DB1F5 0%, #1A6DD0 100%);
+  background-image: linear-gradient(180deg, #4DB1F5 0%, #1A6DD0 100%);
+  background-color: #1A6DD0;
   border-color: var(--border);
 }
 

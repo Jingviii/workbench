@@ -15,6 +15,8 @@ const DEFAULTS = {
   passwordHash: null,                            // null = 未初始化
   passwordSetAt: null,
   brandName: '',                                 // 工作台自定义名字（空 = 默认「工作台」）
+  backupAuto: { visit: true, hourly: false, daily: false },   // 自动备份时机（可多选）
+  backupKeep: 10,                                // 备份文件保留总份数（自动+手动合计）
 };
 
 let cache = null;

@@ -57,6 +57,7 @@ async function buildTemplate(db) {
   help.addRow(['是否主办', '填"是"或"1"表示你是主办方，留空默认否']);
   help.addRow(['当前阶段', `可选值：${dictValues(db, 'stage_tpl').join(' / ')}`]);
   help.addRow(['计费方式', '基数费率 / 核减提成 / 固定金额']);
+  help.addRow(['应收金额（元）', '统一记入该项目的「本人收费」；已收金额记入同一笔的收款流水。「费用名称」列不再生效']);
   help.addRow(['委托时间 / 应完成日期', '格式 YYYY-MM-DD，如 2026-09-01。填了委托时间+时限天数会自动算应完成日期']);
   help.addRow(['金额', '单位：元，可带千分位，如 1,200,000']);
   help.addRow(['坏账', '填"是"或"1"表示坏账，留空默认否']);
@@ -278,9 +279,9 @@ function validate(db, parsed, { addNewDicts = false } = {}) {
       else data.stage_done[s] = v;
     }
 
-    // 文件内重复判重
-    const key = data.code || `${data.name}|${data.client_unit || ''}`;
-    if (projectKeys.has(key)) errors.push({ column: '项目编号', reason: '文件内项目编号重复' });
+    // 文件内重复判重（2g：同名不同型不算重复）
+    const key = data.code || `${data.name}|${data.client_unit || ''}|${data.project_type || ''}`;
+    if (projectKeys.has(key)) errors.push({ column: '项目编号', reason: '文件内存在重复项目（编号或同名称同类型同委托单位）' });
     else projectKeys.set(key, rowNo);
 
     rows.push({ row: rowNo, data, errors });
@@ -304,16 +305,17 @@ function doImport(db, { rows, subSheets, duplicateStrategy = 'skip', addNewDicts
     }
   }
 
-  const existing = (code, name, client) => {
+  const existing = (code, name, client, type) => {
     if (code) return db.prepare(`SELECT * FROM projects WHERE code=? AND deleted_at IS NULL`).get(code);
-    return db.prepare(`SELECT * FROM projects WHERE name=? AND COALESCE(client_unit,'')=COALESCE(?,'') AND deleted_at IS NULL`).get(name, client || '');
+    // 2g：同名不同「类型」视为不同项目，允许重复导入
+    return db.prepare(`SELECT * FROM projects WHERE name=? AND COALESCE(client_unit,'')=COALESCE(?,'') AND project_type=? AND deleted_at IS NULL`).get(name, client || '', type || '');
   };
 
   let imported = 0, skipped = 0;
   db.transaction(() => {
     for (const row of rows) {
       const b = row.data;
-      const dup = existing(b.code, b.name, b.client_unit);
+      const dup = existing(b.code, b.name, b.client_unit, b.project_type);
       if (dup) {
         if (duplicateStrategy === 'skip') { skipped++; continue; }
         if (duplicateStrategy === 'overwrite') {
@@ -370,6 +372,13 @@ function doImport(db, { rows, subSheets, duplicateStrategy = 'skip', addNewDicts
         }
       }
 
+      // 2h：已完结/已终止项目默认完成全部节点（旧数据存档，省去逐节点填写）
+      if (b.status === '已完结' || b.status === '已终止') {
+        db.prepare(`UPDATE stages SET status='已完成', actual_date=COALESCE(actual_date,?) WHERE project_id=?`).run(d.today(), pid);
+        const last = db.prepare(`SELECT id FROM stages WHERE project_id=? ORDER BY seq DESC LIMIT 1`).get(pid);
+        if (last) db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(last.id, pid);
+      }
+
       // 资料：子表提供否则套模板
       const docRows = (subSheets.docs || []).filter((s) => matches(s, b));
       if (docRows.length) {
@@ -398,10 +407,14 @@ function doImport(db, { rows, subSheets, duplicateStrategy = 'skip', addNewDicts
         }
         if (b.calc_mode === 'fixed' && feeCents == null) feeCents = b.fee || 0;
         if (feeCents != null) {
-          const fr = db.prepare(`INSERT INTO fees(project_id,fee_name,calc_mode,base_cents,rate,fee_cents,due_date) VALUES(?,?,?,?,?,?,?)`)
-            .run(pid, b.fee_name || '咨询费', b.calc_mode || 'fixed', b.base, b.rate, feeCents, b.due_date);
+          // 收费/费用一律记入「本人收费」这条常驻费用（经手人字段已废除，费用名称列不再生效）
+          const fid = svc.ensureSelfFee(db, pid);
+          if (feeCents > 0) {
+            db.prepare(`UPDATE fees SET fee_cents=fee_cents+?, due_date=COALESCE(?,due_date) WHERE id=?`)
+              .run(feeCents, b.due_date || null, fid);
+          }
           if (b.paid != null && b.paid > 0) {
-            db.prepare(`INSERT INTO payments(fee_id,pay_date,amount_cents) VALUES(?,?,?)`).run(Number(fr.lastInsertRowid), d.today(), b.paid);
+            db.prepare(`INSERT INTO payments(fee_id,pay_date,amount_cents) VALUES(?,?,?)`).run(fid, d.today(), b.paid);
           }
         }
       }

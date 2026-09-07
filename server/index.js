@@ -13,7 +13,7 @@ const dbm = require('./db/index.js');
 const { seedDict } = require('./db/seed.js');
 const { authGuard } = require('./middleware/authGuard.js');
 const filesLib = require('./lib/files.js');
-const offsiteBackup = require('./lib/offsiteBackup.js');
+const autoBackup = require('./routes/autoBackup.js');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const MIME = {
@@ -96,7 +96,7 @@ if (require.main === module) {
   app.listen({ port: cfg.port, host: '0.0.0.0' }).then(() => {
     app.log.info(`造价个人工作台已启动: http://0.0.0.0:${cfg.port}`);
     app.log.info(`数据目录: ${config.dataDir()}`);
-    offsiteBackup.start(app);
+    autoBackup.startScheduler(app);
     if (!chk.ok) {
       app.log.warn(`附件目录不可用(${chk.reason})：${chk.root} —— 附件功能已禁用，其余功能正常（FR-BASE-10）`);
     }

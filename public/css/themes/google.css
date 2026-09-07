@@ -81,9 +81,9 @@ html[data-theme="google"] body {
   background-size: 18px 18px;
 }
 
-/* 品牌印章用 Google Blue */
+/* 品牌印章用 Google Blue（用 background-color，避免覆盖自定义图片的 background-size） */
 html[data-theme="google"] .brand-mark {
-  background: var(--primary);
+  background-color: var(--primary);
 }
 
 /* 主按钮用 Google Blue（继承基底拟物按下态） */
