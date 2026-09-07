@@ -868,22 +868,27 @@ html[data-mode="dark"] .modal-mask { background: rgba(0, 0, 0, .66); }
 .form-row label .req { color: var(--red); margin-left: 2px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 
-/* 开关（是否主办等）：滑块式，对齐美观 */
-.switch { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; min-height: 44px; user-select: none; }
-.switch input { display: none; }
-.switch .slider {
+/* 开关（是否主办等）：滑块式，对齐美观。
+   用 label.switch 覆盖 .form-row label 的 display:block 等默认样式，避免滑块与文字重叠 */
+label.switch {
+  display: inline-flex; align-items: center; gap: 9px;
+  cursor: pointer; min-height: 44px; user-select: none;
+  margin-bottom: 0; font-weight: 400; font-size: var(--fs-base); letter-spacing: normal; line-height: 1;
+}
+label.switch input { display: none; }
+label.switch .slider {
   width: 44px; height: 24px; border-radius: 12px; flex: none;
   background: var(--border); position: relative; transition: background .18s ease;
   box-shadow: var(--shadow-inset);
 }
-.switch .slider::before {
+label.switch .slider::before {
   content: ''; position: absolute; width: 18px; height: 18px; border-radius: 50%;
   background: #fff; top: 3px; left: 3px; transition: left .18s ease;
   box-shadow: 0 1px 2px rgba(0,0,0,.2);
 }
-.switch input:checked + .slider { background: var(--primary); }
-.switch input:checked + .slider::before { left: 23px; }
-.switch .switch-label { font-size: 14px; color: var(--text-2); }
+label.switch input:checked + .slider { background: var(--primary); }
+label.switch input:checked + .slider::before { left: 23px; }
+label.switch .switch-label { font-size: 14px; color: var(--text-2); }
 
 /* ===========================================================
    13. 看板
