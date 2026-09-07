@@ -204,6 +204,7 @@ async function navigate() {
     viewEl.innerHTML = `<div class="card"><div class="empty">加载失败：${e.message}</div></div>`;
   }
 }
+window.__zj.navigate = navigate;   // 供删除项目等操作后「重新加载当前路由数据 + 刷新」
 
 // ---------- 认证覆盖层 ----------
 

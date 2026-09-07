@@ -171,7 +171,16 @@ export function render(viewEl, params) {
   viewEl.querySelector('[data-action="delete"]').addEventListener('click', async () => {
     if (!confirm('确定删除该项目？可到「数据与设置 → 回收站」还原')) return;
     await api(`/api/projects/${p.id}`, { method: 'DELETE' });
-    location.hash = '#/projects';
+    const wasModal = !!selfHost;
+    selfHost = null;
+    if (wasModal) {
+      // 弹窗模式：关闭详情弹窗 + 重新加载台账数据并刷新（否则弹窗不关、台账不更新）
+      document.querySelectorAll('.modal-mask').forEach((m) => m.remove());
+      if (window.__zj.navigate) window.__zj.navigate();
+    } else {
+      // 整页模式：跳回台账，hashchange 触发 navigate 重新加载
+      location.hash = '#/projects';
+    }
   });
 }
 
