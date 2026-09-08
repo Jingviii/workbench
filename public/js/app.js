@@ -71,7 +71,8 @@ export function refreshAll() {
     viewEl.innerHTML = `<div class="card"><div class="empty">页面渲染出错：${e.message}</div></div>`;
     console.error(e);
   }
-  window.scrollTo(0, 0);
+  // 注意：这里不再 scrollTo(0,0)。数据变更后的刷新要保持滚动位置
+  // （否则删一条记录页面就弹回顶部）；回到顶部的动作统一放在 navigate()（切换页面时）。
 }
 
 // 暴露给视图事件回调使用（避免 app<->view 循环 import）
@@ -149,39 +150,45 @@ const BRAND_ICONS = {
 };
 
 export async function applyBrand() {
-  const name = (localStorage.getItem('brandName') || '').trim() || '工作台';
   const text = qs('#brandText');
-  // 先用本地缓存立即显示，再异步拉服务器名字覆盖（跨设备同步）
-  if (text) text.textContent = name;
+  const mark = qs('#brandMark');
+  // 名字与图标 id 都以后端（config.json / 自定义图）为准，跨设备、换浏览器、镜像升级都不变
+  let sname = '';
+  let iconId = 'brief';
   try {
     const r = await fetch('/api/settings/brand-name', { credentials: 'same-origin' });
     const j = await r.json();
-    const sname = (j && j.name) || '工作台';
-    if (text) text.textContent = sname;
-    try { localStorage.setItem('brandName', sname); } catch { /* ignore */ }
-  } catch { /* 拉取失败就用本地缓存 */ }
-  const mark = qs('#brandMark');
+    sname = (j && j.name) || '工作台';
+  } catch { /* 拉取失败用默认名 */ }
+  try {
+    const r = await fetch('/api/settings/brand-icon-id', { credentials: 'same-origin' });
+    const j = await r.json();
+    iconId = (j && j.id) || 'brief';
+  } catch { /* 拉取失败用默认图标 */ }
+  if (text) text.textContent = sname || '工作台';
+
   if (!mark) return;
-  // 先显示预设图标兜底，再异步加载服务器上的自定义图标（跨设备持久化）
-  const iconId = localStorage.getItem('brandIcon') || 'brief';
   mark.classList.remove('has-image');
   mark.style.backgroundImage = '';
-  // 有自定义图片时不先刷预设图标（避免刷新时预设一闪）；图片加载失败才回落到预设
-  fetch(`/api/settings/brand-icon?t=${Date.now()}`, { credentials: 'same-origin' })
-    .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('no-custom-icon'))))
-    .then((blob) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        if (!reader.result) return;
+  // 有自定义图片时用图片，否则用预设图标
+  try {
+    const r = await fetch(`/api/settings/brand-icon?t=${Date.now()}`, { credentials: 'same-origin' });
+    if (r.ok) {
+      const blob = await r.blob();
+      const data = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result);
+        reader.readAsDataURL(blob);
+      });
+      if (data) {
         mark.classList.add('has-image');
-        mark.style.backgroundImage = `url(${reader.result})`;
+        mark.style.backgroundImage = `url(${data})`;
         mark.innerHTML = '';
-      };
-      reader.readAsDataURL(blob);
-    })
-    .catch(() => {
-      mark.innerHTML = BRAND_ICONS[iconId] || BRAND_ICONS.brief;
-    });
+      }
+      return;
+    }
+  } catch { /* 无自定义图 */ }
+  mark.innerHTML = BRAND_ICONS[iconId] || BRAND_ICONS.brief;
 }
 
 window.__zj.applyTheme = applyTheme;
@@ -200,6 +207,7 @@ async function navigate() {
     if (view.load) await view.load(state.route.params);
     state.route = parseHash();
     refreshAll();
+    window.scrollTo(0, 0);   // 切换页面回到顶部；数据刷新（refreshAll）本身不回顶部
   } catch (e) {
     viewEl.innerHTML = `<div class="card"><div class="empty">加载失败：${e.message}</div></div>`;
   }
@@ -217,7 +225,7 @@ function showAuthOverlay(mode) {
   qs('#authError').textContent = '';
   if (mode === 'setup') {
     title.textContent = '设置密码';   // 之前漏了这行，标题一直停在静态的「造价个人工作台」
-    hint.textContent = '首次使用，请设置登录密码（至少 8 位）';
+    hint.textContent = '首次使用，请设置登录密码（至少 4 位）';
     btn.textContent = '设置密码并进入';
     p2.classList.remove('hidden');
   } else {

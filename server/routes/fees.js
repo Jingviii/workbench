@@ -158,14 +158,14 @@ const routes = async (app) => {
       SELECT id, code, name, project_type, source_category, source, is_bad_debt, status, entrust_date, created_at
       FROM projects WHERE deleted_at IS NULL`).all();
     const fees = app.db.prepare(`SELECT id, project_id, fee_name, fee_cents FROM fees`).all();
-    const payments = app.db.prepare(`SELECT pm.fee_id, pm.amount_cents FROM payments pm JOIN fees f ON f.id=pm.fee_id`).all();
+    const payments = app.db.prepare(`SELECT pm.fee_id, pm.amount_cents, pm.pay_date FROM payments pm JOIN fees f ON f.id=pm.fee_id`).all();
 
     const feeById = new Map();                        // fee_id -> fee
     for (const f of fees) feeById.set(f.id, f);
 
     // 项目聚合（按当前费用名称筛选）
     const byProj = new Map();
-    for (const p of projects) byProj.set(p.id, { ...p, receivable: 0, received: 0, fee_count: 0 });
+    for (const p of projects) byProj.set(p.id, { ...p, receivable: 0, received: 0, fee_count: 0, last_pay_date: null });
     for (const f of fees) {
       if (feeName && f.fee_name !== feeName) continue;
       const pr = byProj.get(f.project_id);
@@ -179,7 +179,10 @@ const routes = async (app) => {
       if (!nf) continue;
       if (feeName && nf.fee_name !== feeName) continue;
       const pr = byProj.get(nf.project_id);
-      if (pr) pr.received += pm.amount_cents;
+      if (pr) {
+        pr.received += pm.amount_cents;
+        if (pm.pay_date && (!pr.last_pay_date || pm.pay_date > pr.last_pay_date)) pr.last_pay_date = pm.pay_date;
+      }
     }
     // 每个项目都有 0 元的「本人收费」占位行，0 元项目不该出现在费用台账/收清台账里
     let items = [...byProj.values()].filter((r) => r.fee_count > 0 && (r.receivable > 0 || r.received > 0));

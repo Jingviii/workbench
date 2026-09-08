@@ -11,8 +11,8 @@ function log(db, projectId, action, detail) {
   } catch { /* 日志失败不影响业务 */ }
 }
 
-/** 首页"最近更新"：最近 7 天、按项目取最新一条、前 5 条（已删除项目不显示） */
-function recent(db, days = 7, limit = 5) {
+/** 首页"最近更新"：最近 7 天、按项目取最新一条、前 limit 条（已删除项目不显示）；默认 10 条双栏展示 */
+function recent(db, days = 7, limit = 10) {
   const since = d.addDays(d.today(), -days) + ' 00:00:00';
   return db.prepare(`
     SELECT a.project_id, a.action, a.detail, a.created_at, p.name AS project_name

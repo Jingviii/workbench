@@ -7,7 +7,7 @@ import { state } from '../state.js';
 import { esc, dash } from '../util/dom.js';
 import { fmt, fmtY } from '../util/money.js';
 import { md } from '../util/date.js';
-import { openModal } from '../components/modal.js';
+import { openModal, confirmDialog } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
 import { ensureDicts, options, dict } from '../dicts.js';
 import { markdownToHtml } from '../util/markdown.js';
@@ -39,6 +39,12 @@ function renderSelf() {
 async function reload(id) {
   await load({ id });
   if (!renderSelf()) refresh();
+}
+
+/** 项目信息被外部修改（如台账编辑弹窗保存）后，同步刷新已打开的项目详情浮层 */
+export function refreshIfOpen() {
+  if (selfHost) return reload(selfHost.id);
+  return Promise.resolve();
 }
 
 // 进度节点"加入计划"：选某一天（日期框 + 快速模板）
@@ -120,7 +126,8 @@ export function render(viewEl, params) {
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
         <div>
-          <div style="font-size:18px;font-weight:500">${esc(p.name)}
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span style="font-size:18px;font-weight:500">${esc(p.name)}</span>
             ${p.is_lead ? '<span class="badge" style="background:var(--primary-light);color:var(--primary-dark)">主办</span>' : ''}
             ${p.is_bad_debt ? '<span class="badge gray">坏账</span>' : ''}
           </div>
@@ -169,7 +176,7 @@ export function render(viewEl, params) {
     toast('已更新坏账标记'); reload(p.id);
   });
   viewEl.querySelector('[data-action="delete"]').addEventListener('click', async () => {
-    if (!confirm('确定删除该项目？可到「数据与设置 → 回收站」还原')) return;
+    if (!await confirmDialog({ message: '确定删除该项目？可到「数据与设置 → 回收站」还原' })) return;
     await api(`/api/projects/${p.id}`, { method: 'DELETE' });
     const wasModal = !!selfHost;
     selfHost = null;
@@ -376,7 +383,7 @@ function renderStages(el, p, d) {
     if (s) stageModal(s);
   }));
   el.querySelectorAll('[data-delstage]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('删除该节点？')) return;
+    if (!await confirmDialog({ message: '删除该节点？' })) return;
     await api(`/api/stages/${b.dataset.delstage}`, { method: 'DELETE' });
     toast('已删除'); reload(p.id);
   }));
@@ -404,20 +411,20 @@ function renderDocsCore(el, p, d) {
   const docs = d.docItems.map((x) => `
     <tr><td>${esc(x.name)} ${x.is_required ? '<span class="badge red">必需</span>' : ''}</td>
     <td>${x.received ? '<span class="badge green">已收到</span>' : '<span class="badge orange">缺</span>'}</td>
-    <td style="white-space:nowrap">
+    <td style="text-align:right;white-space:nowrap">
       <button class="btn btn-sm" data-doc="${x.id}" data-r="${x.received}">${x.received ? '取消' : '标记收到'}</button>
       <button class="btn btn-sm" data-editdoc="${x.id}">修改</button>
       <button class="btn btn-sm btn-danger" data-deldoc="${x.id}">删除</button>
     </td></tr>`).join('')
     || '<tr><td colspan="3"><div class="empty">还没有资料，点右上「+ 增加资料」自己填</div></td></tr>';
 
-  // 往来记录（含截图缩略图）
+  // 往来记录（含截图缩略图，点击在页内放大预览）
   const corr = d.correspondences.slice(0, 20).map((c) => {
     const imgs = (c.images || []).map((im) =>
-      `<a href="/api/correspondence-images/${im.id}/raw" target="_blank" title="${esc(im.file_name)}">
-         <img src="/api/correspondence-images/${im.id}/raw" loading="lazy"
+      `<button class="corr-img" type="button" data-img="${im.id}" title="点击预览：${esc(im.file_name)}" style="padding:0;border:none;background:none;cursor:zoom-in">
+         <img src="/api/correspondence-images/${im.id}/raw" loading="lazy" alt="${esc(im.file_name)}"
               style="width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--border);margin:0 6px 6px 0">
-       </a>`).join('');
+       </button>`).join('');
     return `<div style="padding:8px 0;border-bottom:1px solid var(--border)">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
         <div>
@@ -426,8 +433,10 @@ function renderDocsCore(el, p, d) {
           ${c.counterpart ? esc(c.counterpart) : ''}
           <span style="color:var(--text-3);font-size:12px;margin-left:6px">${esc(String(c.occur_at).slice(0, 16))}</span>
         </div>
-        <button class="btn btn-sm" data-editcorr="${c.id}">修改</button>
-        <button class="btn btn-sm btn-danger" data-delcorr="${c.id}">删除</button>
+        <span class="btn-cluster">
+          <button class="btn btn-sm" data-editcorr="${c.id}">修改</button>
+          <button class="btn btn-sm btn-danger" data-delcorr="${c.id}">删除</button>
+        </span>
       </div>
       <div style="margin:4px 0">${esc(c.summary)}</div>
       ${imgs ? `<div style="display:flex;flex-wrap:wrap">${imgs}</div>` : ''}
@@ -455,7 +464,7 @@ function renderDocsCore(el, p, d) {
     reload(p.id);
   }));
   el.querySelectorAll('[data-deldoc]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('删除这项资料？')) return;
+    if (!await confirmDialog({ message: '删除这项资料？' })) return;
     await api(`/api/docs/${b.dataset.deldoc}`, { method: 'DELETE' });
     toast('已删除'); reload(p.id);
   }));
@@ -551,9 +560,22 @@ function renderDocsCore(el, p, d) {
 
   // 删除往来记录（含其截图）
   el.querySelectorAll('[data-delcorr]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('删除这条往来记录？其中的截图也会一并删除。')) return;
+    if (!await confirmDialog({ message: '删除这条往来记录？其中的截图也会一并删除。' })) return;
     await api(`/api/correspondences/${b.dataset.delcorr}`, { method: 'DELETE' });
     toast('已删除'); reload(p.id);
+  }));
+
+  // 截图点击：页内放大预览（不再新开网页）
+  el.querySelectorAll('[data-img]').forEach((b) => b.addEventListener('click', () => {
+    openModal({
+      title: '往来截图预览',
+      width: '90vw',
+      body: `<div style="text-align:center">
+        <img src="/api/correspondence-images/${b.dataset.img}/raw"
+             style="max-width:100%;max-height:72vh;border-radius:8px;box-shadow:var(--shadow-2)" alt="往来截图">
+      </div>`,
+      footer: [{ text: '关闭', class: 'btn-primary' }],
+    });
   }));
 
   // 往来记录：支持粘贴/选择多张截图
@@ -680,7 +702,7 @@ function renderContacts(el, p, d) {
     if (c) contactCon(c);
   }));
   el.querySelectorAll('[data-delcon]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('删除该联系人？')) return;
+    if (!await confirmDialog({ message: '删除该联系人？' })) return;
     await api(`/api/contacts/${b.dataset.delcon}`, { method: 'DELETE' });
     reload(p.id);
   }));
@@ -717,7 +739,7 @@ function renderHandlers(el, p, d) {
       <td>${esc(h.major_type || '—')}</td><td>${esc(h.handler_name)}</td>
       <td class="num">${h.amount_cents != null ? fmt(h.amount_cents) : '—'}</td>
       <td>${esc(h.remark || '—')}</td>
-      <td style="white-space:nowrap">
+      <td style="text-align:right;white-space:nowrap">
         <button class="btn btn-sm" data-edithan="${h.id}">修改</button>
         <button class="btn btn-sm btn-danger" data-delhan="${h.id}">删除</button>
       </td>
@@ -726,7 +748,7 @@ function renderHandlers(el, p, d) {
   el.innerHTML = `<div class="card">
     <div class="card-head"><h2>其他专业经办</h2><button class="btn btn-sm" data-addhan>+ 经办</button></div>
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>专业类别</th><th>姓名</th><th class="num">涉及金额</th><th>备注</th><th>操作</th></tr></thead>
+      <thead><tr><th>专业类别</th><th>姓名</th><th class="num">涉及金额</th><th>备注</th><th style="text-align:right">操作</th></tr></thead>
       <tbody>${handlers}</tbody></table></div>
   </div>`;
 
@@ -735,7 +757,7 @@ function renderHandlers(el, p, d) {
     if (h) handlerHan(h);
   }));
   el.querySelectorAll('[data-delhan]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('删除该经办人？')) return;
+    if (!await confirmDialog({ message: '删除该经办人？' })) return;
     await api(`/api/handlers/${b.dataset.delhan}`, { method: 'DELETE' });
     reload(p.id);
   }));
@@ -782,15 +804,15 @@ function renderFeesCore(el, p, d) {
     const tip = isSelf ? ' <span style="color:var(--text-3);font-size:12px">(本人收费，默认 0，可改)</span>' : '';
     return '<tr><td>' + esc(f.fee_name) + (f.remark ? ' <span style="color:var(--text-3);font-size:12px">· ' + esc(f.remark) + '</span>' : '') + tip + '</td>'
       + '<td class="num">' + fmt(f.fee_cents) + '</td><td class="num">' + fmt(received) + '</td><td class="num" style="color:var(--red)">' + fmt(unpaid) + '</td>' +
-      '<td style="white-space:nowrap">' +
+      '<td style="text-align:right;white-space:nowrap"><span class="btn-cluster">' +
       '<button class="btn btn-sm" data-pay="' + f.id + '">收款</button>' +
       '<button class="btn btn-sm" data-flow="' + f.id + '">流水(' + d.payments.filter((x) => x.fee_id === f.id).length + ')</button>' +
       '<button class="btn btn-sm" data-editfee="' + f.id + '">修改</button>' +
       (isSelf ? '' : '<button class="btn btn-sm btn-danger" data-delfee="' + f.id + '">删除</button>') +
-      '</td></tr>';
+      '</span></td></tr>';
   }).join('');
   el.innerHTML = `<div class="card"><div class="card-head"><h2>收费</h2><button class="btn btn-sm" data-addfee>+ 费用</button></div>
-    <div class="table-wrap"><table class="table"><thead><tr><th>费用</th><th class="num">应收</th><th class="num">已收</th><th class="num">未收</th><th></th></tr></thead>
+    <div class="table-wrap"><table class="table"><thead><tr><th>费用</th><th class="num">应收</th><th class="num">已收</th><th class="num">未收</th><th style="text-align:right">操作</th></tr></thead>
     <tbody>${fees || `<tr><td>${SELF_FEE_NAME} <span style="color:var(--text-3);font-size:12px">(默认 0，点「修改」填金额)</span></td><td class="num">${fmt(0)}</td><td class="num">—</td><td class="num">—</td><td></td></tr>`}${feeRows.length ? `<tr style="font-weight:600;background:var(--border-hair, rgba(0,0,0,.03))"><td>合计</td><td class="num">${fmt(tReceivable)}</td><td class="num">${fmt(tReceived)}</td><td class="num" style="color:var(--red)">${fmt(tUnpaid)}</td><td></td></tr>` : ''}</tbody></table></div>
   </div>`;
 
@@ -811,7 +833,7 @@ function renderFeesCore(el, p, d) {
   }));
   // 删除费用（连同其收款流水）
   el.querySelectorAll('[data-delfee]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('删除这笔费用？已登记的收款流水也会一并删除。')) return;
+    if (!await confirmDialog({ message: '删除这笔费用？已登记的收款流水也会一并删除。' })) return;
     await api(`/api/fees/${b.dataset.delfee}`, { method: 'DELETE' });
     toast('已删除'); reload(p.id);
   }));
@@ -902,7 +924,7 @@ function renderFeesCore(el, p, d) {
       footer: [{ text: '关闭', class: '' }],
       onMount: (bodyEl, close) => {
         bodyEl.querySelectorAll('[data-delpay]').forEach((x) => x.addEventListener('click', async () => {
-          if (!confirm('删除这笔收款？')) return;
+          if (!await confirmDialog({ message: '删除这笔收款？' })) return;
           await api(`/api/payments/${x.dataset.delpay}`, { method: 'DELETE' });
           close(); toast('已删除'); reload(p.id);
         }));
@@ -980,7 +1002,7 @@ function renderAttachments(el, p, d) {
     toast('上传完成'); reload(p.id);
   });
   el.querySelectorAll('[data-attdel]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('删除该附件？')) return;
+    if (!await confirmDialog({ message: '删除该附件？' })) return;
     await api(`/api/attachments/${b.dataset.attdel}`, { method: 'DELETE' });
     reload(p.id);
   }));

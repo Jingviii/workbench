@@ -58,12 +58,15 @@ const routes = async (app) => {
     return { ok: true };
   });
 
-  // 修改密码（FR-SET-06 / AC-8.3）
+  // 修改密码（FR-SET-06 / AC-8.3）：新密码需二次确认
   app.put('/api/auth/password', async (req, reply) => {
-    const { oldPassword, newPassword } = req.body || {};
+    const { oldPassword, newPassword, confirmPassword } = req.body || {};
     const cfg = config.load();
     if (!auth.verifyPassword(String(oldPassword || ''), cfg.passwordHash)) {
       return reply.code(401).send({ error: '原密码不正确' });
+    }
+    if (confirmPassword !== undefined && String(newPassword || '') !== String(confirmPassword || '')) {
+      return reply.code(400).send({ error: '两次输入的新密码不一致' });
     }
     const err = auth.validatePasswordStrength(newPassword);
     if (err) return reply.code(400).send({ error: err });

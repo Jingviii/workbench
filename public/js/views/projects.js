@@ -12,7 +12,7 @@ import { toast, err } from '../components/toast.js';
 import { ensureDicts, options } from '../dicts.js';
 import { toPicker } from '../components/datepicker.js';
 import { srcFilterHtml, bindSrcFilter } from '../components/srcFilter.js';
-import { openDetailModal } from './projectDetail.js';
+import { openDetailModal, refreshIfOpen } from './projectDetail.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 let srcPanelOpen = false;   // 来源面板是否保持展开（reload 重渲染后自动恢复）
@@ -97,6 +97,7 @@ export function render(viewEl) {
         ${isArchived ? `
           <select class="filter-sel" data-filter="type">${options('project_type', q.type, '类型：全部')}</select>
           ${srcFilter}
+          <button class="btn btn-sm" data-yexpand>${state.yearsExpanded ? '全部收缩' : '全部展开'}</button>
         ` : `
           <select class="filter-sel" data-filter="status">${options('project_status', q.status, '状态：全部')}</select>
           <select class="filter-sel" data-filter="type">${options('project_type', q.type, '类型：全部')}</select>
@@ -107,6 +108,8 @@ export function render(viewEl) {
           </select>
           ${srcFilter}
           <label class="chk-label"><input type="checkbox" data-filter="missing" ${q.missing ? 'checked' : ''}>缺资料</label>
+          <label class="chk-label"><input type="checkbox" data-filter="toarchive" ${q.toarchive ? 'checked' : ''}>待归档</label>
+          <button class="btn btn-sm" id="clearFilter">清除筛选</button>
         `}
       </div>
     </div>`;
@@ -148,10 +151,20 @@ export function render(viewEl) {
   }));
   viewEl.querySelectorAll('[data-filter]').forEach((c) => c.addEventListener('change', () => {
     const k = c.dataset.filter;
-    if (k === 'unpaid' || k === 'missing') q[k] = c.checked ? '1' : '';
+    if (k === 'unpaid' || k === 'missing' || k === 'toarchive') q[k] = c.checked ? '1' : '';
     else q[k] = c.value;
     reload();
   }));
+  // 清除所有筛选：一键恢复默认
+  const clearBtn = viewEl.querySelector('#clearFilter');
+  if (clearBtn) clearBtn.addEventListener('click', () => {
+    Object.assign(q, { q: '', status: '', type: '', source: '', sourceCats: [], sourceNames: [], client: '', bad: '', unpaid: '', missing: '', year: '', alert: '', toarchive: '' });
+    state.projectView = 'main';
+    reload();
+  });
+  // 完结台账：年份分组全部展开/收缩
+  const yexpandBtn = viewEl.querySelector('[data-yexpand]');
+  if (yexpandBtn) yexpandBtn.addEventListener('click', () => { state.yearsExpanded = !state.yearsExpanded; refresh(); });
   // 来源下拉面板（浮层挂在 body 上，不受卡片 transform 影响，也不会被滚动容器裁剪）
   bindSrcFilter({
     wrap: viewEl.querySelector('.src-wrap'),
@@ -205,16 +218,17 @@ function renderList(container) {
       <td data-label="名称"><a class="link" href="#/projects/${p.id}" data-opendetail="${p.id}">${esc(p.name)}</a></td>
       <td data-label="类型">${esc(dash(p.project_type))}</td>
       <td data-label="来源">${esc(dash(p.source))}</td>
-      <td data-label="阶段">${esc(dash(p.current_stage_name))}</td>
+      <td data-label="阶段" style="text-align:center">${esc(dash(p.current_stage_name))}</td>
       <td data-label="应完成">${md(p.deadline_date)}${deadlineBadge(p)}</td>
       <td class="num" data-label="造价">${amountHtml(p)}</td>
-      <td data-label="状态">${p.is_lead ? '<span class="badge" style="background:var(--primary-light);color:var(--primary-dark)">主办</span> ' : ''}${statusBadge(p)}
-        ${p.is_bad_debt ? '<span class="badge gray">坏账</span>' : ''}
-        ${p.missing_docs > 0 ? `<span class="badge red">缺件 ${p.missing_docs}</span>` : ''}</td>
+      <td data-label="状态">${statusBadge(p)}
+        ${p.is_lead ? '<span class="badge" style="background:var(--primary-light);color:var(--primary-dark)">主办</span>' : ''}
+        ${p.missing_docs > 0 ? `<span class="badge red">缺件 ${p.missing_docs}</span>` : ''}
+        ${p.is_bad_debt ? '<span class="badge gray">坏账</span>' : ''}</td>
     </tr>`).join('');
   container.innerHTML = `<div class="table-wrap"><table class="table table-projects">
     <thead><tr>
-      <th>编号</th><th>项目名称</th><th>类型</th><th>来源</th><th>当前阶段</th><th>应完成</th><th class="num">造价金额</th><th>状态</th>
+      <th>编号</th><th>项目名称</th><th>类型</th><th>来源</th><th style="text-align:center">当前阶段</th><th>应完成</th><th class="num">造价金额</th><th>状态</th>
     </tr></thead><tbody>${rows}</tbody></table></div>`;
 
   // 状态内联下拉：change 即更新该项目状态
@@ -263,12 +277,17 @@ function renderArchived(container) {
           </span>
         </div>`).join('')}</div>`).join('');
     };
-    // 时间下拉统一在顶部筛选栏；此处按年份分组平铺（选某年时后端只返回该年）
+    // 时间下拉统一在顶部筛选栏；此处按年份分组，默认收缩，可单组点开或「全部展开」
+    const exp = !!state.yearsExpanded;
     container.innerHTML = years.map((y) => `
       <div class="past-month">
-        <div class="past-month-head" style="cursor:default"><span>${y} 年</span><span class="past-month-count">${byYear[y].length} 个</span></div>
-        <div class="past-month-body">${monthBlock(byYear[y])}</div>
+        <div class="past-month-head" data-bmy="${y}"><span>${y} 年</span><span class="past-month-count">${byYear[y].length} 个</span><span class="past-month-caret">${exp ? '▾' : '▸'}</span></div>
+        <div class="past-month-body ${exp ? '' : 'hidden'}">${monthBlock(byYear[y])}</div>
       </div>`).join('');
+    container.querySelectorAll('.past-month-head').forEach((h) => h.addEventListener('click', () => {
+      const body = h.nextElementSibling; const o = body.classList.contains('hidden');
+      body.classList.toggle('hidden', !o); h.querySelector('.past-month-caret').textContent = o ? '▾' : '▸';
+    }));
     // 归档项也可改状态（改回非终态即移出归档）
     container.querySelectorAll('[data-status]').forEach((sel) => sel.addEventListener('change', async () => {
       try {
@@ -412,7 +431,9 @@ export function openProjectModal(id, forcedP) {
         try {
           if (isEdit) await api(`/api/projects/${id}`, { method: 'PATCH', body });
           else await api('/api/projects', { method: 'POST', body });
-          close(); toast('已保存'); reload();
+          close(); toast('已保存');
+          await reload();
+          await refreshIfOpen();   // 详情浮层同步刷新（如「主办」徽章增减）
         } catch (e) { err(e.message); }
       } },
     ],
@@ -420,6 +441,13 @@ export function openProjectModal(id, forcedP) {
     onMount: (bodyEl) => {
       // 委托时间：绑定日期选择（此前缺失导致点击不弹日历）
       toPicker(bodyEl.querySelector('#f_entrust'));
+      // 新建时预填下一个可用编号（年份-序号）；手动改过以手动为准
+      if (!isEdit) {
+        api('/api/projects/next-code').then((r) => {
+          const codeEl = bodyEl.querySelector('#f_code');
+          if (codeEl && r && r.code) codeEl.value = r.code;
+        }).catch(() => {});
+      }
       // 金额字段随项目类型变化（2i，按关键字自动适配，新增类型无需改代码）：
       //   含"编制" → 第一栏显示「编制造价（我方编制）」，第二栏「审定造价（对方审核）」
       //   含"审核" → 第一栏显示「送审造价（对方编制送审）」，第二栏「审定造价（我方审核）」

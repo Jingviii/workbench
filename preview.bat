@@ -57,6 +57,9 @@ echo   Close this window to stop the preview.
 echo ==========================================================
 echo.
 
+REM --- kill old listener on preview port to avoid port conflict ---
+powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort %PORT% -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }" >nul 2>&1
+
 start "" http://127.0.0.1:%PORT%
 "%NODE_EXE%" server\index.js
 

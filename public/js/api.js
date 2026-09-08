@@ -29,9 +29,20 @@ export async function api(path, { method = 'GET', body, formData, raw } = {}) {
   }
   const res = await fetch(path, opts);
   if (res.status === 401) {
-    const ev = new CustomEvent('auth:required');
-    document.dispatchEvent(ev);
-    throw new Error('未登录');
+    // 401 有两种含义：
+    // 1) 会话失效（authGuard）→ 后端 error 为「未登录」或无内容 → 唤起登录层
+    // 2) 凭据错误（登录密码错 / 修改密码时原密码错）→ 显示后端真实提示，不弹登录层
+    let msg = '未登录';
+    let sessionLost = true;
+    try {
+      const j = await res.json();
+      if (j && j.error && j.error !== '未登录') { msg = j.error; sessionLost = false; }
+    } catch { /* 无 JSON 按会话失效处理 */ }
+    if (sessionLost) {
+      const ev = new CustomEvent('auth:required');
+      document.dispatchEvent(ev);
+    }
+    throw new Error(msg);
   }
   if (!res.ok) {
     let msg = `请求失败(${res.status})`;

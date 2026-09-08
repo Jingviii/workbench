@@ -9,6 +9,7 @@ import { esc, dash } from '../util/dom.js';
 import { today as _today, md, weekday } from '../util/date.js';
 import { toast, err } from '../components/toast.js';
 import { toPicker } from '../components/datepicker.js';
+import { confirmDialog } from '../components/modal.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 const reload = async () => { await load(); refresh(); };
@@ -166,7 +167,7 @@ export function render(viewEl) {
       const id = Number(b.dataset.del);
       const ev = items.find((x) => x.id === id);
       if (!ev) return;
-      if (!confirm(`确定删除「${ev.title}」？`)) return;
+      if (!await confirmDialog({ message: `确定删除「${ev.title}」？` })) return;
       try {
         await api(`/api/life-events/${id}`, { method: 'DELETE' });
         toast('已删除');

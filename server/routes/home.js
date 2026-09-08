@@ -71,7 +71,11 @@ const routes = async (app) => {
     const badMap = new Map(app.db.prepare(`SELECT id, is_bad_debt FROM projects WHERE deleted_at IS NULL`).all().map((r) => [r.id, r.is_bad_debt === 1]));
     const totals = totalsByProject(fees, payments, badMap);
 
-    const missingDocs = app.db.prepare(`SELECT COUNT(DISTINCT project_id) c FROM doc_items WHERE is_required=1 AND received=0`).get().c;
+    // 缺资料项目：只统计未删除项目（否则回收站里的项目资料会虚增数量）
+    const missingDocs = app.db.prepare(`
+      SELECT COUNT(DISTINCT di.project_id) c FROM doc_items di
+      JOIN projects p ON p.id = di.project_id
+      WHERE di.is_required=1 AND di.received=0 AND p.deleted_at IS NULL`).get().c;
 
     // 超期预警（尊重业务规则：初稿已完成不算）与待结算项目
     const notStageDone = `NOT EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.name='初稿' AND st.status='已完成')`;

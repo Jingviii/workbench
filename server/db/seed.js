@@ -335,11 +335,12 @@ function seedDemo(db) {
   return n;
 }
 
-/** 生活模块示例：超级日历 / 健身计划+打卡+身体数据 / 出游 / 奖励 */
+/** 生活模块示例：超级日历 / 健身计划+打卡+身体数据 / 出游 / 奖励（带 demo_batch 标记，清空示例时一并删除） */
 function seedLife(db, T, off) {
   const { nowStr } = require('../lib/date.js');
+  const DB = DEMO_BATCH;
   // 超级日历事件（生日/纪念日/考试倒数，每年重复）
-  const insEv = db.prepare(`INSERT INTO life_events(title,event_date,category,repeat_mode,note,sort_order,created_at) VALUES(?,?,?,?,?,?,?)`);
+  const insEv = db.prepare(`INSERT INTO life_events(title,event_date,category,repeat_mode,note,sort_order,demo_batch,created_at) VALUES(?,?,?,?,?,?,?,?)`);
   const existEv = db.prepare(`SELECT COUNT(*) c FROM life_events WHERE deleted_at IS NULL`).get().c;
   if (existEv === 0) {
     [
@@ -347,49 +348,120 @@ function seedLife(db, T, off) {
       ['结婚纪念日', '2018-10-01', '纪念日', 'yearly', '', 1],
       ['一级造价师考试', `${T.slice(0, 4)}-10-19`, '考试', 'none', '距考试还有 N 天', 2],
       ['爸妈结婚纪念日', '1985-12-28', '纪念日', 'yearly', '', 3],
-    ].forEach((e) => insEv.run(e[0], e[1], e[2], e[3], e[4], e[5], nowStr()));
+    ].forEach((e) => insEv.run(e[0], e[1], e[2], e[3], e[4], e[5], DB, nowStr()));
   }
 
   // 健身计划 + 打卡 + 身体数据
-  const insPlan = db.prepare(`INSERT INTO fitness_plans(name,detail,color,repeat_type,weekdays,interval_days,start_date,archived,sort_order,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`);
+  const insPlan = db.prepare(`INSERT INTO fitness_plans(name,detail,color,repeat_type,weekdays,interval_days,start_date,archived,sort_order,demo_batch,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
   const existPlan = db.prepare(`SELECT COUNT(*) c FROM fitness_plans`).get().c;
   if (existPlan === 0) {
-    const p1 = insPlan.run('晨跑 5 公里', '绕江滨公园一圈，配速 6min/km', 'green', 'daily', null, 1, off(-30), 0, 0, nowStr());
-    const p2 = insPlan.run('力量训练', '俯卧撑 + 深蹲 + 平板支撑', 'purple', 'weekly', '1,3,5', 1, off(-30), 0, 1, nowStr());
-    const p3 = insPlan.run('周末骑行', '环城绿道 30km', 'orange', 'weekly', '6,0', 1, off(-30), 0, 2, nowStr());
-    const insCk = db.prepare(`INSERT OR IGNORE INTO fitness_checkins(plan_id,checkin_date,note,created_at) VALUES(?,?,?,?)`);
-    for (let i = 7; i >= 1; i--) insCk.run(Number(p1.lastInsertRowid), off(-i), i % 3 === 0 ? '状态不错' : null, nowStr());
-    insCk.run(Number(p2.lastInsertRowid), off(-1), '练了腿', nowStr());
-    insCk.run(Number(p2.lastInsertRowid), off(-3), null, nowStr());
-    insCk.run(Number(p3.lastInsertRowid), off(-6), '骑了 28km', nowStr());
-    const insBody = db.prepare(`INSERT OR IGNORE INTO body_records(record_date,height_cm,weight_kg,body_fat,muscle_kg,note,created_at) VALUES(?,?,?,?,?,?,?)`);
-    insBody.run(off(-30), 175, 78.5, 22.1, 58.0, '开始记录', nowStr());
-    insBody.run(off(-15), 175, 77.0, 21.5, 58.6, '跑步见效', nowStr());
-    insBody.run(off(-1), 175, 76.2, 21.0, 59.0, '继续坚持', nowStr());
+    const p1 = insPlan.run('晨跑 5 公里', '绕江滨公园一圈，配速 6min/km', 'green', 'daily', null, 1, off(-30), 0, 0, DB, nowStr());
+    const p2 = insPlan.run('力量训练', '俯卧撑 + 深蹲 + 平板支撑', 'purple', 'weekly', '1,3,5', 1, off(-30), 0, 1, DB, nowStr());
+    const p3 = insPlan.run('周末骑行', '环城绿道 30km', 'orange', 'weekly', '6,0', 1, off(-30), 0, 2, DB, nowStr());
+    const insCk = db.prepare(`INSERT OR IGNORE INTO fitness_checkins(plan_id,checkin_date,note,demo_batch,created_at) VALUES(?,?,?,?,?)`);
+    for (let i = 7; i >= 1; i--) insCk.run(Number(p1.lastInsertRowid), off(-i), i % 3 === 0 ? '状态不错' : null, DB, nowStr());
+    insCk.run(Number(p2.lastInsertRowid), off(-1), '练了腿', DB, nowStr());
+    insCk.run(Number(p2.lastInsertRowid), off(-3), null, DB, nowStr());
+    insCk.run(Number(p3.lastInsertRowid), off(-6), '骑了 28km', DB, nowStr());
+    const insBody = db.prepare(`INSERT OR IGNORE INTO body_records(record_date,height_cm,weight_kg,body_fat,muscle_kg,note,demo_batch,created_at) VALUES(?,?,?,?,?,?,?,?)`);
+    insBody.run(off(-30), 175, 78.5, 22.1, 58.0, '开始记录', DB, nowStr());
+    insBody.run(off(-15), 175, 77.0, 21.5, 58.6, '跑步见效', DB, nowStr());
+    insBody.run(off(-1), 175, 76.2, 21.0, 59.0, '继续坚持', DB, nowStr());
   }
 
   // 出游计划
-  const insTrip = db.prepare(`INSERT INTO leisure_trips(title,plan_date,end_date,companions,transport,plan_txt,note,status,sort_order,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`);
+  const insTrip = db.prepare(`INSERT INTO leisure_trips(title,plan_date,end_date,companions,transport,plan_txt,note,status,sort_order,demo_batch,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
   const existTrip = db.prepare(`SELECT COUNT(*) c FROM leisure_trips`).get().c;
   if (existTrip === 0) {
-    insTrip.run('国庆川西自驾', off(23), off(29), '和家人', '自驾', '成都→四姑娘山→丹巴→返程', '提前订酒店', 'pending', 0, nowStr());
-    insTrip.run('周末鼓山徒步', off(3), off(3), '和老大', '公交', '涌泉寺→绝顶峰往返', '带水和干粮', 'pending', 1, nowStr());
-    insTrip.run('五一厦门三日游', off(-130), off(-128), '全家', '动车', '鼓浪屿→环岛路→中山路', '已回程', 'done', 2, nowStr());
+    insTrip.run('国庆川西自驾', off(23), off(29), '和家人', '自驾', '成都→四姑娘山→丹巴→返程', '提前订酒店', 'pending', 0, DB, nowStr());
+    insTrip.run('周末鼓山徒步', off(3), off(3), '和老大', '公交', '涌泉寺→绝顶峰往返', '带水和干粮', 'pending', 1, DB, nowStr());
+    insTrip.run('五一厦门三日游', off(-130), off(-128), '全家', '动车', '鼓浪屿→环岛路→中山路', '已回程', 'done', 2, DB, nowStr());
   }
 
   // 奖励计划
-  const insRew = db.prepare(`INSERT INTO leisure_rewards(condition_txt,reward,target_type,unit,target_value,progress,note,status,sort_order,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`);
+  const insRew = db.prepare(`INSERT INTO leisure_rewards(condition_txt,reward,target_type,unit,target_value,progress,note,status,sort_order,demo_batch,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
   const existRew = db.prepare(`SELECT COUNT(*) c FROM leisure_rewards`).get().c;
   if (existRew === 0) {
-    insRew.run('坚持晨跑 30 天', '奖励一双新跑鞋', 'days', '天', 30, 12, '已经坚持 12 天', 'pending', 0, nowStr());
-    insRew.run('减重到 70kg', '奖励一顿大餐', 'weight', 'kg', 70, 76.2, '从 78.5 起', 'pending', 1, nowStr());
-    insRew.run('本月读完 2 本书', '奖励一台新游戏', 'count', '本', 2, 2, '已完成，随时可兑换', 'done', 2, nowStr());
+    insRew.run('坚持晨跑 30 天', '奖励一双新跑鞋', 'days', '天', 30, 12, '已经坚持 12 天', 'pending', 0, DB, nowStr());
+    insRew.run('减重到 70kg', '奖励一顿大餐', 'weight', 'kg', 70, 76.2, '从 78.5 起', 'pending', 1, DB, nowStr());
+    insRew.run('本月读完 2 本书', '奖励一台新游戏', 'count', '本', 2, 2, '已完成，随时可兑换', 'done', 2, DB, nowStr());
   }
 }
 
 function clearDemo(db) {
-  const n = db.prepare(`SELECT COUNT(*) c FROM projects WHERE import_batch=?`).get(DEMO_BATCH).c;
+  let cleared = 0;
+  cleared += db.prepare(`SELECT COUNT(*) c FROM projects WHERE import_batch=?`).get(DEMO_BATCH).c;
   db.prepare(`DELETE FROM projects WHERE import_batch=?`).run(DEMO_BATCH);
+  // 生活模块示例一并清空（demo_batch 标记；打卡随示例计划级联删除兜底，这里先清再删计划）
+  cleared += db.prepare(`SELECT COUNT(*) c FROM life_events WHERE demo_batch=?`).get(DEMO_BATCH).c;
+  db.prepare(`DELETE FROM life_events WHERE demo_batch=?`).run(DEMO_BATCH);
+  cleared += db.prepare(`SELECT COUNT(*) c FROM fitness_checkins
+    WHERE demo_batch=? OR plan_id IN (SELECT id FROM fitness_plans WHERE demo_batch=?)`).get(DEMO_BATCH, DEMO_BATCH).c;
+  db.prepare(`DELETE FROM fitness_checkins WHERE demo_batch=? OR plan_id IN (SELECT id FROM fitness_plans WHERE demo_batch=?)`)
+    .run(DEMO_BATCH, DEMO_BATCH);
+  cleared += db.prepare(`SELECT COUNT(*) c FROM fitness_plans WHERE demo_batch=?`).get(DEMO_BATCH).c;
+  db.prepare(`DELETE FROM fitness_plans WHERE demo_batch=?`).run(DEMO_BATCH);
+  cleared += db.prepare(`SELECT COUNT(*) c FROM body_records WHERE demo_batch=?`).get(DEMO_BATCH).c;
+  db.prepare(`DELETE FROM body_records WHERE demo_batch=?`).run(DEMO_BATCH);
+  cleared += db.prepare(`SELECT COUNT(*) c FROM leisure_trips WHERE demo_batch=?`).get(DEMO_BATCH).c;
+  db.prepare(`DELETE FROM leisure_trips WHERE demo_batch=?`).run(DEMO_BATCH);
+  cleared += db.prepare(`SELECT COUNT(*) c FROM leisure_rewards WHERE demo_batch=?`).get(DEMO_BATCH).c;
+  db.prepare(`DELETE FROM leisure_rewards WHERE demo_batch=?`).run(DEMO_BATCH);
+
+  // 兜底：老版本生成的示例没有 demo_batch 标记（升级前的数据），按示例内容特征清除，
+  // 自建数据（改过名/内容不一致）不受影响
+  cleared += clearLegacyDemo(db);
+  return cleared;
+}
+
+const LEGACY_DEMO = {
+  life_events: ['老大生日', '结婚纪念日', '一级造价师考试', '爸妈结婚纪念日'],
+  fitness_plans: ['晨跑 5 公里', '力量训练', '周末骑行'],
+  leisure_trips: ['国庆川西自驾', '周末鼓山徒步', '五一厦门三日游'],
+  leisure_rewards: ['坚持晨跑 30 天', '减重到 70kg', '本月读完 2 本书'],
+};
+function clearLegacyDemo(db) {
+  let n = 0;
+  const phEvent = LEGACY_DEMO.life_events.map(() => '?').join(',');
+  n += db.prepare(`SELECT COUNT(*) c FROM life_events WHERE demo_batch IS NULL AND title IN (${phEvent})`)
+    .get(...LEGACY_DEMO.life_events).c;
+  db.prepare(`DELETE FROM life_events WHERE demo_batch IS NULL AND title IN (${phEvent})`)
+    .run(...LEGACY_DEMO.life_events);
+
+  // 老示例计划（demo_batch 为空但名称命中示例）
+  let legacyPlanIds = db.prepare(`
+    SELECT id FROM fitness_plans WHERE demo_batch IS NULL AND name IN (${['晨跑 5 公里', '力量训练', '周末骑行'].map(() => '?').join(',')})`)
+    .all('晨跑 5 公里', '力量训练', '周末骑行').map((r) => r.id);
+  if (legacyPlanIds.length) {
+    const phPlans = legacyPlanIds.map(() => '?').join(',');
+    n += db.prepare(`SELECT COUNT(*) c FROM fitness_checkins WHERE plan_id IN (${phPlans})`).get(...legacyPlanIds).c;
+    db.prepare(`DELETE FROM fitness_checkins WHERE plan_id IN (${phPlans})`).run(...legacyPlanIds);
+    n += legacyPlanIds.length;
+    db.prepare(`DELETE FROM fitness_plans WHERE id IN (${phPlans})`).run(...legacyPlanIds);
+  }
+
+  // 老示例身体数据：身高/体重/备注与示例完全一致的组合
+  const legacyBody = db.prepare(`
+    SELECT id FROM body_records WHERE demo_batch IS NULL AND height_cm=175
+      AND ((weight_kg=78.5 AND note='开始记录') OR (weight_kg=77.0 AND note='跑步见效') OR (weight_kg=76.2 AND note='继续坚持'))`)
+    .all();
+  if (legacyBody.length) {
+    n += legacyBody.length;
+    const phBody = legacyBody.map(() => '?').join(',');
+    db.prepare(`DELETE FROM body_records WHERE id IN (${phBody})`).run(...legacyBody.map((r) => r.id));
+  }
+
+  const phTrip = LEGACY_DEMO.leisure_trips.map(() => '?').join(',');
+  n += db.prepare(`SELECT COUNT(*) c FROM leisure_trips WHERE demo_batch IS NULL AND title IN (${phTrip})`)
+    .get(...LEGACY_DEMO.leisure_trips).c;
+  db.prepare(`DELETE FROM leisure_trips WHERE demo_batch IS NULL AND title IN (${phTrip})`)
+    .run(...LEGACY_DEMO.leisure_trips);
+
+  const phRew = LEGACY_DEMO.leisure_rewards.map(() => '?').join(',');
+  n += db.prepare(`SELECT COUNT(*) c FROM leisure_rewards WHERE demo_batch IS NULL AND condition_txt IN (${phRew})`)
+    .get(...LEGACY_DEMO.leisure_rewards).c;
+  db.prepare(`DELETE FROM leisure_rewards WHERE demo_batch IS NULL AND condition_txt IN (${phRew})`)
+    .run(...LEGACY_DEMO.leisure_rewards);
   return n;
 }
 

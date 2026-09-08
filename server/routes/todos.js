@@ -18,15 +18,12 @@ function completeStageTodo(db, todo, done) {
       db.prepare(`UPDATE stages SET status='已完成', actual_date=? WHERE id=?`).run(d.today(), stage.id);
       const next = db.prepare(`SELECT * FROM stages WHERE project_id=? AND seq > ? AND status <> '已完成' ORDER BY seq LIMIT 1`)
         .get(stage.project_id, stage.seq);
-      if (next) {
-        db.prepare(`UPDATE projects SET current_stage_id=?, status='进行中' WHERE id=?`).run(next.id, stage.project_id);
-      } else {
-        db.prepare(`UPDATE projects SET status='已完成' WHERE id=?`).run(stage.project_id);
-      }
+      // 只回写推进阶段指针，不自动改项目状态（状态手动切换，由运行规则校验）
+      if (next) db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(next.id, stage.project_id);
     } else {
       // R2 回退
       db.prepare(`UPDATE stages SET status='进行中', actual_date=NULL WHERE id=?`).run(stage.id);
-      db.prepare(`UPDATE projects SET current_stage_id=?, status='进行中' WHERE id=?`).run(stage.id, stage.project_id);
+      db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(stage.id, stage.project_id);
     }
   })();
 }
@@ -56,6 +53,13 @@ const routes = async (app) => {
     } else if (mode === 'date') {
       const day = date || today;
       rows = app.db.prepare(`${BASE_SELECT} WHERE t.plan_date = ? ORDER BY t.sort_order, t.id`).all(day);
+    } else if (mode === 'calendar') {
+      // 首页月历：某月内所有未完成事项（含顺延/超期遗留在当月的），不含已删项目的事项
+      const month = /^\d{4}-\d{2}$/.test(String(date || '')) ? date : today.slice(0, 7);
+      rows = app.db.prepare(`
+        ${BASE_SELECT}
+        WHERE t.done=0 AND t.plan_date LIKE ? AND (p.deleted_at IS NULL OR t.project_id IS NULL)
+        ORDER BY t.plan_date, t.sort_order, t.id`).all(month + '-%');
     } else {
       // 今日列表：plan_date <= today 且未完成（含顺延，R6/R11）
       rows = app.db.prepare(`${BASE_SELECT} WHERE t.done=0 AND t.plan_date <= ? ORDER BY t.plan_date, t.sort_order, t.id`).all(today);

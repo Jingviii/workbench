@@ -10,6 +10,7 @@ import { esc } from '../util/dom.js';
 import { md, weekday } from '../util/date.js';
 import { toast, err } from '../components/toast.js';
 import { toPicker } from '../components/datepicker.js';
+import { confirmDialog } from '../components/modal.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 const reload = async () => { await load(); refresh(); };
@@ -165,7 +166,7 @@ export function render(viewEl) {
     b.addEventListener('click', async () => {
       const t = trips.find((x) => x.id === Number(b.dataset.tripDel));
       if (!t) return;
-      if (!confirm(`确定删除出游计划「${t.title}」？`)) return;
+      if (!await confirmDialog({ message: `确定删除出游计划「${t.title}」？` })) return;
       try { await api(`/api/leisure/trips/${t.id}`, { method: 'DELETE' }); toast('已删除'); await reload(); }
       catch (e) { err(e.message); }
     });
@@ -212,7 +213,7 @@ export function render(viewEl) {
     b.addEventListener('click', async () => {
       const r = rewards.find((x) => x.id === Number(b.dataset.rewardDel));
       if (!r) return;
-      if (!confirm(`确定删除奖励「${r.reward}」？`)) return;
+      if (!await confirmDialog({ message: `确定删除奖励「${r.reward}」？` })) return;
       try { await api(`/api/leisure/rewards/${r.id}`, { method: 'DELETE' }); toast('已删除'); await reload(); }
       catch (e) { err(e.message); }
     });

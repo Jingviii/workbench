@@ -1,0 +1,45 @@
+'use strict';
+
+// 运行规则（设置 → 运行规则）：项目状态切换的约束开关，存 meta 表随备份走
+// 可配置：
+//   stage_gate        阶段未完结时禁止切换至终态（已完成/已完结/已终止）
+//   fee_gate          款项未收齐时禁止切换至终态
+//   bad_debt_exempt   已标记坏账的项目豁免上述两条限制
+// 固定规则（代码写死，不进配置）见前端「运行规则」页说明。
+
+const KEY = 'flow_rules';
+
+const DEFAULT_RULES = {
+  stage_gate: true,
+  fee_gate: true,
+  bad_debt_exempt: true,
+};
+
+function get(db) {
+  const row = db.prepare(`SELECT value FROM meta WHERE key=?`).get(KEY);
+  if (!row) return { ...DEFAULT_RULES };
+  try {
+    const parsed = JSON.parse(row.value) || {};
+    return {
+      stage_gate: parsed.stage_gate !== false,
+      fee_gate: parsed.fee_gate !== false,
+      bad_debt_exempt: parsed.bad_debt_exempt !== false,
+    };
+  } catch {
+    return { ...DEFAULT_RULES };
+  }
+}
+
+function save(db, patch) {
+  const cur = get(db);
+  const r = {
+    stage_gate: patch && patch.stage_gate !== undefined ? !!patch.stage_gate : cur.stage_gate,
+    fee_gate: patch && patch.fee_gate !== undefined ? !!patch.fee_gate : cur.fee_gate,
+    bad_debt_exempt: patch && patch.bad_debt_exempt !== undefined ? !!patch.bad_debt_exempt : cur.bad_debt_exempt,
+  };
+  db.prepare(`INSERT INTO meta(key,value) VALUES(?,?)
+              ON CONFLICT(key) DO UPDATE SET value=excluded.value`).run(KEY, JSON.stringify(r));
+  return r;
+}
+
+module.exports = { DEFAULT_RULES, get, save };

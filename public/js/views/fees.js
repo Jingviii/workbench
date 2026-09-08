@@ -72,11 +72,11 @@ export function render(viewEl) {
     <td data-label="名称"><a class="link" href="#/projects/${r.id}" data-opendetail="${r.id}">${esc(r.name)}</a></td>
     <td data-label="类型">${esc(r.project_type || '—')}</td>
     <td data-label="来源">${esc(r.source_category || '')}${r.source ? (r.source_category ? '·' : '') + esc(r.source) : ''}</td>
-    <td class="num" data-label="笔数">${r.fee_count}</td>
+    <td class="num num-ctr" data-label="笔数">${r.fee_count}</td>
     <td class="num" data-label="应收">${r.receivable ? fmt(r.receivable) : '—'}</td>
     <td class="num" data-label="已收">${r.received ? fmt(r.received) : '—'}</td>
     <td class="num" data-label="未收" style="${r.unpaid > 0 ? 'color:var(--red);font-weight:500' : ''}">${r.receivable ? fmt(r.unpaid) : '—'}</td>
-    <td data-label="标记">${r.is_bad_debt ? '<span class="badge gray">坏账</span>' : ''}${r.unpaid > 0 && !r.is_bad_debt ? '<span class="badge orange">未收清</span>' : ''}</td>
+    <td data-label="上次流水">${r.last_pay_date ? esc(String(r.last_pay_date).slice(0, 10)) : '—'}</td>
   </tr>`;
 
   // ---------- 筛选工具栏（时间 + 费用名称 + 来源多选） ----------
@@ -104,6 +104,8 @@ export function render(viewEl) {
         <select class="filter-sel" data-feefilter="year" title="按接收年份筛选">${yearOpts}</select>
         <select class="filter-sel" data-ffeefilter="feeName" title="按费用名称筛选（本人收费 / 其他名称）">${feeNameOpts}</select>
         ${srcFilterHtml({ names: led.sources || [], catOf, selected: selNames })}
+        ${(state.feeView === 'bad' || state.feeView === 'settled') ? `<button class="btn btn-sm" data-yexpand>${state.yearsExpanded ? '全部收缩' : '全部展开'}</button>` : ''}
+        <button class="btn btn-sm" id="clearFeeFilter">清除筛选</button>
       </div>
     </div>`;
 
@@ -147,7 +149,7 @@ export function render(viewEl) {
       <div class="table-wrap"><table class="table table-fees">
         <thead><tr>
           <th>编号</th><th>项目名称</th><th>类型</th><th>来源</th>
-          <th class="num">费用笔数</th><th class="num">应收</th><th class="num">已收</th><th class="num">未收</th><th>标记</th>
+          <th class="num num-ctr">费用笔数</th><th class="num">应收</th><th class="num">已收</th><th class="num">未收</th><th>上次流水</th>
         </tr></thead>
         <tbody>
           ${topRows.length ? topRows.map(rowHtml).join('') : '<tr><td colspan="9"><div class="empty">没有未收清的项目，全部已收清</div></td></tr>'}
@@ -174,6 +176,18 @@ export function render(viewEl) {
   viewEl.querySelectorAll('[data-fview]').forEach((btn) => btn.addEventListener('click', () => {
     state.feeView = btn.dataset.fview; refresh();
   }));
+
+  // 全部展开/收缩（坏账/收清台账的年份分组）
+  const yexpand = viewEl.querySelector('[data-yexpand]');
+  if (yexpand) yexpand.addEventListener('click', () => { state.yearsExpanded = !state.yearsExpanded; refresh(); });
+
+  // 清除所有筛选：一键恢复默认
+  const clearFeeBtn = viewEl.querySelector('#clearFeeFilter');
+  if (clearFeeBtn) clearFeeBtn.addEventListener('click', async () => {
+    state.feeFilter = { feeName: '', sourceCats: [], sourceNames: [] };
+    state.feeYear = 'all';
+    await load(); refresh();
+  });
 
   // 时间筛选（接收年份）：前端过滤，切年份即重画（费用名称才需重拉服务端）
   viewEl.querySelectorAll('[data-feefilter]').forEach((el) => {
@@ -228,10 +242,11 @@ export function render(viewEl) {
       const byY = {};
       bad.forEach((r) => { const y = yKey(r); (byY[y] = byY[y] || []).push(r); });
       const yrs = Object.keys(byY).sort((a, b) => +b - +a);
-      badList.innerHTML = yrs.map((y, i) => `
+      const exp = !!state.yearsExpanded;
+      badList.innerHTML = yrs.map((y) => `
         <div class="past-month">
-          <div class="past-month-head" data-bmy="${y}"><span>${y} 年</span><span class="past-month-count">${byY[y].length} 个</span><span class="past-month-caret">${i === 0 ? '▾' : '▸'}</span></div>
-          <div class="past-month-body ${i === 0 ? '' : 'hidden'}">${byY[y].map(badRow).join('')}</div>
+          <div class="past-month-head" data-bmy="${y}"><span>${y} 年</span><span class="past-month-count">${byY[y].length} 个</span><span class="past-month-caret">${exp ? '▾' : '▸'}</span></div>
+          <div class="past-month-body ${exp ? '' : 'hidden'}">${byY[y].map(badRow).join('')}</div>
         </div>`).join('');
       badList.querySelectorAll('.past-month-head').forEach((h) => h.addEventListener('click', () => {
         const body = h.nextElementSibling; const o = body.classList.contains('hidden');
@@ -260,11 +275,16 @@ export function render(viewEl) {
             <span class="badge green">已收清 · ${esc(r.received ? fmt(r.received) : '—')}</span>
           </div>`).join('')}</div>`).join('');
       };
+      const exp = !!state.yearsExpanded;
       settledList.innerHTML = yearsShown.map((y) => `
         <div class="past-month">
-          <div class="past-month-head" style="cursor:default"><span>${y} 年</span><span class="past-month-count">${byYear[y].length} 个</span></div>
-          <div class="past-month-body">${monthBlock(byYear[y])}</div>
+          <div class="past-month-head" data-bmy="${y}"><span>${y} 年</span><span class="past-month-count">${byYear[y].length} 个</span><span class="past-month-caret">${exp ? '▾' : '▸'}</span></div>
+          <div class="past-month-body ${exp ? '' : 'hidden'}">${monthBlock(byYear[y])}</div>
         </div>`).join('') || `<div class="empty">该范围内暂无已收清项目</div>`;
+      settledList.querySelectorAll('.past-month-head').forEach((h) => h.addEventListener('click', () => {
+        const body = h.nextElementSibling; const o = body.classList.contains('hidden');
+        body.classList.toggle('hidden', !o); h.querySelector('.past-month-caret').textContent = o ? '▾' : '▸';
+      }));
     }
   }
 }

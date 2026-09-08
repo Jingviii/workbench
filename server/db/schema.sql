@@ -245,6 +245,7 @@ CREATE TABLE IF NOT EXISTS life_events (
   note        TEXT,
   sort_order  INTEGER NOT NULL DEFAULT 0,
   deleted_at  TEXT,
+  demo_batch  TEXT,                      -- '__demo__' = 示例数据，清空示例时一并删除
   created_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_life_cat ON life_events(category, deleted_at);
@@ -272,6 +273,8 @@ CREATE TABLE IF NOT EXISTS fitness_plans (
   start_date  TEXT,                       -- 起始日（weekly/interval/once 的基准或单次日期）
   archived    INTEGER NOT NULL DEFAULT 0,
   sort_order  INTEGER NOT NULL DEFAULT 0,
+  demo_batch  TEXT,                      -- '__demo__' = 示例数据
+  deleted_at  TEXT,                      -- 软删除进回收站
   created_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_fitness_plan ON fitness_plans(archived, sort_order);
@@ -281,6 +284,7 @@ CREATE TABLE IF NOT EXISTS fitness_checkins (
   plan_id      INTEGER NOT NULL REFERENCES fitness_plans(id) ON DELETE CASCADE,
   checkin_date TEXT NOT NULL,           -- 'YYYY-MM-DD'
   note         TEXT,
+  demo_batch   TEXT,
   created_at   TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_fitness_ck ON fitness_checkins(plan_id, checkin_date);
@@ -297,6 +301,8 @@ CREATE TABLE IF NOT EXISTS leisure_trips (
   note       TEXT,
   status     TEXT NOT NULL DEFAULT 'pending',   -- pending / done / canceled
   sort_order INTEGER NOT NULL DEFAULT 0,
+  demo_batch TEXT,
+  deleted_at TEXT,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_trip_date ON leisure_trips(status, plan_date);
@@ -313,6 +319,8 @@ CREATE TABLE IF NOT EXISTS leisure_rewards (
   note          TEXT,
   status        TEXT NOT NULL DEFAULT 'pending',  -- pending / done
   sort_order    INTEGER NOT NULL DEFAULT 0,
+  demo_batch    TEXT,
+  deleted_at    TEXT,
   created_at    TEXT NOT NULL
 );
 
@@ -335,6 +343,8 @@ CREATE TABLE IF NOT EXISTS body_records (
   body_age     REAL,                    -- 身体年龄
   lean_weight  REAL,                    -- 去脂体重
   note         TEXT,
+  demo_batch   TEXT,
+  deleted_at   TEXT,
   created_at   TEXT NOT NULL
 );
 

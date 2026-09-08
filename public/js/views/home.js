@@ -6,22 +6,27 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, dash } from '../util/dom.js';
 import { fmtWan, fmtY } from '../util/money.js';
-import { weekday, md } from '../util/date.js';
+import { weekday, md, today } from '../util/date.js';
 import { toast, err } from '../components/toast.js';
-import { openModal } from '../components/modal.js';
+import { openModal, confirmDialog } from '../components/modal.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 const reload = async () => { await load(); refresh(); };
 
+const P2 = (n) => String(n).padStart(2, '0');
+
 export async function load() {
-  const [home, fit, leisure] = await Promise.all([
+  const ym = state.calMonth || today().slice(0, 7);
+  const [home, fit, leisure, cal] = await Promise.all([
     api('/api/home/summary'),
     api('/api/fitness/overview'),
     api('/api/leisure/overview'),
+    api(`/api/todos?mode=calendar&month=${ym}`),
   ]);
   state.home = home;
   state.fitnessOverview = fit;
   state.leisureOverview = leisure;
+  state.calItems = cal.items || [];
 }
 
 function groupTitle(g) {
@@ -64,7 +69,7 @@ function openCustomCardModal(card) {
     { text: '取消', class: '' },
   ];
   if (isEdit) footer.push({ text: '删除', class: 'btn-danger', onClick: async (close) => {
-    if (!confirm('删除该卡片？')) return;
+    if (!await confirmDialog({ message: '删除该卡片？' })) return;
     await api(`/api/custom-cards/${card.id}`, { method: 'DELETE' }); close(); toast('已删除'); reload();
   } });
   footer.push({ text: isEdit ? '保存' : '添加', class: 'btn-primary', onClick: async (close) => {
@@ -89,6 +94,101 @@ function openCustomCardModal(card) {
 }
 
 let editMode = false;   // 工作区自定义卡片「编辑」态：显示删除 ✕
+
+// ---------- 首页日程日历 ----------
+function goPlanOn(date) {
+  state.planDate = date;          // 今日计划按此日期展示
+  location.hash = '#/plan';
+}
+
+/** 点红点：弹出当天安排列表，点条目跳到今日计划对应日期 */
+function openCalDay(date) {
+  const items = (state.calItems || []).filter((i) => i.plan_date === date);
+  const listHtml = items.map((i) => `
+    <div class="cal-row" data-date="${date}" style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border-hair);cursor:pointer">
+      <span class="hcal-item-dot"></span>
+      <span style="flex:1">${esc(i.title)}${i.project_name ? `<span style="color:var(--text-3);font-size:12px;margin-left:6px">${esc(i.project_name)}</span>` : ''}</span>
+      <span style="color:var(--primary);font-size:12px">去今日计划 ›</span>
+    </div>`).join('');
+  openModal({
+    title: `${date} ${weekday(date)} · 共 ${items.length} 项安排`,
+    body: listHtml,
+    onMount: (bodyEl, close) => {
+      bodyEl.querySelectorAll('.cal-row').forEach((r) => {
+        r.addEventListener('click', () => { close(); goPlanOn(r.dataset.date); });
+      });
+    },
+    footer: [{ text: '关闭', class: 'btn-primary' }],
+  });
+}
+
+/** 组装月历 HTML：仅当月日期；今日背景框、有安排右上红点 */
+function buildHomeCal() {
+  const ym = state.calMonth || today().slice(0, 7);
+  const [y, m] = ym.split('-').map(Number);
+  const t = today();
+  const byDate = {};
+  (state.calItems || []).forEach((i) => { byDate[i.plan_date] = (byDate[i.plan_date] || 0) + 1; });
+  const first = new Date(y, m - 1, 1).getDay();
+  const days = new Date(y, m, 0).getDate();
+  let cells = '';
+  for (let i = 0; i < first; i++) cells += '<div class="hcal-cell hcal-empty"></div>';
+  for (let d = 1; d <= days; d++) {
+    const date = `${y}-${P2(m)}-${P2(d)}`;
+    const isToday = date === t;
+    const cnt = byDate[date] || 0;
+    const dot = cnt ? `<button type="button" class="hcal-dot" data-calday="${date}" data-count="${cnt}" title="${cnt} 项安排">${cnt > 99 ? '99+' : cnt}</button>` : '';
+    cells += `<div class="hcal-cell ${isToday ? 'is-today' : ''}">
+      ${isToday ? `<button type="button" class="hcal-num hcal-num-link" data-goplan="${date}" title="跳到今日计划">${d}</button>`
+                : `<span class="hcal-num">${d}</span>`}
+      ${dot}
+    </div>`;
+  }
+  return { title: `${y}年${m}月`, cells };
+}
+
+/** 翻月/翻年：切换日历显示的月份，回到当前月则清空 state.calMonth */
+function shiftCalMonth(dir) {
+  const t = today();
+  const cur = state.calMonth || t.slice(0, 7);
+  const [y, m] = cur.split('-').map(Number);
+  const d0 = new Date(y, m - 1 + dir, 1);
+  const next = `${d0.getFullYear()}-${P2(d0.getMonth() + 1)}`;
+  state.calMonth = next === t.slice(0, 7) ? '' : next;
+  reload();
+}
+
+/** 直接跳到某年某月 */
+function setCalYm(y, m) {
+  const t = today();
+  const next = `${y}-${P2(m)}`;
+  state.calMonth = next === t.slice(0, 7) ? '' : next;
+  reload();
+}
+
+/** 点标题弹出年月选择 */
+function openCalPicker() {
+  const t = today();
+  const cur = state.calMonth || t.slice(0, 7);
+  const [cy, cm] = cur.split('-').map(Number);
+  const yearNow = Number(t.slice(0, 4));
+  const years = [];
+  for (let i = -5; i <= 5; i++) years.push(yearNow + i);
+  const months = Array.from({ length: 12 }, (_, i) => i + 1);
+  openModal({
+    title: '选择年月',
+    body: `
+      <div style="font-size:12px;color:var(--text-3);margin-bottom:6px">年份</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">${years.map((y) => `<button type="button" class="btn btn-sm ${y === cy ? 'btn-primary' : ''}" data-cal-y="${y}">${y}</button>`).join('')}</div>
+      <div style="font-size:12px;color:var(--text-3);margin:14px 0 6px">月份</div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${months.map((m) => `<button type="button" class="btn btn-sm ${m === cm ? 'btn-primary' : ''}" data-cal-m="${m}">${m}月</button>`).join('')}</div>`,
+    onMount: (bodyEl, close) => {
+      bodyEl.querySelectorAll('[data-cal-y]').forEach((b) => b.addEventListener('click', () => { setCalYm(Number(b.dataset.calY), cm); close(); }));
+      bodyEl.querySelectorAll('[data-cal-m]').forEach((b) => b.addEventListener('click', () => { setCalYm(cy, Number(b.dataset.calM)); close(); }));
+    },
+    footer: [{ text: '关闭', class: '' }],
+  });
+}
 
 export function render(viewEl) {
   const h = state.home;
@@ -126,13 +226,25 @@ export function render(viewEl) {
     fee: '新增应收费用', payment: '登记收款', upload: '上传附件', correspondence: '新增往来记录',
     notes: '快捷备忘',
   };
-  const recentHtml = (h.recent || []).slice(0, 5).map((r) => {
-    const label = ACTION_LABEL[r.action] || r.action || '';
-    return `<div style="padding:6px 0;border-bottom:1px solid var(--border)">
-      <a class="link" href="#/projects/${r.project_id}">${esc(r.project_name || '—')}</a>
-      <span style="color:var(--text-3);font-size:12px;margin-left:8px">${esc(label)} · ${esc(String(r.created_at).slice(5, 16))}</span>
+  const recentAll = (h.recent || []).slice(0, 10);
+  const recentHtml = (() => {
+    if (!recentAll.length) return `<div class="empty">暂无最近动态</div>`;
+    const rowHtml = (r) => {
+      const label = ACTION_LABEL[r.action] || r.action || '';
+      return `<div style="padding:6px 0;border-bottom:1px solid var(--border)">
+        <a class="link" href="#/projects/${r.project_id}">${esc(r.project_name || '—')}</a>
+        <span style="color:var(--text-3);font-size:12px;margin-left:8px">${esc(label)} · ${esc(String(r.created_at).slice(5, 16))}</span>
+      </div>`;
+    };
+    // 双栏：每栏最多 5 条，先左后右
+    const half = 5;
+    const colL = recentAll.slice(0, half).map(rowHtml).join('');
+    const colR = recentAll.slice(half, half * 2).map(rowHtml).join('');
+    return `<div class="recent-cols">
+      <div class="recent-col">${colL}</div>
+      <div class="recent-col">${colR}</div>
     </div>`;
-  }).join('') || `<div class="empty">暂无最近动态</div>`;
+  })();
 
   // 超级日历·即将到来的生活事件
   const lifeColorBadge = { red: 'badge red', orange: 'badge orange', green: 'badge green', purple: 'badge gray', blue: 'badge gray', gray: 'badge gray' };
@@ -192,6 +304,12 @@ export function render(viewEl) {
     </div>`;
 
   // 工作区在上，生活区在下
+  // 今天要处理 + 右侧日程日历（等高二栏；日历行高不足时同步加高左侧卡片）
+  const cal = buildHomeCal();
+  const calHtml = `
+    <div class="hcal-dow">${['日', '一', '二', '三', '四', '五', '六'].map((w) => `<span>${w}</span>`).join('')}</div>
+    <div class="hcal-grid">${cal.cells}</div>`;
+
   viewEl.innerHTML = `
     <div class="section-divider"><span class="section-tag">工作</span></div>
     <div class="card">
@@ -199,9 +317,22 @@ export function render(viewEl) {
       <div class="grid grid-4">${statsHtml}</div>
     </div>
 
-    <div class="card">
-      <div class="card-head"><h2>今天要处理</h2><a class="link" href="#/plan">去今日计划</a></div>
-      ${groupsHtml}
+    <div class="grid grid-2 home-todos-cal">
+      <div class="card">
+        <div class="card-head"><h2>今天要处理</h2><a class="link" href="#/plan">去今日计划</a></div>
+        ${groupsHtml}
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>日程日历</h2>
+          <div class="cal-navbar">
+            <button class="btn btn-sm cal-nav" id="calPrev" title="上一月" aria-label="上一月"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+            <button class="cal-ym" id="calTitle" title="点击选择年月">${cal.title}</button>
+            <button class="btn btn-sm cal-nav" id="calNext" title="下一月" aria-label="下一月"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+          </div>
+        </div>
+        ${calHtml}
+        <div style="font-size:12px;color:var(--text-3);margin-top:8px">红点 = 有安排，点击查看；点「今天」数字直接去今日计划</div>
+      </div>
     </div>
 
     <div class="card">
@@ -231,7 +362,7 @@ export function render(viewEl) {
   if (editBtn) editBtn.addEventListener('click', () => { editMode = !editMode; render(viewEl); });
   viewEl.querySelectorAll('[data-ccdel]').forEach((b) => b.addEventListener('click', async (e) => {
     e.stopPropagation();
-    if (!confirm('删除该自定义卡片？')) return;
+    if (!await confirmDialog({ message: '删除该自定义卡片？' })) return;
     await api(`/api/custom-cards/${b.dataset.ccdel}`, { method: 'DELETE' });
     toast('已删除'); editMode = false; reload();
   }));
@@ -243,6 +374,16 @@ export function render(viewEl) {
   viewEl.querySelectorAll('[data-done]').forEach((cb) => {
     cb.addEventListener('change', () => toggleTodo(cb).catch((e) => err(e.message)));
   });
+
+  // 日程日历：翻月 + 点标题选年月 + 红点查看当天安排 + 今日数字跳今日计划
+  const calPrev = viewEl.querySelector('#calPrev');
+  const calNext = viewEl.querySelector('#calNext');
+  const calTitle = viewEl.querySelector('#calTitle');
+  if (calPrev) calPrev.addEventListener('click', () => shiftCalMonth(-1));
+  if (calNext) calNext.addEventListener('click', () => shiftCalMonth(1));
+  if (calTitle) calTitle.addEventListener('click', () => openCalPicker());
+  viewEl.querySelectorAll('[data-calday]').forEach((b) => b.addEventListener('click', () => openCalDay(b.dataset.calday)));
+  viewEl.querySelectorAll('[data-goplan]').forEach((b) => b.addEventListener('click', () => goPlanOn(b.dataset.goplan)));
 
   // 备忘
   const noteList = viewEl.querySelector('#noteList');

@@ -23,7 +23,7 @@ const routes = async (app) => {
   // ============ 出游计划 ============
   app.get('/api/leisure/trips', async () => {
     const today = d.today();
-    const rows = app.db.prepare(`SELECT * FROM leisure_trips ORDER BY sort_order, id`).all();
+    const rows = app.db.prepare(`SELECT * FROM leisure_trips WHERE deleted_at IS NULL ORDER BY sort_order, id`).all();
     // 待办在前（按日期升序，无日期的排在最后）；完成的归到下方
     const decorate = (r) => {
       let status = r.status;
@@ -84,13 +84,13 @@ const routes = async (app) => {
   });
 
   app.delete('/api/leisure/trips/:id', async (req, reply) => {
-    app.db.prepare(`DELETE FROM leisure_trips WHERE id=?`).run(Number(req.params.id));
+    app.db.prepare(`UPDATE leisure_trips SET deleted_at=? WHERE id=?`).run(d.nowStr(), Number(req.params.id));
     return { ok: true };
   });
 
   // ============ 奖励计划 ============
   app.get('/api/leisure/rewards', async () => {
-    const rows = app.db.prepare(`SELECT * FROM leisure_rewards ORDER BY sort_order, id`).all();
+    const rows = app.db.prepare(`SELECT * FROM leisure_rewards WHERE deleted_at IS NULL ORDER BY sort_order, id`).all();
     const pending = rows.filter((x) => x.status === 'pending');
     const done = rows.filter((x) => x.status === 'done');
     return { items: pending.concat(done) };
@@ -157,7 +157,7 @@ const routes = async (app) => {
   });
 
   app.delete('/api/leisure/rewards/:id', async (req, reply) => {
-    app.db.prepare(`DELETE FROM leisure_rewards WHERE id=?`).run(Number(req.params.id));
+    app.db.prepare(`UPDATE leisure_rewards SET deleted_at=? WHERE id=?`).run(d.nowStr(), Number(req.params.id));
     return { ok: true };
   });
 
@@ -165,10 +165,10 @@ const routes = async (app) => {
   app.get('/api/leisure/overview', async () => {
     const today = d.today();
     const nextTrips = app.db.prepare(
-      `SELECT id,title,plan_date FROM leisure_trips WHERE status='pending' ORDER BY plan_date IS NULL, plan_date, id LIMIT 3`
+      `SELECT id,title,plan_date FROM leisure_trips WHERE status='pending' AND deleted_at IS NULL ORDER BY plan_date IS NULL, plan_date, id LIMIT 3`
     ).all().filter((x) => x.plan_date).map((x) => ({ ...x, days: d.diffDays(today, x.plan_date) }));
     const activeRewards = app.db.prepare(
-      `SELECT id,condition_txt,reward FROM leisure_rewards WHERE status='pending' ORDER BY sort_order, id LIMIT 3`
+      `SELECT id,condition_txt,reward FROM leisure_rewards WHERE status='pending' AND deleted_at IS NULL ORDER BY sort_order, id LIMIT 3`
     ).all();
     return { next_trips: nextTrips, active_rewards: activeRewards };
   });

@@ -220,6 +220,14 @@ const routes = async (app) => {
     return { ok: true, name };
   });
 
+  // 工作台预设图标 id（跨设备同步，存 config.json）
+  app.get('/api/settings/brand-icon-id', async () => ({ id: config.load().brandIconId || 'brief' }));
+  app.put('/api/settings/brand-icon-id', async (req, reply) => {
+    const id = String((req.body || {}).id || 'brief');
+    config.save({ brandIconId: id });
+    return { ok: true, id };
+  });
+
   // ---------- 附件路径配置（FR-SET-11/13） ----------
   app.get('/api/settings/attach-root', async () => {
     const cfg = config.load();
@@ -258,6 +266,17 @@ const routes = async (app) => {
     } catch (e) {
       return reply.code(400).send({ error: '迁移失败：' + e.message });
     }
+  });
+
+  // ---------- 运行规则（可配置的状态切换约束） ----------
+  app.get('/api/settings/rules', async () => {
+    const rules = require('../lib/rules.js');
+    return { items: rules.get(app.db) };
+  });
+
+  app.post('/api/settings/rules', async (req) => {
+    const rules = require('../lib/rules.js');
+    return { items: rules.save(app.db, req.body || {}) };
   });
 
   // ---------- 示例数据（FR-SET-09 / AC-8.5/8.6） ----------

@@ -59,7 +59,7 @@ function ensureBase(db) {
 function migrate(db) {
   ensureBase(db);
   const current = schemaVersion(db);
-  const LATEST = 13;
+  const LATEST = 16;
   if (current >= LATEST) return { from: current, to: current, migrated: false };
 
   if (current === 0) {
@@ -302,6 +302,25 @@ const MIGRATIONS = {
   // v12 -> v13：废除 fees.owner（错误加入的经手人字段），改由费用名称「本人收费」区分本人
   13: [
     (db) => dropColumnIfExists(db, 'fees', 'owner'),
+  ],
+  // v13 -> v14：生活模块表加 demo_batch 标记（修复清空示例数据漏清生活类示例）
+  14: [
+    (db) => addColumnIfMissing(db, 'life_events', 'demo_batch', 'demo_batch TEXT'),
+    (db) => addColumnIfMissing(db, 'fitness_plans', 'demo_batch', 'demo_batch TEXT'),
+    (db) => addColumnIfMissing(db, 'fitness_checkins', 'demo_batch', 'demo_batch TEXT'),
+    (db) => addColumnIfMissing(db, 'body_records', 'demo_batch', 'demo_batch TEXT'),
+    (db) => addColumnIfMissing(db, 'leisure_trips', 'demo_batch', 'demo_batch TEXT'),
+    (db) => addColumnIfMissing(db, 'leisure_rewards', 'demo_batch', 'demo_batch TEXT'),
+  ],
+  // v14 -> v15：生活模块主数据支持软删除（删除进回收站、可还原）
+  15: [
+    (db) => addColumnIfMissing(db, 'fitness_plans', 'deleted_at', 'deleted_at TEXT'),
+    (db) => addColumnIfMissing(db, 'leisure_trips', 'deleted_at', 'deleted_at TEXT'),
+    (db) => addColumnIfMissing(db, 'leisure_rewards', 'deleted_at', 'deleted_at TEXT'),
+  ],
+  // v15 -> v16：身体数据也支持软删除进回收站
+  16: [
+    (db) => addColumnIfMissing(db, 'body_records', 'deleted_at', 'deleted_at TEXT'),
   ],
 };
 

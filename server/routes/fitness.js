@@ -56,7 +56,7 @@ const routes = async (app) => {
   // ---- 计划列表 ----
   app.get('/api/fitness/plans', async () => {
     const today = d.today();
-    const rows = app.db.prepare(`SELECT * FROM fitness_plans ORDER BY archived ASC, sort_order, id`).all();
+    const rows = app.db.prepare(`SELECT * FROM fitness_plans WHERE deleted_at IS NULL ORDER BY archived ASC, sort_order, id`).all();
     const items = rows.map((r) => decorate(app.db, r, today));
     return { items, today };
   });
@@ -106,7 +106,7 @@ const routes = async (app) => {
   });
 
   app.delete('/api/fitness/plans/:id', async (req, reply) => {
-    app.db.prepare(`DELETE FROM fitness_plans WHERE id=?`).run(Number(req.params.id));
+    app.db.prepare(`UPDATE fitness_plans SET deleted_at=? WHERE id=?`).run(d.nowStr(), Number(req.params.id));
     return { ok: true };
   });
 
@@ -136,7 +136,7 @@ const routes = async (app) => {
     let y, m;
     if (/^\d{4}-\d{2}$/.test(ym)) { y = Number(ym.slice(0, 4)); m = Number(ym.slice(5)); }
     else { const t = new Date(); y = t.getFullYear(); m = t.getMonth() + 1; }
-    const plans = app.db.prepare(`SELECT id,name,color,repeat_type,weekdays,interval_days,start_date FROM fitness_plans WHERE archived=0 ORDER BY sort_order,id`).all();
+    const plans = app.db.prepare(`SELECT id,name,color,repeat_type,weekdays,interval_days,start_date FROM fitness_plans WHERE archived=0 AND deleted_at IS NULL ORDER BY sort_order,id`).all();
     const checkins = app.db.prepare(`SELECT plan_id,checkin_date FROM fitness_checkins WHERE checkin_date LIKE ?`).all(`${y}-${String(m).padStart(2, '0')}-%`);
     return { year: y, month: m, today, plans, checkins, bmi: latestBody(app.db) };
   });
@@ -147,9 +147,9 @@ const routes = async (app) => {
     let rows;
     if (months > 0) {
       const since = d.addDays(d.today(), -months * 30);
-      rows = app.db.prepare(`SELECT * FROM body_records WHERE record_date>=? ORDER BY record_date DESC`).all(since);
+      rows = app.db.prepare(`SELECT * FROM body_records WHERE deleted_at IS NULL AND record_date>=? ORDER BY record_date DESC`).all(since);
     } else {
-      rows = app.db.prepare(`SELECT * FROM body_records ORDER BY record_date DESC`).all();
+      rows = app.db.prepare(`SELECT * FROM body_records WHERE deleted_at IS NULL ORDER BY record_date DESC`).all();
     }
     const items = rows.map((r) => decorateBody(r));
     return { items, latest: latestBody(app.db), first_height: firstHeight(app.db) };
@@ -169,7 +169,7 @@ const routes = async (app) => {
     const exist = app.db.prepare(`SELECT id FROM body_records WHERE record_date=?`).get(date);
     if (exist) {
       const set = cols.map((k) => `${k}=?`).join(',');
-      app.db.prepare(`UPDATE body_records SET ${set},note=? WHERE id=?`)
+      app.db.prepare(`UPDATE body_records SET ${set},note=?,deleted_at=NULL WHERE id=?`)
         .run(...cols.map((k) => vals[k]), note, exist.id);
       return { id: exist.id, updated: true, bmi: bmiOf(vals.weight_kg, vals.height_cm) };
     }
@@ -178,7 +178,7 @@ const routes = async (app) => {
     return { id: Number(r.lastInsertRowid), bmi: bmiOf(vals.weight_kg, vals.height_cm) };
   });
   app.delete('/api/fitness/body/:id', async (req, reply) => {
-    app.db.prepare(`DELETE FROM body_records WHERE id=?`).run(Number(req.params.id));
+    app.db.prepare(`UPDATE body_records SET deleted_at=? WHERE id=?`).run(d.nowStr(), Number(req.params.id));
     return { ok: true };
   });
 
@@ -186,7 +186,7 @@ const routes = async (app) => {
   app.get('/api/fitness/overview', async () => {
     const today = d.today();
     const monday = mondayOf(today);
-    const plans = app.db.prepare(`SELECT id,name FROM fitness_plans WHERE archived=0 ORDER BY sort_order,id`).all();
+    const plans = app.db.prepare(`SELECT id,name FROM fitness_plans WHERE archived=0 AND deleted_at IS NULL ORDER BY sort_order,id`).all();
     const doneSet = new Set(app.db.prepare(`SELECT plan_id FROM fitness_checkins WHERE checkin_date=?`).all(today).map((r) => r.plan_id));
     const today_done = plans.filter((p) => doneSet.has(p.id));
     const today_todo = plans.filter((p) => !doneSet.has(p.id));
@@ -204,11 +204,11 @@ const routes = async (app) => {
 };
 
 function latestBody(db) {
-  const row = db.prepare(`SELECT * FROM body_records ORDER BY record_date DESC LIMIT 1`).get();
+  const row = db.prepare(`SELECT * FROM body_records WHERE deleted_at IS NULL ORDER BY record_date DESC LIMIT 1`).get();
   return row ? decorateBody(row) : null;
 }
 function firstHeight(db) {
-  const row = db.prepare(`SELECT height_cm FROM body_records WHERE height_cm IS NOT NULL ORDER BY record_date ASC LIMIT 1`).get();
+  const row = db.prepare(`SELECT height_cm FROM body_records WHERE deleted_at IS NULL AND height_cm IS NOT NULL ORDER BY record_date ASC LIMIT 1`).get();
   return row ? row.height_cm : null;
 }
 function decorateBody(r) {

@@ -7,6 +7,7 @@ import { state } from '../state.js';
 import { esc } from '../util/dom.js';
 import { toast, err } from '../components/toast.js';
 import { toPicker } from '../components/datepicker.js';
+import { confirmDialog } from '../components/modal.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 export async function load() {
@@ -146,13 +147,13 @@ export function render(viewEl) {
   viewEl.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => { const p = plans.find((x) => x.id === Number(b.dataset.edit)); if (p) openPlanModal(viewEl, p); }));
   viewEl.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
     const p = plans.find((x) => x.id === Number(b.dataset.del)); if (!p) return;
-    if (!confirm(`删除「${p.name}」？其打卡记录一并清除。`)) return;
+    if (!await confirmDialog({ message: `删除「${p.name}」？其打卡记录一并清除。` })) return;
     try { await api(`/api/fitness/plans/${p.id}`, { method: 'DELETE' }); toast('已删除'); await reload(); } catch (e) { err(e.message); }
   }));
   // 历史记录 编辑/删除
   const bodyItems = state.fitnessBody || [];
   viewEl.querySelectorAll('[data-bedit]').forEach((b) => b.addEventListener('click', () => { const r = bodyItems.find((x) => x.id === Number(b.dataset.bedit)); if (r) openBodyModal(viewEl, r); }));
-  viewEl.querySelectorAll('[data-bdel]').forEach((b) => b.addEventListener('click', async () => { const r = bodyItems.find((x) => x.id === Number(b.dataset.bdel)); if (!r) return; if (!confirm(`删除 ${r.record_date} 的身体记录？`)) return; try { await api(`/api/fitness/body/${r.id}`, { method: 'DELETE' }); toast('已删除'); await reload(); } catch (e) { err(e.message); } }));
+  viewEl.querySelectorAll('[data-bdel]').forEach((b) => b.addEventListener('click', async () => { const r = bodyItems.find((x) => x.id === Number(b.dataset.bdel)); if (!r) return; if (!await confirmDialog({ message: `删除 ${r.record_date} 的身体记录？` })) return; try { await api(`/api/fitness/body/${r.id}`, { method: 'DELETE' }); toast('已删除'); await reload(); } catch (e) { err(e.message); } }));
   // 日历打卡/取消
   viewEl.querySelectorAll('[data-chip]').forEach((b) => b.addEventListener('click', async () => {
     const [date, pid] = b.dataset.chip.split(':');
@@ -428,7 +429,7 @@ function renderHistory(viewEl) {
       b.addEventListener('click', async () => {
         const r = (byYear[activeYear] || []).find((x) => x.id === Number(b.dataset.bdel));
         if (!r) return;
-        if (!confirm(`删除 ${r.record_date} 的身体记录？`)) return;
+        if (!await confirmDialog({ message: `删除 ${r.record_date} 的身体记录？` })) return;
         try { await api(`/api/fitness/body/${r.id}`, { method: 'DELETE' }); toast('已删除'); await reload(); } catch (e) { err(e.message); }
       });
     });

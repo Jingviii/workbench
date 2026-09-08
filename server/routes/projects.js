@@ -213,6 +213,9 @@ const routes = async (app) => {
     return { exists: !!row, project: row ? { id: row.id, name: row.name } : null };
   });
 
+  // ---------- 下一个可用项目编号（XXXX-XXX：年份-序号，供新建表单预填） ----------
+  app.get('/api/projects/next-code', async () => ({ code: svc.nextCode(app.db) }));
+
   // ---------- 详情（FR-DET-01~07） ----------
   app.get('/api/projects/:id', async (req, reply) => {
     const id = Number(req.params.id);
@@ -258,8 +261,13 @@ const routes = async (app) => {
       deadline = d.calcDeadline(b.entrust_date, days);   // AC-4.1
     }
 
+    // 编号：手动给出用给出的，否则按 年份-序号 自动生成；并查重，重复即拦截
+    const code = (b.code && String(b.code).trim()) ? String(b.code).trim() : svc.nextCode(app.db);
+    if (code) {
+      const dup = app.db.prepare(`SELECT id FROM projects WHERE code=? AND deleted_at IS NULL`).get(code);
+      if (dup) return reply.code(400).send({ error: '项目编号已存在，请修改' });
+    }
     const id = app.db.transaction(() => {
-      const code = (b.code && String(b.code).trim()) ? String(b.code).trim() : svc.nextCode(app.db);
       const r = app.db.prepare(`
         INSERT INTO projects(code,name,project_type,report_no,region,client_unit,build_unit,construct_unit,
           entrust_date,deadline_days,deadline_date,submit_cents,audit_cents,area_m2,status,is_lead,is_bad_debt,source_category,source,remark,created_at,updated_at)
@@ -334,22 +342,37 @@ const routes = async (app) => {
       updated_at: now,
     };
     if (!next.name) return reply.code(400).send({ error: '项目名称必填' });
-    // 业务规则：已完结/已终止 必须先满足条件（除非已标记坏账）
-    if (next.status === '已完结' || next.status === '已终止') {
-      const isBad = cur.is_bad_debt === 1;
-      if (!isBad) {
-        const unfinished = app.db.prepare(`SELECT COUNT(*) c FROM stages WHERE project_id=? AND status<>'已完成'`).get(id).c;
-        const sums = app.db.prepare(`
-          SELECT COALESCE((SELECT SUM(fee_cents) FROM fees WHERE project_id=?),0) AS recv,
-                 COALESCE((SELECT SUM(pm.amount_cents) FROM payments pm JOIN fees f2 ON f2.id=pm.fee_id WHERE f2.project_id=?),0) AS paid
-        `).get(id, id);
-        const unpaid = sums.recv - sums.paid;
+    // 项目编号查重（排除自身）
+    if (next.code && next.code !== cur.code) {
+      const dup = app.db.prepare(`SELECT id FROM projects WHERE code=? AND deleted_at IS NULL AND id<>?`).get(next.code, id);
+      if (dup) return reply.code(400).send({ error: '项目编号已存在，请修改' });
+    }
+    // 运行规则校验（设置 → 运行规则，可配置）：
+    // 状态发生切换且目标为终态时，按规则拦截；坏账项目默认豁免（bad_debt_exempt）。
+    // stage_gate（阶段未完结）：拦「已完成 / 已完结 / 已终止」
+    // fee_gate（款项未收齐）：只拦「已完结 / 已终止」，不拦「已完成」。
+    const FINAL_ALL = ['已完成', '已完结', '已终止'];
+    const FINAL_SETTLE = ['已完结', '已终止'];
+    if (next.status !== cur.status && FINAL_ALL.includes(next.status)) {
+      const rules = require('../lib/rules.js').get(app.db);
+      const exempt = rules.bad_debt_exempt && cur.is_bad_debt === 1;
+      if (!exempt) {
         const reasons = [];
-        if (unfinished > 0) reasons.push('还有进度节点未完成');
-        if (unpaid > 0) reasons.push('收费尚未结清');
+        if (rules.stage_gate) {
+          const unfinished = app.db.prepare(`SELECT COUNT(*) c FROM stages WHERE project_id=? AND status<>'已完成'`).get(id).c;
+          if (unfinished > 0) reasons.push('还有进度节点未完成');
+        }
+        // 款项未收齐仅拦已完结/已终止，切到「已完成」不受此限
+        if (rules.fee_gate && FINAL_SETTLE.includes(next.status)) {
+          const sums = app.db.prepare(`
+            SELECT COALESCE((SELECT SUM(fee_cents) FROM fees WHERE project_id=?),0) AS recv,
+                   COALESCE((SELECT SUM(pm.amount_cents) FROM payments pm JOIN fees f2 ON f2.id=pm.fee_id WHERE f2.project_id=?),0) AS paid
+          `).get(id, id);
+          if (sums.recv - sums.paid > 0) reasons.push('收费尚未结清');
+        }
         if (reasons.length) {
           return reply.code(400).send({
-            error: `不能转为「${next.status}」：${reasons.join('、')}。如需强行关闭，请先标记坏账。`,
+            error: `不能切换为「${next.status}」：${reasons.join('、')}。${rules.bad_debt_exempt ? '如需强行关闭，请先标记坏账。' : ''}`,
           });
         }
       }
@@ -409,12 +432,8 @@ const routes = async (app) => {
       app.db.prepare(`UPDATE stages SET status='未开始', actual_date=NULL
                       WHERE project_id=? AND seq > ?`).run(id, tseq);
       app.db.prepare(`UPDATE projects SET current_stage_id=?, updated_at=? WHERE id=?`).run(targetId, d.nowStr(), id);
-      const maxSeq = app.db.prepare(`SELECT MAX(seq) m FROM stages WHERE project_id=?`).get(id).m;
-      if (tseq >= maxSeq) {
-        app.db.prepare(`UPDATE projects SET status='已完成', updated_at=? WHERE id=?`).run(d.nowStr(), id);
-      } else {
-        app.db.prepare(`UPDATE projects SET status='进行中', updated_at=? WHERE id=?`).run(d.nowStr(), id);
-      }
+      // 注意：不再自动改项目状态（拖到最后一列不再自动「已完成」）——状态一律手动切换，
+      // 由 PATCH /api/projects 里的运行规则校验（阶段未完结/款项未收齐时拦截）。
     })();
     activity.log(app.db, id, 'stage', `推进到「${target.name}」`);
     return { ok: true };
@@ -451,6 +470,28 @@ const routes = async (app) => {
   app.get('/api/projects/recycle', async () => {
     const rows = app.db.prepare(`SELECT id,name,code,deleted_at FROM projects WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC`).all();
     return { items: rows };
+  });
+
+  // 清空回收站：彻底删除所有已删项目（含关联数据与磁盘附件文件），不可恢复
+  app.post('/api/projects/recycle/clear', async () => {
+    const ids = app.db.prepare(`SELECT id FROM projects WHERE deleted_at IS NOT NULL`).all().map((r) => r.id);
+    if (!ids.length) return { ok: true, cleared: 0 };
+    const ph = ids.map(() => '?').join(',');
+    // 先收集磁盘文件路径（attachments + 往来记录截图），删库后再删文件
+    const files = app.db.prepare(`SELECT stored_path FROM attachments WHERE project_id IN (${ph})`).all(...ids)
+      .map((r) => r.stored_path)
+      .concat(app.db.prepare(`
+        SELECT ci.stored_path FROM correspondence_images ci
+        JOIN correspondences c ON c.id = ci.correspondence_id
+        WHERE c.project_id IN (${ph})`).all(...ids).map((r) => r.stored_path));
+    app.db.transaction(() => {
+      // todos / activity_logs 没有外键关联，手动清；其余子表随 projects 级联删除
+      app.db.prepare(`DELETE FROM todos WHERE project_id IN (${ph})`).run(...ids);
+      app.db.prepare(`DELETE FROM activity_logs WHERE project_id IN (${ph})`).run(...ids);
+      app.db.prepare(`DELETE FROM projects WHERE id IN (${ph})`).run(...ids);
+    })();
+    files.forEach((rel) => { try { filesLib.deleteFile(rel); } catch { /* 文件已不存在等情况忽略 */ } });
+    return { ok: true, cleared: ids.length };
   });
 };
 

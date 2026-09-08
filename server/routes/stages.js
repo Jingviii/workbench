@@ -40,13 +40,13 @@ const routes = async (app) => {
     if (b.status === '进行中' || b.status === '未开始') next.actual_date = null;
     app.db.prepare(`UPDATE stages SET name=?,plan_date=?,status=?,actual_date=?,remark=? WHERE id=?`)
       .run(next.name, next.plan_date, next.status, next.actual_date, next.remark, id);
-    // 若该节点是项目当前阶段且被标记完成，推进 current_stage 到下一未完成阶段（R1 简化）
+    // 若该节点是项目当前阶段且被标记完成，推进 current_stage 到下一未完成阶段（R1 简化）。
+    // 注意：不再自动把项目状态改成「已完成」——状态一律手动切换，由运行规则校验（PATCH /api/projects）。
     const proj = app.db.prepare(`SELECT * FROM projects WHERE id=?`).get(s.project_id);
     if (proj && proj.current_stage_id === id && next.status === '已完成') {
       const nxt = app.db.prepare(`SELECT * FROM stages WHERE project_id=? AND seq > ? AND status <> '已完成' ORDER BY seq LIMIT 1`)
         .get(s.project_id, s.seq);
       if (nxt) app.db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(nxt.id, s.project_id);
-      else app.db.prepare(`UPDATE projects SET status='已完成' WHERE id=?`).run(s.project_id);
     }
     return { ok: true };
   });

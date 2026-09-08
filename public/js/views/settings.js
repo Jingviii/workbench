@@ -6,7 +6,7 @@ import { api, download } from '../api.js';
 import { state } from '../state.js';
 import { esc, dash } from '../util/dom.js';
 import { fmt, fmtY } from '../util/money.js';
-import { openModal } from '../components/modal.js';
+import { openModal, confirmDialog } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
 import { ensureDicts, options } from '../dicts.js';
 
@@ -37,6 +37,7 @@ export function render(viewEl, params) {
     ['theme',   '界面主题', '自定义配色 · 明暗偏好'],
     ['dict',    '字典',     '下拉值 · 模板 · 分类 · 单位'],
     ['data',    '数据',     '备份 · 恢复 · 导入 · 示例数据'],
+    ['rules',   '运行规则', '状态切换限制 · 固定规则说明'],
     ['account', '账号与储存', '密码 · 存储用量 · 附件路径'],
     ['recycle', '回收站',   '30 天内的已删除项目'],
   ];
@@ -55,6 +56,7 @@ export function render(viewEl, params) {
   let bodyHTML;
   if (section === 'theme')   bodyHTML = captureHTML(renderTheme);
   else if (section === 'dict')    bodyHTML = captureHTML(renderDict);
+  else if (section === 'rules')   bodyHTML = captureHTML(renderRules);
   else if (section === 'account') bodyHTML = captureHTML(renderAccountAndStorage);
   else if (section === 'recycle') bodyHTML = captureHTML(renderRecycle);
   else                           bodyHTML = captureHTML(renderData);
@@ -67,6 +69,7 @@ export function render(viewEl, params) {
   if (bodyEl && isDomNode(bodyEl)) {
     if (section === 'theme')   renderTheme(bodyEl);
     else if (section === 'dict')    renderDict(bodyEl);
+    else if (section === 'rules')   renderRules(bodyEl);
     else if (section === 'account') renderAccountAndStorage(bodyEl);
     else if (section === 'recycle') renderRecycle(bodyEl);
     else                           renderData(bodyEl);
@@ -208,7 +211,7 @@ function renderBackup(el) {
     reload();
   });
   el.querySelector('#clearDemo').addEventListener('click', async () => {
-    if (!confirm('清空示例数据？（只删示例项目，你自己录的不受影响）')) return;
+    if (!await confirmDialog({ message: '清空示例数据？（只删示例项目，你自己录的不受影响）' })) return;
     const r = await api('/api/settings/clear-demo', { method: 'POST' });
     toast(r.cleared ? `已清空 ${r.cleared} 条示例` : '当前没有示例数据');
     reload();
@@ -269,7 +272,6 @@ const DICT_CATS = [
   ['stage_tpl_custom','自定义阶段',       '无编制/审核标识项目的阶段流程、看板列'],
   ['major_type',     '专业类别',       '其他专业经办的专业类别'],
   ['source_category', '来源类别',       '项目来源的类别（公司/个人/其他）'],
-  ['region',         '常用区域',       '项目区域自动补全'],
   ['attach_cat',     '附件分类',       '附件的分类下拉'],
   ['doc_quick',      '快速添加资料',   '资料清单「快速添加」的可勾选字段'],
   ['corr_direction', '往来方向',       '往来记录的方向下拉'],
@@ -438,14 +440,14 @@ function renderStorage(el) {
     r.ok ? toast('目录可用') : err(r.reason);
   });
   el.querySelector('#migrate').addEventListener('click', async () => {
-    if (!confirm('确认迁移附件目录？将自动备份并清空原目录。')) return;
+    if (!await confirmDialog({ message: '确认迁移附件目录？将自动备份并清空原目录。' })) return;
     try {
       const r = await api('/api/settings/migrate', { method: 'POST', body: { to_root: el.querySelector('#newRoot').value } });
       toast(`迁移完成，共 ${r.moved} 个文件`); reload();
     } catch (e) { err(e.message); }
   });
   el.querySelector('#resetRoot').addEventListener('click', async () => {
-    if (!confirm('确认恢复到默认附件目录？将解除当前自定义路径，改为数据目录下的 files。')) return;
+    if (!await confirmDialog({ message: '确认恢复到默认附件目录？将解除当前自定义路径，改为数据目录下的 files。' })) return;
     try {
       const r = await api('/api/settings/attach-root/reset', { method: 'POST' });
       toast('已恢复默认：' + r.root); reload();
@@ -531,11 +533,80 @@ function renderImport(el) {
   loadBatches();
 }
 
+// ---------- 运行规则（可配置开关 + 固定规则说明） ----------
+const RULE_DEFS = [
+  { key: 'stage_gate', label: '阶段未完结，禁止切换至「已完成 / 已完结 / 已终止」', desc: '只要还有未完成的进度节点，项目就不能切换成这几个状态。' },
+  { key: 'fee_gate', label: '款项未收齐，禁止切换至「已完结 / 已终止」', desc: '应收金额大于已收金额时，项目不能切换成已完结/已终止（切到「已完成」不受此限）。' },
+  { key: 'bad_debt_exempt', label: '坏账项目豁免上述限制', desc: '标记坏账后，上面两条规则不再拦截（否则坏账项目永远关不掉）。' },
+];
+const FIXED_RULES = [
+  ['阶段推进（看板拖拽）', '拖到某个节点：目标之前的未完成节点自动标记完成，目标节点变为「进行中」，其后的节点重置为「未开始」。'],
+  ['实际完成日期', '节点标记完成时自动记为当天；改回「进行中 / 未开始」时自动清空。'],
+  ['阶段完成不自动改状态', '所有阶段都完成后，项目状态不会自动变成「已完成」，需要手动切换（切换时受上面可配置规则校验）。'],
+  ['节点事项回写（今日计划）', '勾完成来自项目节点的事项会回写并推进项目阶段；取消勾选则回退。同一节点只能加入计划一次。'],
+  ['回收站', '删除项目进回收站保留 30 天，可还原；清空回收站后彻底删除（含附件文件），不可恢复。'],
+  ['应完成日期', '委托时间 + 时限天数自动计算应完成日期；手动填过之后不再自动覆盖。'],
+  ['看板范围', '终态项目（已完成 / 已结算 / 已完结 / 已终止）不进台账看板。'],
+  ['首页统计口径', '缺资料、超期预警、待归档等统计不含坏账与已删除项目；「初稿」节点完成后该项目不再计入超期预警。'],
+  ['收费台账', '收款金额必须大于 0；合计应收 / 未收不含坏账项目；「本人收费」行不可删除，只能改金额。'],
+  ['文号查重', '项目文号重复时仅提示，不阻止保存。'],
+];
+
+function renderRules(el) {
+  el.innerHTML = `
+    <div class="card">
+      <div class="card-head"><h2>可配置的运行规则</h2><button class="btn btn-primary" id="rulesSave">保存设置</button></div>
+      <div style="color:var(--text-2);font-size:var(--fs-sm);margin-bottom:2px">控制项目状态切换时的限制，保存后立即生效。</div>
+      ${RULE_DEFS.map((r) => `
+        <label class="switch" style="display:flex;justify-content:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid var(--border-hair)">
+          <input type="checkbox" data-rule="${r.key}" checked>
+          <span class="slider"></span>
+          <span style="flex:1">
+            <span style="display:block;font-weight:600;font-size:var(--fs-base);color:var(--text)">${r.label}</span>
+            <span style="font-size:var(--fs-sm);color:var(--text-2);margin-top:2px">${r.desc}</span>
+          </span>
+        </label>`).join('')}
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="card-head"><h2>固定规则（不可修改，仅供了解）</h2></div>
+      ${FIXED_RULES.map(([t, d]) => `
+        <div style="padding:8px 0;border-bottom:1px solid var(--border-hair)">
+          <div style="font-weight:600;font-size:var(--fs-base)">${t}</div>
+          <div style="font-size:var(--fs-sm);color:var(--text-2);margin-top:2px">${d}</div>
+        </div>`).join('')}
+    </div>`;
+  if (!isDomNode(el) || !el.querySelector) return;
+  const saveBtn = el.querySelector('#rulesSave');
+  const inputs = el.querySelectorAll('[data-rule]');
+  api('/api/settings/rules').then((r) => {
+    if (!el.querySelector) return;
+    inputs.forEach((inp) => { inp.checked = !!r.items[inp.dataset.rule]; });
+    if (saveBtn) saveBtn.addEventListener('click', async () => {
+      const body = {};
+      inputs.forEach((inp) => { body[inp.dataset.rule] = inp.checked; });
+      try {
+        await api('/api/settings/rules', { method: 'POST', body });
+        toast('运行规则已保存');
+      } catch (e) { err(e.message); }
+    });
+  }).catch(() => { /* 拉取失败时保持默认（全部开启）展示 */ });
+}
+
 // ---------- 回收站 ----------
 async function renderRecycle(el) {
-  el.innerHTML = `<div class="card"><div class="card-head"><h2>回收站（30 天内可还原）</h2></div><div id="recBody"><div class="empty">加载中…</div></div></div>`;
+  el.innerHTML = `<div class="card">
+    <div class="card-head"><h2>回收站（项目，30 天内可还原）</h2>
+      <button class="btn btn-sm btn-danger" id="clearRec" style="display:none">清空回收站</button>
+    </div>
+    <div id="recBody"><div class="empty">加载中…</div></div></div>
+    <div class="card" style="margin-top:16px">
+      <div class="card-head"><h2>生活模块回收站</h2><button class="btn btn-sm btn-danger" id="clearLifeRec" style="display:none">清空</button></div>
+      <div id="lifeRecBody"><div class="empty">加载中…</div></div>
+    </div>`;
   const loadRec = async () => {
     const r = await api('/api/projects/recycle');
+    const clearBtn = el.querySelector('#clearRec');
+    if (clearBtn) clearBtn.style.display = r.items.length ? '' : 'none';
     el.querySelector('#recBody').innerHTML = r.items.map((p) => `
       <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
         <span>${esc(p.name)} <span style="color:var(--text-3);font-size:12px">删除于 ${esc(String(p.deleted_at).slice(0, 16))}</span></span>
@@ -545,8 +616,51 @@ async function renderRecycle(el) {
       await api(`/api/projects/${b.dataset.restore}/restore`, { method: 'POST' });
       toast('已还原'); loadRec();
     }));
+    if (clearBtn) clearBtn.addEventListener('click', async () => {
+      const n = r.items.length;
+      const ok = await confirmDialog({
+        title: '清空回收站',
+        message: `将永久删除回收站里的 ${n} 个项目及其资料、费用、往来记录、附件文件，无法恢复。确定清空？`,
+        okText: '永久删除',
+      });
+      if (!ok) return;
+      try {
+        const rr = await api('/api/projects/recycle/clear', { method: 'POST' });
+        toast(`已彻底删除 ${rr.cleared} 个项目`); loadRec();
+      } catch (e) { err(e.message); }
+    });
+  };
+  // 生活模块回收站：事件/健身计划/出游/奖励
+  const loadLife = async () => {
+    const r = await api('/api/life/recycle');
+    const clearLifeBtn = el.querySelector('#clearLifeRec');
+    if (clearLifeBtn) clearLifeBtn.style.display = r.items.length ? '' : 'none';
+    el.querySelector('#lifeRecBody').innerHTML = r.items.map((x) => `
+      <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
+        <span><span class="badge gray" style="font-size:11px">${esc(x.typeLabel)}</span> ${esc(x.label)}</span>
+        <button class="btn btn-sm" data-liferestore="${x.type}:${x.id}">还原</button>
+      </div>`).join('') || '<div class="empty">生活模块回收站为空</div>';
+    el.querySelectorAll('[data-liferestore]').forEach((b) => b.addEventListener('click', async () => {
+      const [type, id] = b.dataset.liferestore.split(':');
+      await api(`/api/life/recycle/${type}/${id}/restore`, { method: 'POST' });
+      toast('已还原'); loadLife();
+    }));
+    if (clearLifeBtn) clearLifeBtn.addEventListener('click', async () => {
+      const n = r.items.length;
+      const ok = await confirmDialog({
+        title: '清空生活模块回收站',
+        message: `将永久删除生活模块回收站里的 ${n} 条数据，无法恢复。确定清空？`,
+        okText: '永久删除',
+      });
+      if (!ok) return;
+      try {
+        const rr = await api('/api/life/recycle/clear', { method: 'POST' });
+        toast(`已彻底删除 ${rr.cleared} 条数据`); loadLife();
+      } catch (e) { err(e.message); }
+    });
   };
   loadRec();
+  loadLife();
 }
 
 // ---------- 账号 ----------
@@ -603,7 +717,7 @@ function renderTheme(el) {
     <div class="card">
       <div class="card-head"><h2>界面主题</h2></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px">
-        <p style="color:var(--text-2);font-size:13px;margin:0">5 种风格 × 2 种明暗，共 10 套视觉。切换后即时生效并自动记住。</p>
+        <p style="color:var(--text-2);font-size:13px;margin:0">7 种风格 × 2 种明暗，切换后即时生效并自动记住。</p>
         ${modeSeg}
       </div>
       <div class="theme-grid">${themeCards}</div>
@@ -631,8 +745,11 @@ function renderTheme(el) {
   const renderPreview = () => {
     preview.classList.remove('has-image');
     preview.style.backgroundImage = '';
-    const id = localStorage.getItem('brandIcon') || 'brief';
-    preview.innerHTML = (brandIcons[id] || brandIcons.brief || '');
+    // 预设图标 id 从后端读（跨设备一致）
+    fetch('/api/settings/brand-icon-id', { credentials: 'same-origin' })
+      .then((r) => r.json())
+      .then((j) => { preview.innerHTML = (brandIcons[j.id] || brandIcons.brief || ''); })
+      .catch(() => { preview.innerHTML = (brandIcons.brief || ''); });
     fetch(`/api/settings/brand-icon?t=${Date.now()}`, { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('no-custom-icon'))))
       .then((blob) => {
@@ -692,10 +809,10 @@ function renderTheme(el) {
     toast('已恢复预设图标');
   });
 
-  // 预设图标选择：切换预设并清除服务器自定义图
+  // 预设图标选择：切换预设并清除服务器自定义图，id 存后端（跨设备一致）
   el.querySelectorAll('[data-bicon]').forEach((b) => b.addEventListener('click', async () => {
     const iconId = b.dataset.bicon;
-    localStorage.setItem('brandIcon', iconId);
+    try { await api('/api/settings/brand-icon-id', { method: 'PUT', body: { id: iconId } }); } catch (e) { err(e.message); }
     try { await api('/api/settings/brand-icon', { method: 'DELETE' }); } catch { /* ignore */ }
     el.querySelectorAll('[data-bicon]').forEach((x) => x.classList.toggle('is-active', x === b));
     renderPreview();
@@ -802,16 +919,25 @@ function renderAccount(el) {
     <div class="card">
       <div class="card-head"><h2>修改密码</h2></div>
       <div class="form-row"><label>原密码</label><input id="oldPw" class="input" type="password" autocomplete="current-password"></div>
-      <div class="form-row"><label>新密码（至少 8 位）</label><input id="newPw" class="input" type="password" autocomplete="new-password"></div>
+      <div class="form-row"><label>新密码（至少 4 位）</label><input id="newPw" class="input" type="password" autocomplete="new-password"></div>
+      <div class="form-row"><label>确认新密码</label><input id="newPw2" class="input" type="password" autocomplete="new-password"></div>
       <button class="btn btn-primary" id="savePw">保存</button>
     </div>`;
 
   el.querySelector('#savePw').addEventListener('click', async () => {
+    const newPw = el.querySelector('#newPw').value;
+    const newPw2 = el.querySelector('#newPw2').value;
+    if (newPw !== newPw2) { err('两次输入的新密码不一致'); return; }
     try {
-      await api('/api/auth/password', { method: 'PUT', body: { oldPassword: el.querySelector('#oldPw').value, newPassword: el.querySelector('#newPw').value } });
+      await api('/api/auth/password', { method: 'PUT', body: {
+        oldPassword: el.querySelector('#oldPw').value,
+        newPassword: newPw,
+        confirmPassword: newPw2,
+      } });
       toast('密码已修改');
       el.querySelector('#oldPw').value = '';
       el.querySelector('#newPw').value = '';
+      el.querySelector('#newPw2').value = '';
     } catch (e) { err(e.message); }
   });
 }
