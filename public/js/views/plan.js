@@ -88,8 +88,8 @@ export function ensureStyle() {
 .sch-view .tl-row.done .tl-dot{background:var(--gray);box-shadow:0 0 0 3px var(--surface-sunken)}
 .sch-view .tl-card{background:var(--card-hover);border:1px solid var(--border-hair);border-radius:var(--radius);padding:10px 14px;display:flex;align-items:flex-start;gap:12px;transition:background .2s ease,border-color .2s ease}
 .sch-view .tl-card:hover{border-color:var(--primary);background:var(--surface-sunken)}
-.sch-view .tl-check{flex:none;margin-top:2px;width:18px;height:18px;border-radius:50%;border:2px solid var(--primary);background:transparent;display:flex;align-items:center;justify-content:center;transition:all .18s ease;color:transparent;cursor:pointer}
-.sch-view .tl-check svg{width:11px;height:11px}
+.sch-view .tl-check{flex:none;margin-top:2px;width:22px;height:22px;border-radius:50%;border:2px solid var(--primary);background:transparent;display:flex;align-items:center;justify-content:center;transition:all .18s ease;color:transparent;cursor:pointer}
+.sch-view .tl-check svg{width:14px;height:14px}
 .sch-view .tl-row.done .tl-check{background:var(--primary);border-color:var(--primary);color:#fff}
 .sch-view .tl-row.done .tl-card{opacity:.55;filter:grayscale(.6)}
 .sch-view .tl-row.done .tl-title{color:var(--gray)}
