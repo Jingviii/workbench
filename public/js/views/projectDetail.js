@@ -12,6 +12,7 @@ import { toast, err } from '../components/toast.js';
 import { ensureDicts, options, dict } from '../dicts.js';
 import { markdownToHtml } from '../util/markdown.js';
 import { toPicker } from '../components/datepicker.js';
+import { getTimeSlots, getTodoTypeOptions } from './plan.js';
 import { mountWysiwyg } from '../components/wysiwyg.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
@@ -47,32 +48,59 @@ export function refreshIfOpen() {
   return Promise.resolve();
 }
 
-// 进度节点"加入计划"：选某一天（日期框 + 快速模板）
+// 进度节点"加入计划"：选日期 + 时间段 + 类型（与新建日程模板同步）
 function isoDate(n) {
   const d = new Date(); d.setDate(d.getDate() + n);
   const p = (x) => String(x).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 function openJoinPlanModal(stageId) {
-  openModal({
-    title: '加入计划',
-    body: `
-      <div class="form-row"><label>加入日期</label><input id="joinDate" class="input datepicker" readonly value="${isoDate(0)}"></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-        <button class="btn btn-sm" data-jt="0">今天</button>
-        <button class="btn btn-sm" data-jt="1">明天</button>
-        <button class="btn btn-sm" data-jt="2">后天</button>
-        <button class="btn btn-sm" data-jt="7">下周</button>
+  const slots = getTimeSlots();
+  const types = getTodoTypeOptions();
+  let selSlot = '全天';
+  let selType = 'work';
+  let selTime = '09:00';
+
+  const renderBody = () => `
+    <div class="sch-form">
+      <div class="field" style="margin-bottom:14px">
+        <label style="display:block;font-size:12.5px;font-weight:600;color:var(--text-2);margin-bottom:7px">加入日期</label>
+        <input id="joinDate" type="text" class="input datepicker" readonly value="${isoDate(0)}">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+          <button type="button" class="btn btn-sm" data-jt="0">今天</button>
+          <button type="button" class="btn btn-sm" data-jt="1">明天</button>
+          <button type="button" class="btn btn-sm" data-jt="2">后天</button>
+          <button type="button" class="btn btn-sm" data-jt="7">下周</button>
+        </div>
       </div>
-      <p style="color:var(--text-3);font-size:12px;margin:10px 0 0">可点快速模板或直接改日期，然后点「加入计划」。</p>`,
+      <div class="field" style="margin-bottom:14px">
+        <label style="display:block;font-size:12.5px;font-weight:600;color:var(--text-2);margin-bottom:8px">时间</label>
+        <div class="chips sch-modal-chips" id="joinSlots">
+          ${slots.map((s) => `<button type="button" class="chip${selSlot === s ? ' active' : ''}" data-slot="${s}">${s}</button>`).join('')}
+        </div>
+        <input id="joinTime" type="time" class="input" style="margin-top:10px;display:${selSlot === '指定时间' ? 'block' : 'none'}" value="${selTime}">
+      </div>
+      <div class="field">
+        <label style="display:block;font-size:12.5px;font-weight:600;color:var(--text-2);margin-bottom:8px">类型</label>
+        <div class="chips sch-modal-chips" id="joinTypes">
+          ${types.map((t) => `<button type="button" class="chip${selType === t.key ? ' active' : ''}" data-type="${t.key}">${esc(t.label)}</button>`).join('')}
+        </div>
+      </div>
+    </div>`;
+
+  const close = openModal({
+    title: '加入计划',
+    body: renderBody(),
     footer: [
       { text: '取消', class: '' },
-      { text: '加入计划', class: 'btn-primary', onClick: async (close) => {
-        const plan = document.getElementById('joinDate').value;
+      { text: '加入计划', class: 'btn-primary', onClick: async (c) => {
+        const dateEl = document.getElementById('joinDate');
+        const plan = dateEl ? dateEl.value : '';
         if (!plan) { err('请选择日期'); return; }
+        const time = selSlot === '指定时间' ? (document.getElementById('joinTime')?.value || '09:00') : selSlot;
         try {
-          const r = await api('/api/todos/from-stage', { method: 'POST', body: { stage_id: stageId, plan_date: plan } });
-          close(); toast(r.duplicated ? '该节点已在计划中' : `已加入 ${plan} 计划`);
+          const r = await api('/api/todos/from-stage', { method: 'POST', body: { stage_id: stageId, plan_date: plan, time, type: selType } });
+          c(); toast(r.duplicated ? '该节点已在计划中' : `已加入 ${plan} 计划`);
         } catch (e) { err(e.message); }
       } },
     ],
@@ -82,6 +110,16 @@ function openJoinPlanModal(stageId) {
       bodyEl.querySelectorAll('[data-jt]').forEach((b) => b.addEventListener('click', () => {
         inp.value = isoDate(Number(b.dataset.jt));
       }));
+      bodyEl.querySelectorAll('[data-slot]').forEach((b) => b.addEventListener('click', () => {
+        selSlot = b.dataset.slot;
+        bodyEl.querySelectorAll('[data-slot]').forEach((x) => x.classList.toggle('active', x.dataset.slot === selSlot));
+        const timeEl = bodyEl.querySelector('#joinTime');
+        if (timeEl) timeEl.style.display = selSlot === '指定时间' ? 'block' : 'none';
+      }));
+      bodyEl.querySelectorAll('[data-type]').forEach((b) => b.addEventListener('click', () => {
+        selType = b.dataset.type;
+        bodyEl.querySelectorAll('[data-type]').forEach((x) => x.classList.toggle('active', x.dataset.type === selType));
+      }));
     },
   });
 }
@@ -89,6 +127,14 @@ function openJoinPlanModal(stageId) {
 export async function load(params) {
   await ensureDicts();
   state.currentProject = await api(`/api/projects/${params.id}`);
+  // 确保自定义日程类型已加载（加入计划弹窗用到）
+  if (!state.todos || !state.todos.customTypes) {
+    try {
+      const ct = await api('/api/todos/custom-types');
+      state.todos = state.todos || { items: [] };
+      state.todos.customTypes = ct.items || [];
+    } catch { /* 忽略 */ }
+  }
 }
 
 // 弹窗式项目详情（2a）：台账点项目名弹开，可查可改，关闭后留在台账

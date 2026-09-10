@@ -184,6 +184,9 @@ CREATE TABLE IF NOT EXISTS todos (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   title       TEXT NOT NULL,
   plan_date   TEXT NOT NULL,
+  time        TEXT NOT NULL DEFAULT '全天',   -- '全天'/'上午'/'下午'/'晚上' 或 'HH:mm'
+  type        TEXT NOT NULL DEFAULT 'work',   -- work/life 或自定义类型 key
+  place       TEXT,                            -- 地点
   source_type TEXT NOT NULL,
   source_id   INTEGER,
   project_id  INTEGER,

@@ -98,9 +98,9 @@ const routes = async (app) => {
       const hit = [r.file_name, r.category].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.file_name;
       push('工作', `附件 · ${r.pname}`, hit, `#/projects/${r.project_id}/docs`);
     }
-    // 今日计划事项
+    // 日程计划事项
     for (const r of app.db.prepare(`SELECT * FROM todos WHERE title LIKE ? ORDER BY plan_date DESC LIMIT 10`).all(like)) {
-      push('工作', '今日计划', r.title, '#/plan');
+      push('工作', '日程计划', r.title, '#/plan');
     }
     // 快速备忘
     for (const r of app.db.prepare(`SELECT * FROM notes WHERE content LIKE ? ORDER BY id DESC LIMIT 10`).all(like)) {

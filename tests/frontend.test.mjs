@@ -214,18 +214,22 @@ test('渲染冒烟：首页 / 今日计划 / 台账 / 设置各分页', () => {
   assert.doesNotThrow(() => home.render(fakeEl()));
 
   state.planDate = '2026-09-03';
-  state.todos.current = [{ id: 1, title: '今天的事', source_type: 'manual', plan_date: '2026-09-03', deferred_days: 0 }];
-  state.todos.future = [{ id: 2, title: '未来的事', source_type: 'manual', plan_date: '2026-09-10' }];
-  state.todos.past = [
-    { id: 3, title: '昨天完成', source_type: 'manual', plan_date: '2026-09-02', done: 1 },
-    { id: 4, title: '前天未完成', source_type: 'manual', plan_date: '2026-09-01', done: 0 },
-  ];
+  state.today = '2026-09-03';
+  state.todos = {
+    items: [
+      { id: 1, title: '今天的事', source_type: 'manual', plan_date: '2026-09-03', time: '09:00', type: 'work', place: null, done: 0, deferred_days: 0 },
+      { id: 2, title: '未来的事', source_type: 'manual', plan_date: '2026-09-10', time: '全天', type: 'life', place: null, done: 0 },
+      { id: 3, title: '昨天完成', source_type: 'manual', plan_date: '2026-09-02', time: '下午', type: 'work', place: null, done: 1 },
+      { id: 4, title: '前天未完成', source_type: 'manual', plan_date: '2026-09-01', time: '晚上', type: 'life', place: null, done: 0 },
+    ],
+    customTypes: [],
+  };
   const planEl = fakeEl();
   assert.doesNotThrow(() => plan.render(planEl));
   // 确认新的三段结构都在
   assert.ok(planEl.innerHTML.includes('未来日程'), '应有未来日程');
   assert.ok(planEl.innerHTML.includes('往期日程'), '应有往期日程');
-  assert.ok(planEl.innerHTML.includes('datepicker'), '应有自定义日期选择器');
+  assert.ok(planEl.innerHTML.includes('今日计划') || planEl.innerHTML.includes('本周概览'), '应渲染今日计划模块');
 
   state.projects = { items: [{ id: 7, name: '测试项目', code: 'XM-1', status: '进行中', deadline_date: '2026-09-16', remaining_days: 13, audit_cents: 100000000, current_stage_name: '收资', is_bad_debt: false }], total: 1 };
   state.projectQuery = { q: '', status: '', type: '', region: '', bad: '', unpaid: '', missing: '', sort: 'entrust_date', dir: 'desc', view: 'list' };

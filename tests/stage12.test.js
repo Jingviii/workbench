@@ -100,7 +100,7 @@ test('运行规则：默认拦截未完结/未收齐切换终态，坏账豁免�
 
   // 规则读取接口
   const get = await app.inject({ method: 'GET', url: '/api/settings/rules', headers: H(cookie) });
-  assert.deepStrictEqual(get.json().items, { stage_gate: true, fee_gate: true, bad_debt_exempt: false });
+  assert.deepStrictEqual(get.json().items, { stage_gate: true, fee_gate: true, bad_debt_exempt: false, stage_auto_advance: true, todo_writeback: true, defer_enabled: true });
   await app.close();
 });
 

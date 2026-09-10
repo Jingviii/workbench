@@ -94,12 +94,14 @@ test('AC-3.5/3.6/2.1 顺延口径：昨天未完成今天仍显示并标天数�
   assert.ok(deferred, '昨天的事项今天仍存在');
   assert.strictEqual(deferred.deferred_days, 1, '标注顺延 1 天');
 
-  // 一键顺延 -> 明天
+  // 一键顺延 -> 只移动今天的事项到明天，昨天的不动
   await app.inject({ method: 'POST', url: '/api/todos/postpone-all', headers: H(cookie) });
   const after = await app.inject({ method: 'GET', url: '/api/todos?mode=today', headers: H(cookie) });
-  assert.strictEqual(after.json().items.length, 0, '全部推到明天，今日为空');
+  assert.strictEqual(after.json().items.length, 1, '昨天的事项仍在今日列表');
+  assert.strictEqual(after.json().items[0].title, '昨天没做完', '昨天的事项未被顺延');
   const tomorrow = await app.inject({ method: 'GET', url: `/api/todos?mode=date&date=${dt.addDays(dt.today(), 1)}`, headers: H(cookie) });
-  assert.strictEqual(tomorrow.json().items.length, 2, '两条都在明天');
+  assert.strictEqual(tomorrow.json().items.length, 1, '今天的事项移到了明天');
+  assert.strictEqual(tomorrow.json().items[0].title, '今天的事', '今天的事项被顺延到明天');
   await app.close();
 });
 

@@ -423,14 +423,20 @@ const routes = async (app) => {
     const target = app.db.prepare(`SELECT * FROM stages WHERE id=? AND project_id=?`).get(targetId, id);
     if (!target) return reply.code(400).send({ error: '目标阶段不存在' });
 
+    const rules = require('../lib/rules.js').get(app.db);
     app.db.transaction(() => {
       const tseq = target.seq;
-      // C3：目标之前的未完成阶段一并标记完成；目标本身进行中；其后未开始
-      app.db.prepare(`UPDATE stages SET status='已完成', actual_date=?
-                      WHERE project_id=? AND seq < ? AND status <> '已完成'`).run(d.today(), id, tseq);
-      app.db.prepare(`UPDATE stages SET status='进行中', actual_date=NULL WHERE id=?`).run(targetId);
-      app.db.prepare(`UPDATE stages SET status='未开始', actual_date=NULL
-                      WHERE project_id=? AND seq > ?`).run(id, tseq);
+      if (rules.stage_auto_advance) {
+        // C3：目标之前的未完成阶段一并标记完成；目标本身进行中；其后未开始
+        app.db.prepare(`UPDATE stages SET status='已完成', actual_date=?
+                        WHERE project_id=? AND seq < ? AND status <> '已完成'`).run(d.today(), id, tseq);
+        app.db.prepare(`UPDATE stages SET status='进行中', actual_date=NULL WHERE id=?`).run(targetId);
+        app.db.prepare(`UPDATE stages SET status='未开始', actual_date=NULL
+                        WHERE project_id=? AND seq > ?`).run(id, tseq);
+      } else {
+        // 关闭自动推进：只把目标节点设为进行中，不联动其他节点
+        app.db.prepare(`UPDATE stages SET status='进行中', actual_date=NULL WHERE id=?`).run(targetId);
+      }
       app.db.prepare(`UPDATE projects SET current_stage_id=?, updated_at=? WHERE id=?`).run(targetId, d.nowStr(), id);
       // 注意：不再自动改项目状态（拖到最后一列不再自动「已完成」）——状态一律手动切换，
       // 由 PATCH /api/projects 里的运行规则校验（阶段未完结/款项未收齐时拦截）。

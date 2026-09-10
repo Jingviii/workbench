@@ -73,7 +73,7 @@ test('迁移 v1->v2：新增是否主办字段与往来截图表，且原有数�
 
   // 3) 重新打开 -> 自动迁移到最新版
   db = dbm.open();
-  assert.strictEqual(dbm.schemaVersion(db), 16, '应已迁移到最新版 v16');
+  assert.strictEqual(dbm.schemaVersion(db), 17, '应已迁移到最新版 v17');
 
   // 列与表都回来
   const cols = db.prepare(`PRAGMA table_info(projects)`).all().map((c) => c.name);
@@ -83,6 +83,11 @@ test('迁移 v1->v2：新增是否主办字段与往来截图表，且原有数�
   // v3 的进度节点备注
   const stageCols = db.prepare(`PRAGMA table_info(stages)`).all().map((c) => c.name);
   assert.ok(stageCols.includes('remark'), 'stages.remark 列应已添加');
+  // v17 的日程计划新字段
+  const todoCols = db.prepare(`PRAGMA table_info(todos)`).all().map((c) => c.name);
+  assert.ok(todoCols.includes('time'), 'todos.time 列应已添加');
+  assert.ok(todoCols.includes('type'), 'todos.type 列应已添加');
+  assert.ok(todoCols.includes('place'), 'todos.place 列应已添加');
 
   // 幂等性：再迁移一次不应报错（列已存在时必须跳过）
   assert.doesNotThrow(() => dbm.migrate(db));

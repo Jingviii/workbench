@@ -1,8 +1,40 @@
 'use strict';
 
-// 今日计划（FR-PLAN-*，R1/R2/R3/R4/R6/R11/R12/R13，C1 一键顺延=设为明天）
+// 日程计划（FR-PLAN-*，R1/R2/R3/R4/R6/R11/R12/R13，C1 一键顺延=设为明天）
+// todos 字段：title / plan_date / time / type / place / source_type / source_id / project_id / due_date / done / done_at / sort_order
 
 const d = require('../lib/date.js');
+
+const CUSTOM_TYPES_KEY = 'todo_custom_types';
+const TIME_SLOTS = ['全天', '上午', '下午', '晚上'];
+
+function validTime(t) {
+  if (TIME_SLOTS.includes(t)) return true;
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(t || ''));
+}
+function sanitizeType(t) {
+  if (!t) return 'work';
+  const s = String(t).trim();
+  if (s.length > 16) return 'work';
+  if (/[<>&"`]/.test(s)) return 'work';
+  return s || 'work';
+}
+
+function getCustomTypes(db) {
+  const row = db.prepare(`SELECT value FROM meta WHERE key=?`).get(CUSTOM_TYPES_KEY);
+  if (!row) return [];
+  try {
+    const arr = JSON.parse(row.value);
+    if (!Array.isArray(arr)) return [];
+    return arr.filter((x) => x && x.key && typeof x.label === 'string' && x.label.length <= 8 && !/[<>&"`]/.test(x.label));
+  } catch {
+    return [];
+  }
+}
+function setCustomTypes(db, arr) {
+  db.prepare(`INSERT INTO meta(key,value) VALUES(?,?)
+              ON CONFLICT(key) DO UPDATE SET value=excluded.value`).run(CUSTOM_TYPES_KEY, JSON.stringify(arr));
+}
 
 const BASE_SELECT = `
   SELECT t.*, p.name AS project_name
@@ -60,6 +92,9 @@ const routes = async (app) => {
         ${BASE_SELECT}
         WHERE t.done=0 AND t.plan_date LIKE ? AND (p.deleted_at IS NULL OR t.project_id IS NULL)
         ORDER BY t.plan_date, t.sort_order, t.id`).all(month + '-%');
+    } else if (mode === 'all') {
+      // 日程计划页：全部事项（含已完成），前端按日期自行分区为 今日/未来/往期
+      rows = app.db.prepare(`${BASE_SELECT} ORDER BY t.plan_date, t.sort_order, t.id`).all();
     } else {
       // 今日列表：plan_date <= today 且未完成（含顺延，R6/R11）
       rows = app.db.prepare(`${BASE_SELECT} WHERE t.done=0 AND t.plan_date <= ? ORDER BY t.plan_date, t.sort_order, t.id`).all(today);
@@ -73,10 +108,13 @@ const routes = async (app) => {
     if (!b.title || !String(b.title).trim()) return reply.code(400).send({ error: '事项标题必填' });
     const plan = b.plan_date || d.today();
     if (!d.isValidDate(plan)) return reply.code(400).send({ error: '日期格式不正确' });
+    const time = validTime(b.time) ? b.time : '全天';
+    const type = sanitizeType(b.type);
+    const place = b.place ? String(b.place).trim().slice(0, 40) : null;
     const max = app.db.prepare(`SELECT COALESCE(MAX(sort_order),-1) m FROM todos WHERE plan_date=?`).get(plan).m;
-    const r = app.db.prepare(`INSERT INTO todos(title,plan_date,source_type,source_id,project_id,due_date,sort_order)
-                              VALUES(?,?,?,?,?,?,?)`)
-      .run(b.title.trim(), plan, 'manual', null, null, b.due_date || null, max + 1);
+    const r = app.db.prepare(`INSERT INTO todos(title,plan_date,time,type,place,source_type,source_id,project_id,due_date,sort_order)
+                              VALUES(?,?,?,?,?,?,?,?,?,?)`)
+      .run(b.title.trim(), plan, time, type, place, 'manual', null, null, b.due_date || null, max + 1);
     return { id: Number(r.lastInsertRowid) };
   });
 
@@ -88,9 +126,12 @@ const routes = async (app) => {
     const plan = b.plan_date || d.today();
     const dup = app.db.prepare(`SELECT id FROM todos WHERE source_type='stage' AND source_id=?`).get(stage.id);
     if (dup) return { id: dup.id, duplicated: true };
-    const r = app.db.prepare(`INSERT INTO todos(title,plan_date,source_type,source_id,project_id,due_date,sort_order)
-                              VALUES(?,?,?,?,?,?,0)`)
-      .run(stage.name, plan, 'stage', stage.id, stage.project_id, stage.plan_date);
+    const time = validTime(b.time) ? b.time : '全天';
+    const type = sanitizeType(b.type);
+    const place = b.place ? String(b.place).trim().slice(0, 40) : null;
+    const r = app.db.prepare(`INSERT INTO todos(title,plan_date,time,type,place,source_type,source_id,project_id,due_date,sort_order)
+                              VALUES(?,?,?,?,?,?,?,?,?,0)`)
+      .run(stage.name, plan, time, type, place, 'stage', stage.id, stage.project_id, stage.plan_date);
     return { id: Number(r.lastInsertRowid), duplicated: false };
   });
 
@@ -103,18 +144,26 @@ const routes = async (app) => {
     const next = {
       title: b.title !== undefined ? String(b.title).trim() : t.title,
       plan_date: b.plan_date !== undefined ? b.plan_date : t.plan_date,
+      time: b.time !== undefined ? (validTime(b.time) ? b.time : t.time) : t.time,
+      type: b.type !== undefined ? sanitizeType(b.type) : t.type,
+      place: b.place !== undefined ? (b.place ? String(b.place).trim().slice(0, 40) : null) : t.place,
       done: b.done !== undefined ? (b.done ? 1 : 0) : t.done,
     };
     if (next.plan_date && !d.isValidDate(next.plan_date)) return reply.code(400).send({ error: '日期格式不正确' });
-    const doneAt = b.done ? (t.done_at || d.nowStr()) : null;
-    app.db.prepare(`UPDATE todos SET title=?,plan_date=?,done=?,done_at=? WHERE id=?`)
-      .run(next.title, next.plan_date, next.done, doneAt, id);
-    if (t.source_type === 'stage') completeStageTodo(app.db, t, b.done === true);
+    const doneAt = b.done ? (t.done_at || d.nowStr()) : (b.done === false ? null : t.done_at);
+    app.db.prepare(`UPDATE todos SET title=?,plan_date=?,time=?,type=?,place=?,done=?,done_at=? WHERE id=?`)
+      .run(next.title, next.plan_date, next.time, next.type, next.place, next.done, doneAt, id);
+    if (t.source_type === 'stage' && b.done !== undefined) {
+      const rules = require('../lib/rules.js').get(app.db);
+      if (rules.todo_writeback) completeStageTodo(app.db, t, b.done === true);
+    }
     return { ok: true };
   });
 
   // 单条顺延到明天（FR-PLAN-05 / C1）
   app.post('/api/todos/:id/postpone', async (req, reply) => {
+    const rules = require('../lib/rules.js').get(app.db);
+    if (!rules.defer_enabled) return reply.code(400).send({ error: '顺延功能已关闭' });
     const id = Number(req.params.id);
     const t = app.db.prepare(`SELECT * FROM todos WHERE id=?`).get(id);
     if (!t) return reply.code(404).send({ error: '事项不存在' });
@@ -122,11 +171,13 @@ const routes = async (app) => {
     return { ok: true };
   });
 
-  // 一键顺延全部（FR-PLAN-05 / C1：今天及更早的未完成 -> 明天；未来事项不动）
-  app.post('/api/todos/postpone-all', async () => {
+  // 一键顺延全部（FR-PLAN-05 / C1：今天的未完成 -> 明天；更早及未来事项不动）
+  app.post('/api/todos/postpone-all', async (req, reply) => {
+    const rules = require('../lib/rules.js').get(app.db);
+    if (!rules.defer_enabled) return reply.code(400).send({ error: '顺延功能已关闭' });
     const today = d.today();
     const tomorrow = d.addDays(today, 1);
-    const r = app.db.prepare(`UPDATE todos SET plan_date=? WHERE done=0 AND plan_date <= ?`).run(tomorrow, today);
+    const r = app.db.prepare(`UPDATE todos SET plan_date=? WHERE done=0 AND plan_date=?`).run(tomorrow, today);
     return { ok: true, moved: r.changes };
   });
 
@@ -134,6 +185,25 @@ const routes = async (app) => {
   app.delete('/api/todos/:id', async (req, reply) => {
     app.db.prepare(`DELETE FROM todos WHERE id=?`).run(Number(req.params.id));
     return { ok: true };
+  });
+
+  // 自定义类型（日程类型：工作/生活 + 用户自定义），存 meta 表随备份走
+  app.get('/api/todos/custom-types', async () => {
+    return { items: getCustomTypes(app.db) };
+  });
+  app.put('/api/todos/custom-types', async (req, reply) => {
+    const b = req.body || {};
+    const arr = Array.isArray(b.items) ? b.items : [];
+    const cleaned = [];
+    for (const it of arr) {
+      if (!it || !it.key || typeof it.label !== 'string') continue;
+      const label = String(it.label).trim();
+      if (!label || label.length > 8 || /[<>&"`]/.test(label)) continue;
+      if (cleaned.some((x) => x.key === it.key || x.label === label)) continue;
+      cleaned.push({ key: String(it.key), label });
+    }
+    setCustomTypes(app.db, cleaned);
+    return { items: cleaned };
   });
 };
 

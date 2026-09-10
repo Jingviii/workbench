@@ -59,7 +59,7 @@ function ensureBase(db) {
 function migrate(db) {
   ensureBase(db);
   const current = schemaVersion(db);
-  const LATEST = 16;
+  const LATEST = 17;
   if (current >= LATEST) return { from: current, to: current, migrated: false };
 
   if (current === 0) {
@@ -321,6 +321,12 @@ const MIGRATIONS = {
   // v15 -> v16：身体数据也支持软删除进回收站
   16: [
     (db) => addColumnIfMissing(db, 'body_records', 'deleted_at', 'deleted_at TEXT'),
+  ],
+  // v16 -> v17：日程事项增加时段/类型/地点（日程计划模块重做）
+  17: [
+    (db) => addColumnIfMissing(db, 'todos', 'time', "time TEXT NOT NULL DEFAULT '全天'"),
+    (db) => addColumnIfMissing(db, 'todos', 'type', "type TEXT NOT NULL DEFAULT 'work'"),
+    (db) => addColumnIfMissing(db, 'todos', 'place', 'place TEXT'),
   ],
 };
 

@@ -148,13 +148,19 @@ body {
   font-size: var(--fs-base);
   line-height: var(--lh-base);
   font-variant-numeric: tabular-nums;   /* 数字等宽，日期/金额列对齐 */
-  transition: background .2s ease, color .2s ease;
+  /* 不在 body 上挂默认 transition，避免启动时主题加载造成背景闪烁 */
   /* 网格纸背景：奶油底 + 细网格点（拟物风纸感核心） */
   background-color: var(--bg);
   background-image:
     linear-gradient(rgba(45,27,14,.04) 1px, transparent 1px),
     linear-gradient(90deg, rgba(45,27,14,.04) 1px, transparent 1px);
   background-size: 22px 22px;
+}
+/* 仅在手动切换主题/模式时，临时挂 transition 让切换有平滑过渡 */
+html.theme-switching, html.theme-switching body,
+html.theme-switching .card, html.theme-switching .btn,
+html.theme-switching .topbar, html.theme-switching .sidebar {
+  transition: background-color .25s ease, color .25s ease, border-color .25s ease;
 }
 html[data-mode="dark"] body {
   background-image:

@@ -538,42 +538,53 @@ const RULE_DEFS = [
   { key: 'stage_gate', label: '阶段未完结，禁止切换至「已完成 / 已完结 / 已终止」', desc: '只要还有未完成的进度节点，项目就不能切换成这几个状态。' },
   { key: 'fee_gate', label: '款项未收齐，禁止切换至「已完结 / 已终止」', desc: '应收金额大于已收金额时，项目不能切换成已完结/已终止（切到「已完成」不受此限）。' },
   { key: 'bad_debt_exempt', label: '坏账项目豁免上述限制', desc: '标记坏账后，上面两条规则不再拦截（否则坏账项目永远关不掉）。' },
+  { key: 'stage_auto_advance', label: '看板拖拽自动推进阶段', desc: '拖到某个节点时，之前的未完成节点自动标记完成，目标节点变为「进行中」，其后的节点重置为「未开始」。关闭后拖拽只改当前节点状态。' },
+  { key: 'todo_writeback', label: '日程完成自动回写项目阶段', desc: '勾选完成来自项目节点的日程时，自动回写并推进项目阶段；取消勾选则回退。关闭后只完成日程，不影响项目阶段。' },
+  { key: 'defer_enabled', label: '允许日程顺延', desc: '开启后可使用单条顺延和一键顺延功能。关闭后顺延按钮隐藏，接口也会拒绝。' },
 ];
 const FIXED_RULES = [
   ['阶段推进（看板拖拽）', '拖到某个节点：目标之前的未完成节点自动标记完成，目标节点变为「进行中」，其后的节点重置为「未开始」。'],
   ['实际完成日期', '节点标记完成时自动记为当天；改回「进行中 / 未开始」时自动清空。'],
   ['阶段完成不自动改状态', '所有阶段都完成后，项目状态不会自动变成「已完成」，需要手动切换（切换时受上面可配置规则校验）。'],
-  ['节点事项回写（今日计划）', '勾完成来自项目节点的事项会回写并推进项目阶段；取消勾选则回退。同一节点只能加入计划一次。'],
+  ['节点事项回写（日程计划）', '勾完成来自项目节点的事项会回写并推进项目阶段；取消勾选则回退。同一节点只能加入计划一次。'],
   ['回收站', '删除项目进回收站保留 30 天，可还原；清空回收站后彻底删除（含附件文件），不可恢复。'],
   ['应完成日期', '委托时间 + 时限天数自动计算应完成日期；手动填过之后不再自动覆盖。'],
   ['看板范围', '终态项目（已完成 / 已结算 / 已完结 / 已终止）不进台账看板。'],
   ['首页统计口径', '缺资料、超期预警、待归档等统计不含坏账与已删除项目；「初稿」节点完成后该项目不再计入超期预警。'],
   ['收费台账', '收款金额必须大于 0；合计应收 / 未收不含坏账项目；「本人收费」行不可删除，只能改金额。'],
   ['文号查重', '项目文号重复时仅提示，不阻止保存。'],
+  ['项目编号查重', '手动填写的项目编号重复时直接拦截保存（区别于文号仅提示）；不填则按「年份-序号」自动生成。'],
+  ['完结台账状态保护', '「已完结」「已终止」是完结台账关键字段，不可从状态字典中删除。'],
+  ['主列表与完结台账分离', '项目主列表默认不含「已完结 / 已终止」，这两类单独归入完结台账。'],
+  ['日程顺延', '单条顺延到明天；一键顺延只移动今天的未完成事项到明天，未来日期及之前未完成的事项不动。'],
+  ['今日事项口径', '计划日期 ≤ 今天且未完成的事项（含历史顺延到今天的）都显示在今日列表。'],
+  ['导入前自动备份', '批量导入项目 / 费用数据前会自动备份一次，导入出错可回滚。'],
 ];
 
 function renderRules(el) {
   el.innerHTML = `
     <div class="card">
       <div class="card-head"><h2>可配置的运行规则</h2><button class="btn btn-primary" id="rulesSave">保存设置</button></div>
-      <div style="color:var(--text-2);font-size:var(--fs-sm);margin-bottom:2px">控制项目状态切换时的限制，保存后立即生效。</div>
+      <div style="color:var(--text-2);font-size:var(--fs-sm);margin-bottom:2px">控制项目状态切换、看板拖拽、日程联动等行为，保存后立即生效。</div>
       ${RULE_DEFS.map((r) => `
-        <label class="switch" style="display:flex;justify-content:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid var(--border-hair)">
+        <label class="switch" style="display:flex;justify-content:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--border-hair)">
           <input type="checkbox" data-rule="${r.key}" checked>
           <span class="slider"></span>
-          <span style="flex:1">
-            <span style="display:block;font-weight:600;font-size:var(--fs-base);color:var(--text)">${r.label}</span>
-            <span style="font-size:var(--fs-sm);color:var(--text-2);margin-top:2px">${r.desc}</span>
+          <span style="flex:1;min-width:0">
+            <span style="display:block;font-weight:600;font-size:var(--fs-base);color:var(--text);line-height:1.6">${r.label}</span>
+            <span style="font-size:var(--fs-sm);color:var(--text-2);margin-top:4px;line-height:1.6">${r.desc}</span>
           </span>
         </label>`).join('')}
     </div>
     <div class="card" style="margin-top:16px">
       <div class="card-head"><h2>固定规则（不可修改，仅供了解）</h2></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:4px 24px">
       ${FIXED_RULES.map(([t, d]) => `
-        <div style="padding:8px 0;border-bottom:1px solid var(--border-hair)">
-          <div style="font-weight:600;font-size:var(--fs-base)">${t}</div>
-          <div style="font-size:var(--fs-sm);color:var(--text-2);margin-top:2px">${d}</div>
+        <div style="padding:10px 0;border-bottom:1px solid var(--border-hair)">
+          <div style="font-weight:600;font-size:var(--fs-base);color:var(--text)">${t}</div>
+          <div style="font-size:var(--fs-sm);color:var(--text-2);margin-top:4px;line-height:1.6">${d}</div>
         </div>`).join('')}
+      </div>
     </div>`;
   if (!isDomNode(el) || !el.querySelector) return;
   const saveBtn = el.querySelector('#rulesSave');

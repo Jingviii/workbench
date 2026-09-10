@@ -6,7 +6,7 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, dash } from '../util/dom.js';
 import { fmt, fmtY } from '../util/money.js';
-import { md } from '../util/date.js';
+import { md, addDays, diffDays } from '../util/date.js';
 import { openModal } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
 import { ensureDicts, options } from '../dicts.js';
@@ -372,7 +372,6 @@ export function openProjectModal(id, forcedP) {
   const f = (k) => (isEdit && p ? (p[k] ?? '') : '');
   openModal({
     title: isEdit ? '编辑项目' : '新建项目',
-    onMount: (bodyEl) => { toPicker(bodyEl.querySelector('#f_entrust')); },
     body: `
       <div class="form-grid">
         <div class="form-row" style="grid-column:1/-1"><label>项目名称 <span class="req">*</span></label><input id="f_name" class="input" value="${esc(f('name'))}"></div>
@@ -385,18 +384,19 @@ export function openProjectModal(id, forcedP) {
         <div class="form-row"><label>项目区域</label><input id="f_region" class="input" value="${esc(f('region'))}"></div>
         <div class="form-row"><label>委托单位</label><input id="f_client" class="input" value="${esc(f('client_unit'))}"></div>
         <div class="form-row"><label>委托时间</label><input id="f_entrust" class="input datepicker" type="text" readonly value="${f('entrust_date')}"></div>
-        <div class="form-row"><label>时限（天）</label><input id="f_days" class="input" type="number" value="${f('deadline_days')}"></div>
-        <div class="form-row"><label>项目状态</label><select id="f_status" class="input">${options('project_status', f('status'), '')}</select></div>
+        <div class="form-row"><label>时限（天）</label><input id="f_days" class="input" type="number" min="0" value="${f('deadline_days')}" placeholder="填天数"></div>
+        <div class="form-row"><label>应完成日期</label><input id="f_deadline" class="input datepicker" type="text" readonly value="${f('deadline_date')}" placeholder="或直接选日期"></div>
         <div class="form-row"><label>来源类别</label><select id="f_source_cat" class="input">${options('source_category', f('source_category'), '—')}</select></div>
         <div class="form-row"><label>来源名称</label>
           <input id="f_source" class="input" value="${esc(f('source'))}" list="srcList" placeholder="公司名 / 人名等">
           <datalist id="srcList">${(state.projects.sourceNames || []).map((s) => `<option value="${esc(s)}">`).join('')}</datalist></div>
-        <div class="form-row"><label>施工单位</label><input id="f_construct" class="input" value="${esc(f('construct_unit'))}"></div>
         <div class="form-row"><label>建设单位</label><input id="f_build" class="input" value="${esc(f('build_unit'))}"></div>
+        <div class="form-row"><label>施工单位</label><input id="f_construct" class="input" value="${esc(f('construct_unit'))}"></div>
         <div class="form-row"><label id="f_submit_label">送审造价（元）· 对方编制送审</label><input id="f_submit" class="input" value="${p && p.submit_cents != null ? (p.submit_cents / 100) : ''}"></div>
         <div class="form-row"><label id="f_audit_label">审定造价（元）· 我方审核</label><input id="f_audit" class="input" value="${p && p.audit_cents != null ? (p.audit_cents / 100) : ''}"></div>
         <div id="f_amount_hint" style="grid-column:1/-1;font-size:12px;color:var(--text-3);margin:-8px 0 8px"></div>
-        <div class="form-row"><label>建筑面积（m²）</label><input id="f_area" class="input" value="${f('area_m2')}"></div>
+        <div class="form-row" style="grid-column:1/-1"><label>建筑面积（m²）</label><input id="f_area" class="input" value="${f('area_m2')}"></div>
+        <div class="form-row"><label>项目状态</label><select id="f_status" class="input">${options('project_status', f('status'), '')}</select></div>
         <div class="form-row"><label>是否主办</label>
           <label class="switch">
             <input type="checkbox" id="f_is_lead" ${f('is_lead') ? 'checked' : ''}>
@@ -419,6 +419,7 @@ export function openProjectModal(id, forcedP) {
           construct_unit: document.getElementById('f_construct').value.trim(),
           entrust_date: document.getElementById('f_entrust').value,
           deadline_days: document.getElementById('f_days').value,
+          deadline_date: document.getElementById('f_deadline').value,
           submit_amount: document.getElementById('f_submit').value,
           audit_amount: document.getElementById('f_audit').value,
           area_m2: document.getElementById('f_area').value,
@@ -439,8 +440,27 @@ export function openProjectModal(id, forcedP) {
     ],
     // 文号重复：仅提示，不阻止保存（PRD FR-PRJ-09）
     onMount: (bodyEl) => {
-      // 委托时间：绑定日期选择（此前缺失导致点击不弹日历）
-      toPicker(bodyEl.querySelector('#f_entrust'));
+      // 委托时间 + 应完成日期：绑定模块化日期选择
+      const entrustEl = bodyEl.querySelector('#f_entrust');
+      const daysEl = bodyEl.querySelector('#f_days');
+      const deadlineEl = bodyEl.querySelector('#f_deadline');
+      toPicker(entrustEl);
+      toPicker(deadlineEl);
+      // 时限（天）与应完成日期联动：改天数→算日期；改日期→算天数
+      const syncDeadlineFromDays = () => {
+        const ed = entrustEl.value, dv = daysEl.value.trim();
+        if (ed && dv !== '' && !isNaN(Number(dv))) deadlineEl.value = addDays(ed, Number(dv));
+      };
+      const syncDaysFromDeadline = () => {
+        const ed = entrustEl.value, dd = deadlineEl.value;
+        if (ed && dd) { const n = diffDays(ed, dd); daysEl.value = n >= 0 ? n : ''; }
+      };
+      daysEl.addEventListener('input', syncDeadlineFromDays);
+      deadlineEl.addEventListener('change', syncDaysFromDeadline);
+      entrustEl.addEventListener('change', () => {
+        if (daysEl.value.trim() !== '') syncDeadlineFromDays();
+        else if (deadlineEl.value) syncDaysFromDeadline();
+      });
       // 新建时预填下一个可用编号（年份-序号）；手动改过以手动为准
       if (!isEdit) {
         api('/api/projects/next-code').then((r) => {

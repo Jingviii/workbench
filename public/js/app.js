@@ -109,6 +109,15 @@ function refreshThemeColor() {
   meta.content = palette[mode] || palette.light;
 }
 
+// 手动切换主题/模式时，临时挂 transition 实现平滑过渡；启动时不挂避免闪烁
+let _switchTimer = null;
+function pulseThemeTransition() {
+  const root = document.documentElement;
+  root.classList.add('theme-switching');
+  if (_switchTimer) clearTimeout(_switchTimer);
+  _switchTimer = setTimeout(() => root.classList.remove('theme-switching'), 320);
+}
+
 export function applyTheme(themeId) {
   const link = qs('#themeLink');
   // 'default'（暖橘拟物）= app.css 基底，无独立主题文件
@@ -123,6 +132,7 @@ export function applyTheme(themeId) {
     localStorage.setItem('theme', themeId);
   }
   refreshThemeColor();
+  pulseThemeTransition();
 }
 
 export function applyMode(modeId) {
@@ -130,6 +140,7 @@ export function applyMode(modeId) {
   document.documentElement.dataset.mode = modeId;
   localStorage.setItem('mode', modeId);
   refreshThemeColor();
+  pulseThemeTransition();
 }
 
 export function toggleMode() {
