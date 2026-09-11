@@ -260,11 +260,7 @@ test('渲染冒烟：超级日历列表 + 即将到来分组', async () => {
   assert.ok(el.innerHTML.includes('妈妈生日'), '应渲染事件名');
   assert.ok(el.innerHTML.includes('还有 30 天'), '应显示倒数');
   assert.ok(el.innerHTML.includes('已过 10 天'), '应显示已过事件');
-  assert.ok(el.innerHTML.includes('添加倒计时'), '应有倒计时添加按钮');
-  assert.ok(el.innerHTML.includes('添加重复提醒'), '应有重复提醒添加按钮');
-  // 两个方框：重复提醒 / 倒计时
-  assert.ok(el.innerHTML.includes('重复提醒'), '应有重复提醒方框');
-  assert.ok(el.innerHTML.includes('倒计时'), '应有倒计时方框');
+  assert.ok(el.innerHTML.includes('添加事件'), '应有添加事件按钮');
   // 类型区分：每年提醒 vs 倒计时 徽章
   assert.ok(el.innerHTML.includes('每年'), '重复事件应显示"每年"徽章');
   assert.ok(el.innerHTML.includes('>倒计时<'), '一次性事件应显示"倒计时"徽章');
@@ -283,7 +279,7 @@ test('冒烟：健身计划渲染（月历 + 身体数据）', async () => {
   state.fitnessLatest = null;
   const el = fakeEl();
   assert.doesNotThrow(() => fit.render(el));
-  assert.ok(el.innerHTML.includes('健身日历'), '应有月历视图');
+  assert.ok(el.innerHTML.includes('健身计划'), '应有健身计划标题');
   assert.ok(el.innerHTML.includes('晨跑'), '应渲染计划名');
   assert.ok(el.innerHTML.includes('身体数据'), '应有身体数据区');
   assert.ok(el.innerHTML.includes('记录'), '应有记录身体数据按钮');

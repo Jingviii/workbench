@@ -609,11 +609,7 @@ async function renderRecycle(el) {
     <div class="card-head"><h2>回收站（项目，30 天内可还原）</h2>
       <button class="btn btn-sm btn-danger" id="clearRec" style="display:none">清空回收站</button>
     </div>
-    <div id="recBody"><div class="empty">加载中…</div></div></div>
-    <div class="card" style="margin-top:16px">
-      <div class="card-head"><h2>生活模块回收站</h2><button class="btn btn-sm btn-danger" id="clearLifeRec" style="display:none">清空</button></div>
-      <div id="lifeRecBody"><div class="empty">加载中…</div></div>
-    </div>`;
+    <div id="recBody"><div class="empty">加载中…</div></div></div>`;
   const loadRec = async () => {
     const r = await api('/api/projects/recycle');
     const clearBtn = el.querySelector('#clearRec');
@@ -641,37 +637,7 @@ async function renderRecycle(el) {
       } catch (e) { err(e.message); }
     });
   };
-  // 生活模块回收站：事件/健身计划/出游/奖励
-  const loadLife = async () => {
-    const r = await api('/api/life/recycle');
-    const clearLifeBtn = el.querySelector('#clearLifeRec');
-    if (clearLifeBtn) clearLifeBtn.style.display = r.items.length ? '' : 'none';
-    el.querySelector('#lifeRecBody').innerHTML = r.items.map((x) => `
-      <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
-        <span><span class="badge gray" style="font-size:11px">${esc(x.typeLabel)}</span> ${esc(x.label)}</span>
-        <button class="btn btn-sm" data-liferestore="${x.type}:${x.id}">还原</button>
-      </div>`).join('') || '<div class="empty">生活模块回收站为空</div>';
-    el.querySelectorAll('[data-liferestore]').forEach((b) => b.addEventListener('click', async () => {
-      const [type, id] = b.dataset.liferestore.split(':');
-      await api(`/api/life/recycle/${type}/${id}/restore`, { method: 'POST' });
-      toast('已还原'); loadLife();
-    }));
-    if (clearLifeBtn) clearLifeBtn.addEventListener('click', async () => {
-      const n = r.items.length;
-      const ok = await confirmDialog({
-        title: '清空生活模块回收站',
-        message: `将永久删除生活模块回收站里的 ${n} 条数据，无法恢复。确定清空？`,
-        okText: '永久删除',
-      });
-      if (!ok) return;
-      try {
-        const rr = await api('/api/life/recycle/clear', { method: 'POST' });
-        toast(`已彻底删除 ${rr.cleared} 条数据`); loadLife();
-      } catch (e) { err(e.message); }
-    });
-  };
   loadRec();
-  loadLife();
 }
 
 // ---------- 账号 ----------
