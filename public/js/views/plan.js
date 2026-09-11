@@ -439,7 +439,7 @@ function renderTodayContent(vd) {
   if (groups.pm.length) html += '<div class="tl-group-head">下午</div>' + groups.pm.map((x) => itemCard(x, true)).join('');
   if (groups.ev.length) html += '<div class="tl-group-head">晚上</div>' + groups.ev.map((x) => itemCard(x, true)).join('');
   if (!items.length) {
-    html += '<div class="tl-group-head">全天</div><div class="tl-row"><span class="tl-time"></span><span class="tl-dot" aria-hidden="true"></span><div class="tl-card tl-empty-card"><div class="tl-info"><div class="tl-title">这一天暂无安排</div><div class="tl-sub">可点击右上角「新建日程」添加</div></div></div></div>';
+    html += '<div class="tl-group-head">全天</div><div class="tl-row"><span class="tl-time"></span><span class="tl-dot" aria-hidden="true"></span><div class="tl-card tl-empty-card"><div class="tl-info"><div class="tl-title">摸鱼的一天~</div><div class="tl-sub">可点击右上角「新建日程」添加</div></div></div></div>';
   }
   list.innerHTML = html;
 
