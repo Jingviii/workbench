@@ -6,7 +6,7 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc } from '../util/dom.js';
 import { fmtWan, fmtY } from '../util/money.js';
-import { md } from '../util/date.js';
+import { md, today, weekday } from '../util/date.js';
 import { toast, err } from '../components/toast.js';
 import { openModal, confirmDialog } from '../components/modal.js';
 import { ensureStyle as ensureSchStyle, renderTodayModule, loadFlowRules } from './plan.js';
@@ -174,7 +174,19 @@ export function render(viewEl) {
   // 今日计划：直接复用日程计划的今日计划模块
   ensureSchStyle();
 
+  const todayStr = state.today || today();
+  const t = new Date(todayStr);
+  const homeDesc = `${t.getMonth() + 1}月${t.getDate()}日 ${weekday(todayStr)} · 工作 · 日程 · 生活一站式总览`;
+  const HOME_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v9a1 1 0 001 1h12a1 1 0 001-1v-9"/><path d="M10 20v-5h4v5"/></svg>`;
+
   viewEl.innerHTML = `
+    <div class="lif-page-head">
+      <div class="lif-page-ic">${HOME_ICON}</div>
+      <div>
+        <div class="lif-page-tit">首页总览</div>
+        <div class="lif-page-desc">${homeDesc}</div>
+      </div>
+    </div>
     <div class="section-divider"><span class="section-tag">工作</span></div>
     <div class="card">
       <div class="card-head"><h2>工作总览</h2><div style="display:flex;gap:8px"><button class="btn btn-sm" id="editCustomBtn">${editMode ? '完成' : '编辑'}</button><button class="btn btn-sm" id="addCustomBtn">＋ 添加自定义</button></div></div>
