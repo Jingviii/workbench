@@ -1266,6 +1266,16 @@ html[data-mode="dark"] .brand-mark-preview { color: #1F1814; }
   font-variant-numeric: tabular-nums;
 }
 .dict-row:hover .dict-idx { color: var(--text-2); background: var(--card); }
+.life-cat-dot {
+  width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0;
+  border: 1px solid rgba(0,0,0,.12);
+}
+.lc-swatch {
+  width: 24px; height: 24px; border-radius: 6px; cursor: pointer;
+  display: inline-block; border: 1px solid rgba(0,0,0,.12);
+  transition: transform .1s;
+}
+.lc-swatch:hover { transform: scale(1.1); }
 .dict-value {
   flex: 1; min-width: 0;
   font-size: var(--fs-sm); color: var(--text); font-weight: 500;

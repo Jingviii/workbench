@@ -151,6 +151,25 @@ const routes = async (app) => {
     return { ok: true };
   });
 
+  // 重命名 / 改色
+  app.patch('/api/life-categories/:id', async (req, reply) => {
+    const id = Number(req.params.id);
+    const b = req.body || {};
+    const row = app.db.prepare(`SELECT * FROM life_categories WHERE id=?`).get(id);
+    if (!row) return reply.code(404).send({ error: '分类不存在' });
+    const name = b.name !== undefined ? String(b.name).trim() : row.name;
+    const color = b.color || row.color;
+    if (!name) return reply.code(400).send({ error: '分类名不能为空' });
+    if (name.length > 20) return reply.code(400).send({ error: '分类不超过 20 字' });
+    const dup = app.db.prepare(`SELECT id FROM life_categories WHERE name=? AND id<>?`).get(name, id);
+    if (dup) return reply.code(409).send({ error: '分类名已存在' });
+    const isNamed = COLOR_WHEEL.includes(color);
+    const isHex = /^#[0-9a-fA-F]{6}$/.test(color);
+    if (!isNamed && !isHex) return reply.code(400).send({ error: '颜色无效' });
+    app.db.prepare(`UPDATE life_categories SET name=?, color=? WHERE id=?`).run(name, color, id);
+    return { ok: true };
+  });
+
   // ---- 事件 ----
   // 列表（按下一次到来日期升序，已过的非重复事件排最后）
   app.get('/api/life-events', async () => {
@@ -192,7 +211,6 @@ const routes = async (app) => {
     if (process.env.DBG_LIFE) console.log('RECV body:', JSON.stringify(b));
     const err = validate(b);
     if (err) return reply.code(400).send({ error: err });
-    ensureCategory(app.db, b.category);   // 自定义分类自动登记
     const max = app.db.prepare(`SELECT COALESCE(MAX(sort_order),-1) m FROM life_events WHERE deleted_at IS NULL`).get().m;
     const r = app.db.prepare(
       `INSERT INTO life_events(title,event_date,category,repeat_mode,note,sort_order,created_at)
@@ -224,7 +242,6 @@ const routes = async (app) => {
     };
     const err = validate(next);
     if (err) return reply.code(400).send({ error: err });
-    ensureCategory(app.db, next.category);
     app.db.prepare(
       `UPDATE life_events SET title=?,event_date=?,category=?,repeat_mode=?,note=? WHERE id=?`
     ).run(next.title, next.event_date, next.category, next.repeat_mode, next.note, id);

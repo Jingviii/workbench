@@ -71,6 +71,16 @@ export function ensureStyle() {
 .lif-page-desc{font-size:12.5px;color:var(--text-3);margin-top:3px}
 .lif-page-desc b{font-weight:800;color:var(--primary)}
 .lif-page-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.lif-row{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--border-hair);transition:background .12s}
+.lif-row:hover{background:var(--card-hover)}
+.lif-row .lif-r-main{flex:1;min-width:0}
+.lif-row .lif-r-title{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-weight:700;font-size:13px}
+.lif-row .lif-r-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px;font-size:12px;color:var(--text-3)}
+.lif-row .lif-r-ops{display:flex;align-items:center;gap:2px;flex:none;opacity:0;transition:opacity .15s}
+.lif-row:hover .lif-r-ops{opacity:1}
+.lif-cat-bar{width:3px;align-self:stretch;border-radius:3px;flex:none}
+.lif-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px 16px;color:var(--text-3);font-size:12.5px;border:1.5px dashed var(--border-strong);border-radius:10px;background:var(--card-2)}
+.lif-empty b{color:var(--text-2);font-size:13px}
 .sch-view .panel{background:var(--card);border:var(--border-w) solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-1);padding:20px 22px;margin-bottom:18px}
 .sch-view .panel-head{display:flex;align-items:baseline;gap:14px;margin-bottom:16px;flex-wrap:wrap}
 .sch-view .panel-head .panel-meta{margin-left:auto;font-size:12.5px;color:var(--ink-3)}

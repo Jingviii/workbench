@@ -98,7 +98,9 @@ const routes = async (app) => {
 
     // 即将到来的生活事件（超级日历，未来 30 天内最多 5 条）
     const lifeRows = app.db.prepare(
-      `SELECT * FROM life_events WHERE deleted_at IS NULL ORDER BY event_date, sort_order, id`
+      `SELECT le.*, lc.color AS color FROM life_events le
+       LEFT JOIN life_categories lc ON lc.name = le.category
+       WHERE le.deleted_at IS NULL ORDER BY le.event_date, le.sort_order, le.id`
     ).all();
     const lifeUpcoming = lifeRows
       .map((r) => {
@@ -178,6 +180,14 @@ const routes = async (app) => {
   });
   app.delete('/api/notes/:id', async (req, reply) => {
     app.db.prepare(`DELETE FROM notes WHERE id=?`).run(Number(req.params.id));
+    return { ok: true };
+  });
+  app.put('/api/notes/:id', async (req, reply) => {
+    const id = Number(req.params.id);
+    const c = String((req.body || {}).content || '').trim();
+    if (!c) return reply.code(400).send({ error: '备忘内容不能为空' });
+    if (c.length > 500) return reply.code(400).send({ error: '备忘不超过 500 字' });
+    app.db.prepare(`UPDATE notes SET content=? WHERE id=?`).run(c, id);
     return { ok: true };
   });
 };

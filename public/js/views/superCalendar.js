@@ -30,7 +30,11 @@ export async function load() {
 const COLOR_HEX = { red: '#D6336C', orange: '#D97706', green: '#6B8E23', purple: '#8B5CF6', blue: '#3B6EF5', teal: '#0E8A8A', gray: '#8B6F4E' };
 const catColor = (name) => {
   const c = (state.lifeCategories || []).find((x) => x.name === name);
-  return COLOR_HEX[c && c.color] || COLOR_HEX.gray;
+  if (c && c.color) {
+    if (/^#/.test(c.color)) return c.color; // 自定义 hex
+    if (COLOR_HEX[c.color]) return COLOR_HEX[c.color];
+  }
+  return COLOR_HEX.blue; // 未在字典中的一次性分类默认蓝色
 };
 const catBadge = (name) => {
   const hex = catColor(name);
@@ -355,8 +359,8 @@ function openModal(viewEl, ev = null) {
               <select id="fMode" class="input">${repeatHtml}</select></div>
           </div>
           <div><label style="display:block;font-size:12px;color:var(--text-2);margin-bottom:5px;font-weight:600">分类</label>
-            <select id="fCat" class="input">${catOptions}<option value="__custom">＋ 新建分类…</option></select></div>
-          <div id="newCatWrap" class="hidden"><label style="display:block;font-size:12px;color:var(--text-2);margin:4px 0 5px;font-weight:600">新分类名称</label>
+            <select id="fCat" class="input">${catOptions}<option value="__custom">＋ 新建一次性分类…</option></select></div>
+          <div id="newCatWrap" class="hidden"><label style="display:block;font-size:12px;color:var(--text-2);margin:4px 0 5px;font-weight:600">新分类名称（仅本次使用，不加入筛选）</label>
             <input id="fNewCat" class="input" placeholder="输入新分类名" maxlength="20"></div>
           <div><label style="display:block;font-size:12px;color:var(--text-2);margin-bottom:5px;font-weight:600">备注（可选）</label>
             <textarea id="fNote" class="input" maxlength="200" style="min-height:60px">${esc(data.note || '')}</textarea></div>
@@ -383,8 +387,7 @@ function openModal(viewEl, ev = null) {
     if (category === '__custom') {
       const name = slot.querySelector('#fNewCat').value.trim();
       if (!name) { slot.querySelector('#mErr').textContent = '请填写新分类名称'; return; }
-      try { const c = await api('/api/life-categories', { method: 'POST', body: { name } }); category = c.name; }
-      catch (e) { if (!/已存在/.test(e.message)) { slot.querySelector('#mErr').textContent = e.message; return; } category = name; }
+      category = name; // 自定义分类为一次性使用，不写入字典
     }
     const body = { title: slot.querySelector('#fTitle').value, event_date: slot.querySelector('#fDate').value, category, repeat_mode: slot.querySelector('#fMode').value, note: slot.querySelector('#fNote').value };
     slot.querySelector('#mErr').textContent = '';

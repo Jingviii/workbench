@@ -13,13 +13,15 @@ import { ensureDicts, options } from '../dicts.js';
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
 export async function load() {
-  const [storage, backups] = await Promise.all([
+  const [storage, backups, lifeCats] = await Promise.all([
     api('/api/settings/storage'),
     api('/api/settings/backups'),
+    api('/api/life-categories').catch(() => ({ items: [] })),
   ]);
   await ensureDicts(true);   // 设置页是字典编辑入口，总是取最新
   state.storage = storage;
   state.backups = backups.items;
+  state.lifeCategories = lifeCats.items || [];
 }
 
 async function reload() { await load(); refresh(); }
@@ -278,10 +280,56 @@ const DICT_CATS = [
   ['corr_channel',   '往来渠道',       '往来记录的渠道下拉'],
 ];
 
+const LIFE_COLORS = [
+  ['red', '#D6336C'], ['orange', '#D97706'], ['green', '#6B8E23'],
+  ['purple', '#8B5CF6'], ['blue', '#3B6EF5'], ['gray', '#8B6F4E'],
+];
+const lifeColorHex = (c) => {
+  if (!c) return LIFE_COLORS[5][1];
+  if (/^#/.test(c)) return c; // 自定义 hex
+  return (LIFE_COLORS.find((x) => x[0] === c) || LIFE_COLORS[5])[1];
+};
+
+function renderLifeCatCard() {
+  const list = state.lifeCategories || [];
+  const rows = list.map((x, i, arr) => `
+    <div class="dict-row" data-lcid="${x.id}">
+      <span class="dict-idx">${i + 1}</span>
+      <span class="life-cat-dot" style="background:${lifeColorHex(x.color)}"></span>
+      <span class="dict-value" title="${esc(x.name)}">${esc(x.name)}</span>
+      <div class="dict-actions">
+        <button class="dict-btn" data-lcedit="${x.id}" title="修改">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="dict-btn dict-btn-del" data-lcdel="${x.id}" title="删除">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </div>
+  `).join('');
+  const body = rows || `<div class="dict-empty">暂无分类，下面添加第一个</div>`;
+  return `
+    <section class="dict-card card">
+      <header class="dict-card-head">
+        <div class="dict-card-title">
+          <h3>事件分类</h3>
+          <span class="dict-count">${list.length} 项</span>
+        </div>
+        <p class="dict-card-hint">超级日历的快速筛选标签，支持自定义颜色</p>
+      </header>
+      <div class="dict-list">${body}</div>
+      <footer class="dict-card-foot">
+        <input class="input" id="lifeCatAdd" placeholder="新增分类名，回车添加" enterkeyhint="done">
+        <button class="btn btn-primary btn-sm" id="lifeCatAddBtn">添加</button>
+      </footer>
+    </section>
+  `;
+}
+
 function renderDict(el) {
   el.innerHTML = `
     <div class="section-title">
-      <h2>字典设置</h2>
+      <h2>工作区字典</h2>
       <span class="subtitle">在这里增删、排序的值会立即同步到所有下拉框、筛选项、导入模板</span>
     </div>
     <div class="dict-cats">
@@ -330,6 +378,14 @@ function renderDict(el) {
           </section>
         `;
       }).join('')}
+    </div>
+
+    <div class="section-title" style="margin-top:24px">
+      <h2>生活区字典</h2>
+      <span class="subtitle">超级日历的事件分类，仅此处维护的分类会显示为快速筛选标签；事件表单里临时输入的自定义分类为一次性使用</span>
+    </div>
+    <div class="dict-cats">
+      ${renderLifeCatCard()}
     </div>
   `;
 
@@ -409,6 +465,71 @@ function renderDict(el) {
   el.querySelectorAll('[data-adddict]').forEach((b) => b.addEventListener('click', () => add(b.dataset.adddict)));
   el.querySelectorAll('[data-addinput]').forEach((inp) => inp.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') add(e.target.dataset.addinput);
+  }));
+
+  // —— 生活区字典：事件分类 ——
+  const reloadLifeCats = async () => { state.lifeCategories = (await api('/api/life-categories')).items || []; };
+  const addLifeCat = async () => {
+    const inp = el.querySelector('#lifeCatAdd');
+    const v = (inp.value || '').trim();
+    if (!v) return;
+    try {
+      await api('/api/life-categories', { method: 'POST', body: { name: v } });
+      await reloadLifeCats(); toast('已添加'); reload();
+    } catch (e) { err(e.message); }
+  };
+  const addBtn = el.querySelector('#lifeCatAddBtn');
+  if (addBtn) addBtn.addEventListener('click', addLifeCat);
+  const addInp = el.querySelector('#lifeCatAdd');
+  if (addInp) addInp.addEventListener('keydown', (e) => { if (e.key === 'Enter') addLifeCat(); });
+
+  el.querySelectorAll('[data-lcdel]').forEach((b) => b.addEventListener('click', async () => {
+    if (!await confirmDialog({ message: '删除该分类？已有事件不受影响' })) return;
+    await api(`/api/life-categories/${b.dataset.lcdel}`, { method: 'DELETE' });
+    await reloadLifeCats(); toast('已删除'); reload();
+  }));
+
+  el.querySelectorAll('[data-lcedit]').forEach((b) => b.addEventListener('click', () => {
+    const item = (state.lifeCategories || []).find((x) => x.id === Number(b.dataset.lcedit));
+    if (!item) return;
+    const curHex = lifeColorHex(item.color);
+    const presetHtml = LIFE_COLORS.map(([key, hex]) =>
+      `<span class="lc-swatch" data-lccolor="${hex}" style="background:${hex};${curHex === hex ? 'outline:2px solid var(--primary);outline-offset:1px' : ''}" title="${key}"></span>`).join('');
+    let bodyEl = null;
+    openModal({
+      title: '修改分类',
+      body: `<div class="form-row"><label>名称 <span class="req">*</span></label><input id="lcName" class="input" value="${esc(item.name)}" maxlength="20"></div>
+             <div class="form-row"><label>颜色</label>
+               <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+                 ${presetHtml}
+                 <input type="color" id="lcColor" value="${curHex}" style="width:36px;height:32px;border:1px solid var(--border);border-radius:6px;background:none;cursor:pointer;padding:2px">
+                 <span id="lcColorVal" style="font-size:12px;color:var(--text-3);font-family:monospace">${curHex}</span>
+               </div>
+             </div>`,
+      onMount: (el) => {
+        bodyEl = el;
+        const picker = el.querySelector('#lcColor');
+        const val = el.querySelector('#lcColorVal');
+        const swatches = el.querySelectorAll('.lc-swatch');
+        const syncSwatches = (hex) => {
+          swatches.forEach((s) => {
+            s.style.outline = s.dataset.lccolor === hex ? '2px solid var(--primary)' : 'none';
+            s.style.outlineOffset = s.dataset.lccolor === hex ? '1px' : '0';
+          });
+        };
+        picker.addEventListener('input', () => { val.textContent = picker.value; syncSwatches(''); });
+        swatches.forEach((s) => s.addEventListener('click', () => { picker.value = s.dataset.lccolor; val.textContent = s.dataset.lccolor; syncSwatches(s.dataset.lccolor); }));
+      },
+      footer: [{ text: '取消', class: '' }, { text: '保存', class: 'btn-primary', onClick: async (close) => {
+        const v = bodyEl.querySelector('#lcName').value.trim();
+        const color = bodyEl.querySelector('#lcColor').value;
+        if (!v) { err('名称不能为空'); return; }
+        try {
+          await api(`/api/life-categories/${item.id}`, { method: 'PATCH', body: { name: v, color } });
+          close(); await reloadLifeCats(); toast('已保存'); reload();
+        } catch (e) { err(e.message); }
+      } }],
+    });
   }));
 }
 

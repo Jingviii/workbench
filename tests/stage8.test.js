@@ -277,10 +277,10 @@ test('分类：预置 4 类 + 自定义新增/删除 + 自动登记', async () =
   await app.close();
 });
 
-test('分类校验：非法分类自动登记为自定义', async () => {
+test('分类校验：自定义分类不自动登记（一次性使用）', async () => {
   const { app, cookie } = await setup();
 
-  // 直接建事件用一个全新分类 → 应自动登记
+  // 直接建事件用一个全新分类 → 不应自动登记到字典
   const today = dt.today();
   const r = await app.inject({
     method: 'POST', url: '/api/life-events', headers: H(cookie),
@@ -289,7 +289,7 @@ test('分类校验：非法分类自动登记为自定义', async () => {
   console.log('DEBUG create:', r.statusCode, JSON.stringify(r.json()));
 
   const cats = (await app.inject({ method: 'GET', url: '/api/life-categories', headers: H(cookie) })).json().items;
-  assert.ok(cats.some((c) => c.name === '开标日'), '新分类应被自动登记');
+  assert.ok(!cats.some((c) => c.name === '开标日'), '自定义分类不应自动登记到字典');
 
   // 空分类 → 400
   const bad = await app.inject({

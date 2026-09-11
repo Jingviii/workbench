@@ -114,54 +114,78 @@ export function render(viewEl) {
   })();
 
   // 超级日历·即将到来的生活事件
-  const lifeColorBadge = { red: 'badge red', orange: 'badge orange', green: 'badge green', purple: 'badge gray', blue: 'badge gray', gray: 'badge gray' };
+  const CAT_COLOR = { red: '#C92A2A', orange: '#D97706', green: '#6B8E23', purple: '#8B5CF6', blue: '#3B6EF5', gray: '#8B6F4E' };
+  const catColor = (c) => {
+    if (!c) return CAT_COLOR.blue;
+    if (/^#/.test(c)) return c;
+    return CAT_COLOR[c] || CAT_COLOR.blue;
+  };
   const REP_LABEL = { daily: '每日', weekday: '工作日', weekend: '周末', weekly: '每周', monthly: '每月', yearly: '每年' };
-  const lifeHtml = (h.lifeUpcoming || []).map((e) => {
+  const lifeItems = (h.lifeUpcoming || []);
+  const lifeHtml = lifeItems.length ? lifeItems.map((e) => {
     const leftText = e.days_left === 0 ? '今天' : `还有 ${e.days_left} 天`;
-    const leftCls = e.days_left === 0 ? 'badge red' : (e.days_left <= 3 ? 'badge orange' : 'badge gray');
+    const leftCls = e.days_left === 0 ? 'red' : (e.days_left <= 3 ? 'orange' : 'gray');
     const typeLabel = REP_LABEL[e.repeat_mode] || '倒计时';
     const isRepeat = e.repeat_mode && e.repeat_mode !== 'none';
-    return `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border-hair)">
-      <span class="badge gray">${typeLabel}</span>
-      <span class="${lifeColorBadge[e.color || 'gray']}">${esc(e.category)}</span>
-      <span style="flex:1;font-weight:600">${esc(e.title)}</span>
-      <span style="color:var(--text-3);font-size:12px">${isRepeat ? '下次 ' : ''}${esc(e.next_date.slice(5))}</span>
-      <span class="${leftCls}">${leftText}</span>
+    const cc = catColor(e.color);
+    return `<div class="lif-row">
+      <div class="lif-cat-bar" style="background:${cc}"></div>
+      <div class="lif-r-main">
+        <div class="lif-r-title">${esc(e.title)}<span class="badge gray">${typeLabel}</span></div>
+        <div class="lif-r-meta"><span class="lif-trip-tag" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:${cc};background:${cc}1A;border:1px solid ${cc}33;border-radius:20px;padding:1px 7px">${esc(e.category)}</span>${isRepeat ? '下次 ' : ''}${esc(e.next_date.slice(5))}</div>
+      </div>
+      <span class="badge ${leftCls}" style="flex:none">${leftText}</span>
     </div>`;
-  }).join('') || `<div class="empty" style="padding:12px">暂无即将到来的事件</div>`;
+  }).join('') : `<div class="lif-empty"><b>暂无即将到来的事件</b></div>`;
 
   // —— 生活区数据 ——
   const fit = state.fitnessOverview || {};
   const leisureOv = state.leisureOverview || { next_trips: [], active_rewards: [] };
   const doneCount = fit.done_count || 0, totalCount = fit.plans_total || 0, weekDone = fit.week_done || 0;
   const undoneNames = (fit.today_todo || []).map((p) => p.name);
+  const doneNames = (fit.today_done || []).map((p) => p.name);
   const actRewards = leisureOv.active_rewards || [];
-  const nextTrip = (leisureOv.next_trips || [])[0];
+  const nextTrips = leisureOv.next_trips || [];
 
   const fitCard = `
     <div class="card" style="margin:0">
       <div class="card-head"><h2>健身打卡</h2><a class="link" href="#/fitness">去健身</a></div>
       ${totalCount
-        ? `<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:4px"><span style="font-size:30px;font-weight:700">${doneCount}<span style="font-size:14px;color:var(--text-3)">/${totalCount}</span></span><span style="color:var(--text-3);font-size:12px">今日已打卡</span></div>
-           <div style="font-size:12px;color:var(--text-2)">${undoneNames.length ? `未完成：${esc(undoneNames.join('、'))}` : '全部完成，棒！'}<span style="color:var(--text-3);margin-left:6px">本周打卡 ${weekDone} 天</span></div>`
-        : `<div class="empty" style="padding:14px">暂无健身计划</div>`}
+        ? `<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:8px;padding:0 4px"><span style="font-size:30px;font-weight:800;color:var(--green)">${doneCount}<span style="font-size:14px;color:var(--text-3)">/${totalCount}</span></span><span style="color:var(--text-3);font-size:12px">今日已打卡</span><span style="margin-left:auto;color:var(--text-3);font-size:12px">本周 ${weekDone} 天</span></div>
+           ${doneNames.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px">${doneNames.map((n) => `<span style="display:inline-flex;align-items:center;gap:3px;background:var(--green);color:#fff;font-size:11px;font-weight:700;border-radius:12px;padding:2px 9px">✓ ${esc(n)}</span>`).join('')}</div>` : ''}
+           ${undoneNames.length ? `<div style="font-size:12px;color:var(--text-2)">未完成：${esc(undoneNames.join('、'))}</div>` : '<div style="font-size:12px;color:var(--green);font-weight:700">全部完成，棒！</div>'}`
+        : `<div class="lif-empty"><b>暂无健身计划</b></div>`}
     </div>`;
 
   const tripCard = `
     <div class="card" style="margin:0">
       <div class="card-head"><h2>出游计划</h2><a class="link" href="#/leisure">去休闲</a></div>
-      ${nextTrip
-        ? `<div style="font-weight:600">${esc(nextTrip.title)}</div>
-           <div style="margin-top:6px"><span class="badge blue">${md(nextTrip.plan_date)} · ${nextTrip.days === 0 ? '就是今天' : `还有 ${nextTrip.days} 天`}</span></div>`
-        : `<div class="empty" style="padding:14px">暂无出游安排</div>`}
+      ${nextTrips.length
+        ? nextTrips.map((t) => `<div class="lif-row">
+            <div class="lif-cat-bar" style="background:var(--blue)"></div>
+            <div class="lif-r-main">
+              <div class="lif-r-title">${esc(t.title)}</div>
+              <div class="lif-r-meta">${md(t.plan_date)} · ${t.days === 0 ? '就是今天' : `还有 ${t.days} 天`}</div>
+            </div>
+          </div>`).join('')
+        : `<div class="lif-empty"><b>暂无出游安排</b></div>`}
     </div>`;
 
+  const RW_COLORS = ['#D6336C', '#6B8E23', '#3B6EF5', '#D97706'];
   const rewardCard = `
     <div class="card" style="margin:0">
       <div class="card-head"><h2>奖励计划</h2><a class="link" href="#/leisure">去休闲</a></div>
       ${actRewards.length
-        ? actRewards.slice(0, 2).map((r) => `<div style="display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border-hair)"><span style="flex:1;min-width:0">${esc(r.condition_txt)}</span><span class="badge orange">${esc(r.reward)}</span></div>`).join('')
-        : `<div class="empty" style="padding:14px">暂无进行中的奖励</div>`}
+        ? actRewards.map((r, i) => {
+            const c = RW_COLORS[i % RW_COLORS.length];
+            return `<div class="lif-row">
+              <div class="lif-cat-bar" style="background:${c}"></div>
+              <div class="lif-r-main">
+                <div class="lif-r-title" style="font-size:12.5px"><span style="font-weight:700">${esc(r.condition_txt)}</span><span style="color:var(--text-3)">→</span><span class="badge soft">${esc(r.reward)}</span></div>
+              </div>
+            </div>`;
+          }).join('')
+        : `<div class="lif-empty"><b>暂无进行中的奖励</b></div>`}
     </div>`;
 
   const lifeCard = `
@@ -199,16 +223,17 @@ export function render(viewEl) {
     </div>
 
     <div class="card">
+      <div class="card-head"><h2>快速备忘</h2></div>
+      <input id="noteInput" class="input" placeholder="想到什么记一下…" maxlength="500">
+      <div id="noteList" style="margin-top:10px"></div>
+    </div>
+
+    <div class="card">
       <div class="card-head"><h2>最近更新</h2></div>
       ${recentHtml}
     </div>
 
     <div class="section-divider"><span class="section-tag">生活</span></div>
-    <div class="card">
-      <div class="card-head"><h2>快速备忘</h2></div>
-      <input id="noteInput" class="input" placeholder="想到什么记一下…" maxlength="500">
-      <div id="noteList" style="margin-top:10px"></div>
-    </div>
     <div class="grid grid-2" style="margin-bottom:18px">
       ${lifeCard}
       ${fitCard}
@@ -240,19 +265,66 @@ export function render(viewEl) {
 
   // 备忘
   const noteList = viewEl.querySelector('#noteList');
+  let editingNoteId = null;
   const renderNotes = () => {
-    noteList.innerHTML = (state.homeNotes || []).map((n) =>
-      `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--border)">
-        <span>${esc(n.content)}<span style="color:var(--text-3);font-size:12px;margin-left:8px">${esc(String(n.created_at).slice(5, 16))}</span></span>
-        <button class="icon-btn" data-delnote="${n.id}" title="删除"></button>
-      </div>`).join('') || `<div class="empty" style="padding:8px">暂无备忘</div>`;
-    noteList.querySelectorAll('[data-delnote]').forEach((b) => {
-      b.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>`;
-      b.addEventListener('click', async () => {
-        await api(`/api/notes/${b.dataset.delnote}`, { method: 'DELETE' });
-        await loadNotes(); renderNotes();
+    const PENCIL = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z"/></svg>`;
+    const TRASH = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>`;
+    const CHECK = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12l5 5L20 7"/></svg>`;
+    const X = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
+    noteList.innerHTML = (state.homeNotes || []).map((n) => {
+      const isEditing = editingNoteId === n.id;
+      if (isEditing) {
+        return `<div class="lif-row" style="flex-wrap:wrap">
+          <input class="input lif-note-edit" data-noteinput="${n.id}" value="${esc(n.content)}" maxlength="500" style="flex:1;min-width:0">
+          <div class="lif-r-ops" style="opacity:1">
+            <button class="icon-btn" data-savenote="${n.id}" title="保存" style="color:var(--green)">${CHECK}</button>
+            <button class="icon-btn" data-cancelnote="${n.id}" title="取消">${X}</button>
+          </div>
+        </div>`;
+      }
+      return `<div class="lif-row">
+        <div class="lif-r-main">
+          <div class="lif-r-title" style="font-size:13px;font-weight:600">${esc(n.content)}</div>
+          <div class="lif-r-meta">${esc(String(n.created_at).slice(5, 16))}</div>
+        </div>
+        <div class="lif-r-ops">
+          <button class="icon-btn" data-editnote="${n.id}" title="编辑">${PENCIL}</button>
+          <button class="icon-btn icon-del" data-delnote="${n.id}" title="删除">${TRASH}</button>
+        </div>
+      </div>`;
+    }).join('') || `<div class="lif-empty"><b>暂无备忘</b>输入内容回车添加</div>`;
+
+    noteList.querySelectorAll('[data-editnote]').forEach((b) => b.addEventListener('click', () => {
+      editingNoteId = Number(b.dataset.editnote); renderNotes();
+      const inp = noteList.querySelector(`[data-noteinput="${editingNoteId}"]`);
+      if (inp) { inp.focus(); inp.select(); }
+    }));
+
+    noteList.querySelectorAll('[data-savenote]').forEach((b) => b.addEventListener('click', async () => {
+      const id = Number(b.dataset.savenote);
+      const inp = noteList.querySelector(`[data-noteinput="${id}"]`);
+      const c = (inp.value || '').trim();
+      if (!c) { toast('内容不能为空'); return; }
+      await api(`/api/notes/${id}`, { method: 'PUT', body: { content: c } });
+      editingNoteId = null;
+      await loadNotes(); renderNotes();
+    }));
+
+    noteList.querySelectorAll('[data-cancelnote]').forEach((b) => b.addEventListener('click', () => {
+      editingNoteId = null; renderNotes();
+    }));
+
+    noteList.querySelectorAll('.lif-note-edit').forEach((inp) => {
+      inp.addEventListener('keydown', async (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); noteList.querySelector(`[data-savenote="${inp.dataset.noteinput}"]`)?.click(); }
+        if (e.key === 'Escape') { editingNoteId = null; renderNotes(); }
       });
     });
+
+    noteList.querySelectorAll('[data-delnote]').forEach((b) => b.addEventListener('click', async () => {
+      await api(`/api/notes/${b.dataset.delnote}`, { method: 'DELETE' });
+      await loadNotes(); renderNotes();
+    }));
   };
   const loadNotes = async () => { state.homeNotes = (await api('/api/notes')).items; };
   loadNotes().then(renderNotes);
