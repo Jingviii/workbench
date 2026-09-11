@@ -95,7 +95,7 @@ const injectStyle = () => {
 .lif-cal-cell{min-height:86px;min-width:0;border:1px solid var(--border-hair);border-radius:9px;background:var(--card-2);padding:4px 5px;display:flex;flex-direction:column;gap:2px;cursor:pointer;transition:all .12s}
 .lif-cal-cell:hover{border-color:var(--border-strong);background:var(--card-hover)}
 .lif-cal-cell.out{background:transparent;border-color:transparent;cursor:default}
-.lif-cal-cell.today{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary);background:#FFF5F9}
+.lif-cal-cell.today{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary);background:var(--primary-soft)}
 .lif-cal-cell.sel{border-color:var(--primary-dark);box-shadow:inset 0 0 0 2px var(--primary)}
 .lif-cal-num{font-size:11.5px;font-weight:800;color:var(--text-2)}
 .lif-cal-cell.today .lif-cal-num{color:var(--primary)}

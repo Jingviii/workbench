@@ -137,7 +137,7 @@ const routes = async (app) => {
     if (/^\d{4}-\d{2}$/.test(ym)) { y = Number(ym.slice(0, 4)); m = Number(ym.slice(5)); }
     else { const t = new Date(); y = t.getFullYear(); m = t.getMonth() + 1; }
     const plans = app.db.prepare(`SELECT id,name,color,repeat_type,weekdays,interval_days,start_date FROM fitness_plans WHERE archived=0 AND deleted_at IS NULL ORDER BY sort_order,id`).all();
-    const checkins = app.db.prepare(`SELECT plan_id,checkin_date FROM fitness_checkins WHERE checkin_date LIKE ?`).all(`${y}-${String(m).padStart(2, '0')}-%`);
+    const checkins = app.db.prepare(`SELECT id,plan_id,checkin_date FROM fitness_checkins WHERE checkin_date LIKE ?`).all(`${y}-${String(m).padStart(2, '0')}-%`);
     return { year: y, month: m, today, plans, checkins, bmi: latestBody(app.db) };
   });
 

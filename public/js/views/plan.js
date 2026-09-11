@@ -65,6 +65,12 @@ export function ensureStyle() {
 .sch-view .btn-new{display:inline-flex;align-items:center;gap:6px;border:var(--border-w) solid var(--border);background:var(--primary);color:#fff;border-radius:var(--radius);padding:8px 16px;font-size:13.5px;font-weight:600;font-family:inherit;cursor:pointer;transition:all .15s ease;box-shadow:var(--shadow-1);flex:none}
 .sch-view .btn-new:hover{background:var(--primary-dark);transform:translate(-1px,-1px);box-shadow:var(--shadow)}
 .sch-view .btn-new svg{width:15px;height:15px}
+.lif-page-head{display:flex;align-items:center;gap:14px;margin-bottom:16px;flex-wrap:wrap}
+.lif-page-ic{width:46px;height:46px;border-radius:13px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:none}
+.lif-page-tit{font-size:21px;font-weight:800;letter-spacing:.3px;line-height:1.25}
+.lif-page-desc{font-size:12.5px;color:var(--text-3);margin-top:3px}
+.lif-page-desc b{font-weight:800;color:var(--primary)}
+.lif-page-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
 .sch-view .panel{background:var(--card);border:var(--border-w) solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-1);padding:20px 22px;margin-bottom:18px}
 .sch-view .panel-head{display:flex;align-items:baseline;gap:14px;margin-bottom:16px;flex-wrap:wrap}
 .sch-view .panel-head .panel-meta{margin-left:auto;font-size:12.5px;color:var(--ink-3)}
@@ -354,6 +360,7 @@ const I = {
   chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>',
   clock: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 1.8"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg>',
 };
 
 /* ---------- 渲染主入口 ---------- */
@@ -366,12 +373,16 @@ export function render(viewEl) {
 
   viewEl.innerHTML = `
   <div class="sch-view">
-    <header class="topbar">
-      <div class="today-head">
-        <h1 class="today-title">${m}月${d}日 <span class="week">${wn}</span> <span class="today-meta">今日共 <b id="sch-metaCount">${td.length}</b> 项安排</span></h1>
-      </div>
-      <button class="btn-new" id="sch-btnNew">${I.plus}新建日程</button>
-    </header>
+  <div class="lif-page-head">
+    <div class="lif-page-ic">${I.cal}</div>
+    <div>
+      <div class="lif-page-tit">日程计划</div>
+      <div class="lif-page-desc">${m}月${d}日 ${wn} · 今日共 <b id="sch-metaCount">${td.length}</b> 项安排</div>
+    </div>
+    <div class="lif-page-actions">
+      <button class="btn btn-primary" id="sch-btnNew">${I.plus}新建日程</button>
+    </div>
+  </div>
 
     <section class="panel" id="sch-todayPanel">
       <div class="panel-head">
