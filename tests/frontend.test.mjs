@@ -19,7 +19,10 @@ const P = (p) => pathToFileURL(path.join(here, '..', p)).href;
 globalThis.window = { __zj: { refreshAll: () => {} }, scrollTo: () => {} };
 globalThis.document = {
   getElementById: () => null,
-  createElement: () => ({ appendChild() {}, remove() {} }),
+  // 必须返回"方法完整"的元素桩：富文本编辑器（components/wysiwyg.js）会给新建的
+  // 工具栏按钮绑 mousedown/click。只给 appendChild/remove 会抛
+  // "addEventListener is not a function"，让项目详情渲染中断（连带 4 项冒烟测试失败）。
+  createElement: () => fakeEl(),
   addEventListener: () => {},
   body: { appendChild() {}, removeChild() {} },
 };
@@ -80,6 +83,9 @@ function fakeEl() {
     remove: () => {},
     click: () => {},
     closest: () => fakeEl(),
+    focus: () => {},
+    setAttribute: () => {},
+    removeAttribute: () => {},
   };
 }
 const innerOf = (el, sel) => el.querySelector(sel).innerHTML;
@@ -427,9 +433,10 @@ test('费用台账：坏账项目在此呈现且可筛选（需求1/2h）', () =
   assert.ok(h2.includes('坏账项目'), '坏账台账页显示坏账项目');
 });
 
-test('造价数据：编制类只显示编制金额，审核类才显示核减额/核减率', () => {
+test('造价数据：编制类与审核类各自显示对应字段，核减额/核减率两类都展示', () => {
   state.dicts = {};
-  // 结算编制 → 只有编制金额
+  // 结算编制 → 编制造价 + 审定造价 + 被核减额/率
+  // （PRD FR-DET-02：核减额、核减率、单方造价、剩余天数均自动计算并展示，未按类型区分）
   const prep = { ...sampleDetail(), project: { ...sampleDetail().project, project_type: '结算编制' } };
   state.currentProject = prep;
   const el1 = fakeEl();
@@ -437,8 +444,8 @@ test('造价数据：编制类只显示编制金额，审核类才显示核减�
   const b1 = innerOf(el1, '#tabBody');
   assert.ok(b1.includes('编制造价'), '编制类应显示「编制造价」');
   assert.ok(b1.includes('审定造价'), '编制类也显示审定造价（对方审核）');
-  assert.ok(!b1.includes('核减额'), '编制类不应显示核减额');
-  assert.ok(!b1.includes('核减率'), '编制类不应显示核减率');
+  assert.ok(b1.includes('被核减额'), '编制类也显示被核减额（FR-DET-02）');
+  assert.ok(b1.includes('被核减率'), '编制类也显示被核减率（FR-DET-02）');
   assert.ok(!b1.includes('送审造价'), '编制类不应出现「送审造价」字样');
 
   // 结算审核 → 送审/审定/核减额/核减率全显示

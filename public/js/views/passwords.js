@@ -6,6 +6,7 @@ import { state } from '../state.js';
 import { esc } from '../util/dom.js';
 import { toast } from '../components/toast.js';
 import { openModal, confirmDialog } from '../components/modal.js';
+import { icon } from '../icons.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
@@ -23,7 +24,6 @@ const reload = async () => { await load(); refresh(); };
 function render() {
   const viewEl = document.getElementById('view');
   if (!viewEl) return;
-  injectStyle();
   const items = state.passwords || [];
   const cats = state.pwCats || [];
   const filtered = items.filter((p) => {
@@ -44,7 +44,7 @@ function render() {
     <div class="lif-page-head">
       <div class="lif-page-ic">🔐</div>
       <div><div class="lif-page-tit">密码管理</div><div class="lif-page-desc">集中管理账号密码 · 分类分组 · 一键复制</div></div>
-      <button class="btn btn-primary btn-sm" id="pwNew" style="margin-left:auto">＋ 新增密码</button>
+      <button class="btn btn-primary btn-sm ml-auto" id="pwNew">${icon('plus', { size: 15, stroke: 2 })}新增密码</button>
     </div>
     <div class="pw-cats">
       ${['全部', ...cats].map((c) => `<span class="pw-cat ${pwCat === c ? 'active' : ''}" data-pw-cat="${esc(c)}">${esc(c)}</span>`).join('')}
@@ -148,7 +148,7 @@ function openPwModal(p) {
       <div class="pw-form-accs" id="pwf-accs">
         ${accounts.map((a, i) => accRow(a, i)).join('')}
       </div>
-      <button class="btn btn-sm" id="pwf-add-acc" style="margin-top:8px">＋ 添加账号</button>
+      <button class="btn btn-sm mt-8" id="pwf-add-acc">＋ 添加账号</button>
     </div>`;
   openModal({
     title: p ? '编辑密码' : '新增密码',
@@ -214,53 +214,7 @@ async function savePw(p) {
 }
 
 // ---------- 样式 ----------
-function injectStyle() {
-  if (document.getElementById('wk-pw-style')) return;
-  const css = `
-  .lif-page-head{display:flex;align-items:center;gap:14px;margin-bottom:16px;flex-wrap:wrap}
-  .lif-page-ic{width:46px;height:46px;border-radius:13px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:none;font-size:24px}
-  .lif-page-tit{font-size:21px;font-weight:800;letter-spacing:.3px;line-height:1.25}
-  .lif-page-desc{font-size:12.5px;color:var(--text-3);margin-top:3px}
-  .lif-empty{padding:32px;text-align:center;color:var(--text-3)}
-  .pw-cats{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-  .pw-cat{padding:5px 14px;border-radius:16px;background:var(--gray-bg);font-size:13px;cursor:pointer}
-  .pw-cat.active{background:var(--primary);color:#fff}
-  .pw-grid{display:grid;grid-template-columns:320px 1fr;gap:16px}
-  .pw-list{display:flex;flex-direction:column}
-  .pw-search{margin-bottom:10px}
-  .pw-list-body{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
-  .pw-card{display:flex;align-items:center;gap:12px;padding:10px;border:1px solid var(--border);border-radius:8px;cursor:pointer}
-  .pw-card:hover{border-color:var(--primary)}
-  .pw-card.active{border-color:var(--primary);background:var(--primary-soft)}
-  .pw-card-ic{width:36px;height:36px;border-radius:50%;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0}
-  .pw-card-name{font-weight:600;font-size:14px}
-  .pw-card-sub{font-size:12px;color:var(--text-3);margin-top:2px}
-  .pw-detail{border:1px solid var(--border);border-radius:8px;padding:20px;min-height:500px}
-  .pw-d-head{display:flex;gap:14px;align-items:center;margin-bottom:16px}
-  .pw-d-ic{width:54px;height:54px;border-radius:12px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;flex-shrink:0}
-  .pw-d-name{font-size:20px;font-weight:700}
-  .pw-d-url{font-size:13px;color:var(--primary);margin-top:2px}
-  .pw-d-meta{font-size:12px;color:var(--text-3);margin-top:2px}
-  .pw-d-remark{background:var(--gray-bg);padding:10px 12px;border-radius:6px;font-size:13px;margin-bottom:16px}
-  .pw-d-title{font-weight:700;margin-bottom:10px}
-  .pw-accounts{display:flex;flex-direction:column;gap:12px}
-  .pw-acc{background:var(--gray-bg);padding:12px;border-radius:8px}
-  .pw-acc-row{display:flex;align-items:center;gap:8px;padding:4px 0}
-  .pw-acc-label{width:54px;font-size:13px;color:var(--text-3);flex-shrink:0}
-  .pw-acc-val{flex:1;font-family:monospace;font-size:14px}
-  .pw-acc-pw{letter-spacing:2px}
-  .pw-form{display:flex;flex-direction:column;gap:10px}
-  .pw-form label{font-size:13px;font-weight:600}
-  .pw-form .pw-acc-row{display:flex;gap:8px;margin-bottom:8px}
-  .pw-form .pw-acc-label{width:auto}
-  .pw-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--text-3);gap:12px;min-height:400px}
-  .pw-empty-ic{font-size:48px}
-  @media(max-width:900px){.pw-grid{grid-template-columns:1fr}}
-  `;
-  const style = document.createElement('style');
-  style.id = 'wk-pw-style';
-  style.textContent = css;
-  (document.head || document.body).appendChild(style);
-}
+// 页面样式已抽到 public/css/pages.css（第 4 批），不再由 JS 注入 <style>
+// 好处：样式可被浏览器正常缓存、抽离时序不再影响优先级、也不会跨页互相覆盖。
 
 export { render };

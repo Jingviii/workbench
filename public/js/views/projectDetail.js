@@ -7,7 +7,7 @@ import { state } from '../state.js';
 import { esc, dash } from '../util/dom.js';
 import { fmt, fmtY } from '../util/money.js';
 import { md } from '../util/date.js';
-import { openModal, confirmDialog } from '../components/modal.js';
+import { openModal, confirmDialog, closeAllModals } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
 import { ensureDicts, options, dict } from '../dicts.js';
 import { markdownToHtml } from '../util/markdown.js';
@@ -140,7 +140,7 @@ export async function load(params) {
 // 弹窗式项目详情（2a）：台账点项目名弹开，可查可改，关闭后留在台账
 export function openDetailModal(id) {
   // 打开前先收起已存在的弹窗，避免堆叠导致要点多次关闭
-  document.querySelectorAll('.modal-mask').forEach((m) => m.remove());
+  closeAllModals();
   openModal({
     title: '项目详情',
     width: '1180px',
@@ -157,8 +157,10 @@ export function openDetailModal(id) {
         catch (e) { wrap.innerHTML = `<div class="empty">渲染失败：${e.message}</div>`; }
       }).catch((e) => { wrap.innerHTML = `<div class="empty">加载失败：${e.message}</div>`; });
     },
-    // 关闭按钮：清掉宿主标记，避免下次数据变更还去画一个已消失的浮层
-    footer: [{ text: '关闭', class: 'btn-primary', onClick: (close) => { selfHost = null; close(); } }],
+    // 宿主标记统一在 onClose 清：不管点「关闭」、✕、遮罩，还是被 closeAllModals 收掉，
+    // 都不会留下指向已消失浮层的 selfHost（否则下次改数据会画到空气里）
+    onClose: () => { selfHost = null; },
+    footer: [{ text: '关闭', class: 'btn-primary', onClick: (close) => close() }],
   });
 }
 
@@ -183,9 +185,9 @@ export function render(viewEl, params) {
           <div style="color:var(--text-3);font-size:12px;margin-top:3px">${esc(dash(p.code))} · ${esc(dash(p.project_type))} · ${esc(dash(p.region))}</div>
         </div>
         <div class="btn-cluster" style="display:flex;gap:8px">
-          <button class="btn sm" data-action="edit">编辑</button>
-          <button class="btn sm" data-action="baddebt">${p.is_bad_debt ? '取消坏账' : '标记坏账'}</button>
-          <button class="btn sm danger" data-action="delete">删除</button>
+          <button class="btn btn-xs" data-action="edit">编辑</button>
+          <button class="btn btn-xs" data-action="baddebt">${p.is_bad_debt ? '取消坏账' : '标记坏账'}</button>
+          <button class="btn btn-xs btn-danger-fill" data-action="delete">删除</button>
         </div>
       </div>
       <div class="detail-tabs">
@@ -225,13 +227,18 @@ export function render(viewEl, params) {
     toast('已更新坏账标记'); reload(p.id);
   });
   viewEl.querySelector('[data-action="delete"]').addEventListener('click', async () => {
-    if (!await confirmDialog({ message: '确定删除该项目？可到「数据与设置 → 回收站」还原' })) return;
+    const ok = await confirmDialog({
+      title: '确认删除？',
+      message: `将删除《${p.name}》并移入回收站，可到「设置与数据 → 回收站」还原。`,
+      okText: '删除',
+    });
+    if (!ok) return;
     await api(`/api/projects/${p.id}`, { method: 'DELETE' });
     const wasModal = !!selfHost;
     selfHost = null;
     if (wasModal) {
       // 弹窗模式：关闭详情弹窗 + 重新加载台账数据并刷新（否则弹窗不关、台账不更新）
-      document.querySelectorAll('.modal-mask').forEach((m) => m.remove());
+      closeAllModals();
       if (window.__zj.navigate) window.__zj.navigate();
     } else {
       // 整页模式：跳回台账，hashchange 触发 navigate 重新加载
@@ -420,7 +427,13 @@ function renderStages(el, p, d) {
     if (s) stageModal(s);
   }));
   el.querySelectorAll('[data-delstage]').forEach((b) => b.addEventListener('click', async () => {
-    if (!await confirmDialog({ message: '删除该节点？' })) return;
+    const s = d.stages.find((x) => x.id === Number(b.dataset.delstage));
+    const ok = await confirmDialog({
+      title: '确认删除？',
+      message: `将删除节点「${s ? s.name : ''}」，删除后不可恢复。`,
+      okText: '删除',
+    });
+    if (!ok) return;
     await api(`/api/stages/${b.dataset.delstage}`, { method: 'DELETE' });
     toast('已删除'); reload(p.id);
   }));
@@ -458,7 +471,7 @@ function renderDocsCore(el, p, d) {
   // 往来记录（含截图缩略图，点击在页内放大预览）
   const corr = d.correspondences.slice(0, 20).map((c) => {
     const imgs = (c.images || []).map((im) =>
-      `<button class="corr-img" type="button" data-img="${im.id}" title="点击预览：${esc(im.file_name)}" style="padding:0;border:none;background:none;cursor:zoom-in">
+      `<button class="corr-img" type="button" data-img="${im.id}" title="点击预览：${esc(im.file_name)}">
          <img src="/api/correspondence-images/${im.id}/raw" loading="lazy" alt="${esc(im.file_name)}"
               style="width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--border);margin:0 6px 6px 0">
        </button>`).join('');
@@ -501,7 +514,7 @@ function renderDocsCore(el, p, d) {
     reload(p.id);
   }));
   el.querySelectorAll('[data-deldoc]').forEach((b) => b.addEventListener('click', async () => {
-    if (!await confirmDialog({ message: '删除这项资料？' })) return;
+    if (!await confirmDialog({ title: '确认删除？', message: '将删除这项资料，删除后不可恢复。', okText: '删除' })) return;
     await api(`/api/docs/${b.dataset.deldoc}`, { method: 'DELETE' });
     toast('已删除'); reload(p.id);
   }));
@@ -597,7 +610,7 @@ function renderDocsCore(el, p, d) {
 
   // 删除往来记录（含其截图）
   el.querySelectorAll('[data-delcorr]').forEach((b) => b.addEventListener('click', async () => {
-    if (!await confirmDialog({ message: '删除这条往来记录？其中的截图也会一并删除。' })) return;
+    if (!await confirmDialog({ title: '确认删除？', message: '将删除这条往来记录，其中的截图也会一并删除。', okText: '删除' })) return;
     await api(`/api/correspondences/${b.dataset.delcorr}`, { method: 'DELETE' });
     toast('已删除'); reload(p.id);
   }));
@@ -739,7 +752,7 @@ function renderContacts(el, p, d) {
     if (c) contactCon(c);
   }));
   el.querySelectorAll('[data-delcon]').forEach((b) => b.addEventListener('click', async () => {
-    if (!await confirmDialog({ message: '删除该联系人？' })) return;
+    if (!await confirmDialog({ title: '确认删除？', message: '将删除该联系人，删除后不可恢复。', okText: '删除' })) return;
     await api(`/api/contacts/${b.dataset.delcon}`, { method: 'DELETE' });
     reload(p.id);
   }));
@@ -794,7 +807,7 @@ function renderHandlers(el, p, d) {
     if (h) handlerHan(h);
   }));
   el.querySelectorAll('[data-delhan]').forEach((b) => b.addEventListener('click', async () => {
-    if (!await confirmDialog({ message: '删除该经办人？' })) return;
+    if (!await confirmDialog({ title: '确认删除？', message: '将删除该经办人，删除后不可恢复。', okText: '删除' })) return;
     await api(`/api/handlers/${b.dataset.delhan}`, { method: 'DELETE' });
     reload(p.id);
   }));
@@ -870,7 +883,7 @@ function renderFeesCore(el, p, d) {
   }));
   // 删除费用（连同其收款流水）
   el.querySelectorAll('[data-delfee]').forEach((b) => b.addEventListener('click', async () => {
-    if (!await confirmDialog({ message: '删除这笔费用？已登记的收款流水也会一并删除。' })) return;
+    if (!await confirmDialog({ title: '确认删除？', message: '将删除这笔费用，已登记的收款流水也会一并删除。', okText: '删除' })) return;
     await api(`/api/fees/${b.dataset.delfee}`, { method: 'DELETE' });
     toast('已删除'); reload(p.id);
   }));
@@ -961,7 +974,7 @@ function renderFeesCore(el, p, d) {
       footer: [{ text: '关闭', class: '' }],
       onMount: (bodyEl, close) => {
         bodyEl.querySelectorAll('[data-delpay]').forEach((x) => x.addEventListener('click', async () => {
-          if (!await confirmDialog({ message: '删除这笔收款？' })) return;
+          if (!await confirmDialog({ title: '确认删除？', message: '将删除这笔收款记录，删除后不可恢复。', okText: '删除' })) return;
           await api(`/api/payments/${x.dataset.delpay}`, { method: 'DELETE' });
           close(); toast('已删除'); reload(p.id);
         }));
@@ -1039,7 +1052,7 @@ function renderAttachments(el, p, d) {
     toast('上传完成'); reload(p.id);
   });
   el.querySelectorAll('[data-attdel]').forEach((b) => b.addEventListener('click', async () => {
-    if (!await confirmDialog({ message: '删除该附件？' })) return;
+    if (!await confirmDialog({ title: '确认删除？', message: '将删除该附件，删除后不可恢复。', okText: '删除' })) return;
     await api(`/api/attachments/${b.dataset.attdel}`, { method: 'DELETE' });
     reload(p.id);
   }));

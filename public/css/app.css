@@ -168,6 +168,10 @@ html[data-mode="dark"] body {
     linear-gradient(90deg, rgba(242,232,213,.03) 1px, transparent 1px);
 }
 .hidden { display: none !important; }
+/* 工具类：只保留通用的几个，用到再加。业务布局不要在这里堆 */
+.flex-none { flex: none; }
+.ml-auto { margin-left: auto; }
+.mt-8 { margin-top: 8px; }
 code, pre, kbd { font-family: var(--font-mono); }
 
 /* 选中文字（品牌色） */
@@ -265,6 +269,10 @@ html[data-mode="dark"] .btn-primary { color: #1F1814; }
 .btn-danger { color: var(--red); }
 .btn-danger:hover { background: var(--red-bg); }
 
+/* 绿色确认按钮（与 btn-danger 对称）：如「已出游」这类已完成态 */
+.btn-ok { color: var(--green); border-color: var(--green); }
+.btn-ok:hover { background: var(--green-bg); }
+
 .btn-ghost { border-color: transparent; background: transparent; color: var(--text-2); box-shadow: none; }
 .btn-ghost:hover { background: var(--secondary); color: var(--text); }
 .btn-ghost:active { transform: none; box-shadow: none; }
@@ -272,10 +280,12 @@ html[data-mode="dark"] .btn-primary { color: #1F1814; }
 .btn-block { width: 100%; }
 .btn:disabled { opacity: .5; cursor: not-allowed; transform: none !important; box-shadow: var(--shadow-1); }
 .btn-sm { min-height: 36px; padding: 0 13px; font-size: 13px; }
-/* 设计稿风格：btn sm（小按钮）和 btn danger（红色实心） */
-.btn.sm { height: 28px; min-height: 28px; padding: 0 10px; font-size: 12px; border-radius: 7px; gap: 4px; box-shadow: none; }
-.btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
-.btn.danger:hover { filter: brightness(1.05); background: var(--red); color: #fff; }
+/* 尺寸只有两档：btn-sm(36px) / btn-xs(28px，表格行内小操作)。
+   2026-09-13 统一：原先这里另有一套点号写法 .btn.sm / .btn.danger，与全站连字符
+   约定冲突（且 .btn.sm 只有 projectDetail 一个按钮组在用），已改名归入下面两个类。 */
+.btn-xs { height: 28px; min-height: 28px; padding: 0 10px; font-size: 12px; border-radius: 7px; gap: 4px; box-shadow: none; }
+.btn-danger-fill { background: var(--red); border-color: var(--red); color: #fff; }
+.btn-danger-fill:hover { filter: brightness(1.05); background: var(--red); color: #fff; }
 
 /* ---- 图标按钮（拟物方角） ---- */
 .icon-btn {
@@ -296,6 +306,9 @@ html[data-mode="dark"] .btn-primary { color: #1F1814; }
 /* 删除类图标标红，与普通操作图标区分 */
 .icon-btn.icon-del { color: var(--red, #d33); }
 .icon-btn.icon-del:hover { background: var(--red-bg, rgba(211,47,47,.1)); color: var(--red, #d33); }
+/* 确认类图标标绿（与 icon-del 对称），如备忘「保存」 */
+.icon-btn.icon-ok { color: var(--green); }
+.icon-btn.icon-ok:hover { background: var(--green-bg); color: var(--green); }
 
 html[data-mode="dark"] .icon-btn:hover { background: var(--secondary); color: var(--text); }
 
@@ -817,6 +830,12 @@ table.table { width: 100%; border-collapse: separate; border-spacing: 0; }
   padding: 10px 18px; font-size: var(--fs-sm);
   border-bottom: 1px solid color-mix(in srgb, var(--red) 30%, transparent);
   font-weight: 500;
+}
+
+/* 往来截图缩略图按钮（原先是把样式写成内联 style，类名却没有定义） */
+.corr-img {
+  padding: 0; border: none; background: none;
+  cursor: zoom-in;
 }
 
 /* ===========================================================

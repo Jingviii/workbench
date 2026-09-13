@@ -73,7 +73,8 @@ test('迁移 v1->v2：新增是否主办字段与往来截图表，且原有数�
 
   // 3) 重新打开 -> 自动迁移到最新版
   db = dbm.open();
-  assert.strictEqual(dbm.schemaVersion(db), 17, '应已迁移到最新版 v17');
+  // 不写死版本号：引用 db 模块导出的目标版本，新增迁移时测试不会因此失效
+  assert.strictEqual(dbm.schemaVersion(db), dbm.LATEST_VERSION, `应已迁移到最新版 v${dbm.LATEST_VERSION}`);
 
   // 列与表都回来
   const cols = db.prepare(`PRAGMA table_info(projects)`).all().map((c) => c.name);

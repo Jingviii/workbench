@@ -1,14 +1,24 @@
 'use strict';
 
-// Modal 弹窗（表单/确认统一用它）
+// Modal 弹窗（表单 / 确认 / 输入统一用它）
+// 三个出口：openModal（自由表单）、confirmDialog（二次确认）、promptDialog（单输入框）
+// 禁止再用浏览器原生 alert / confirm / prompt —— 见 tests/native-dialog.test.js 的防回归断言
 
 import { esc } from '../util/dom.js';
+import { icon } from '../icons.js';
+
+// 当前打开的弹窗 close 函数，供 closeAllModals() 统一关闭
+const activeClosers = new Set();
 
 /**
- * openModal({ title, body(html), onMount(bodyEl), footer: [{text, class, onClick(close)}], width })
- * 返回 close 函数
+ * openModal({ title, body(html), onMount(bodyEl, close), footer: [{text, class, onClick(close)}], width, onClose })
+ * 返回 close 函数。
+ *
+ * 关闭出口唯一：✕ / 点遮罩 / footer 按钮 / 外部调 close，全部收敛到同一个 close，
+ * 所以 onClose 只会触发一次。confirmDialog 与 promptDialog 靠它兜底 resolve，
+ * 避免「用户点弹窗外关闭」时 Promise 永远挂起、调用方 await 卡死。
  */
-export function openModal({ title, body = '', onMount, footer = [], width }) {
+export function openModal({ title, body = '', onMount, footer = [], width, onClose }) {
   const root = document.getElementById('modalRoot');
   const mask = document.createElement('div');
   mask.className = 'modal-mask';
@@ -20,15 +30,23 @@ export function openModal({ title, body = '', onMount, footer = [], width }) {
       <div class="modal-foot"></div>
     </div>`;
   if (width) mask.querySelector('.modal').style.maxWidth = width;
-  // 关闭按钮用 SVG 而非字符（禁止 emoji 当图标）
-  mask.querySelector('[data-close]').innerHTML =
-    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="20" height="20"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
+  // 关闭按钮的图标也走统一图标库（禁止 emoji、也禁止在这里写死 svg）
+  mask.querySelector('[data-close]').innerHTML = icon('close', { size: 20 });
 
   const bodyEl = mask.querySelector('.modal-body');
   bodyEl.innerHTML = body;
   const foot = mask.querySelector('.modal-foot');
 
-  const close = () => mask.remove();
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    activeClosers.delete(close);
+    mask.remove();
+    if (onClose) onClose();
+  };
+  activeClosers.add(close);
+
   // 只在外层空白处"点一下"才关闭；若按下时点在弹窗内、拖到窗外松手，
   // 不当作关闭（避免拖拽/选文字时误关弹窗）
   let downInside = false;
@@ -51,16 +69,77 @@ export function openModal({ title, body = '', onMount, footer = [], width }) {
   return close;
 }
 
+/** 关闭当前所有弹窗（视图切换 / 操作后跳转时用，替代直接 remove DOM 节点） */
+export function closeAllModals() {
+  [...activeClosers].forEach((close) => close());
+}
+
 /** 危险操作二次确认（FR-SET-08 / 恢复 / 清空示例数据） */
 export function confirmDialog({ title = '确认操作', message, danger = true, okText = '确认' }) {
   return new Promise((resolve) => {
+    let settled = false;
+    const done = (val) => { if (!settled) { settled = true; resolve(val); } };
     openModal({
       title,
       body: `<p style="margin:4px 0 0">${esc(message)}</p>`,
       footer: [
-        { text: '取消', class: '', onClick: (close) => { close(); resolve(false); } },
-        { text: okText, class: danger ? 'btn-danger' : 'btn-primary', onClick: (close) => { close(); resolve(true); } },
+        // 先 done 再 close：close 会触发 onClose 里的兜底 done(false)，
+        // settled 保证「先落地的结果」胜出，不会把 true 覆盖回 false
+        { text: '取消', class: '', onClick: (close) => { done(false); close(); } },
+        { text: okText, class: danger ? 'btn-danger' : 'btn-primary', onClick: (close) => { done(true); close(); } },
       ],
+      onClose: () => done(false),
+    });
+  });
+}
+
+/**
+ * 单输入框弹窗：替代浏览器原生 prompt。
+ * 返回 Promise<string|null> —— 确定得到 trim 后的文本；取消 / ✕ / 点遮罩得到 null。
+ * validate(v) 返回非空字符串则拦截提交，并把该文案显示在输入框下方（弹窗不关闭）。
+ */
+export function promptDialog({
+  title = '请输入', label = '', value = '', placeholder = '',
+  okText = '确定', maxlength = 60, validate,
+} = {}) {
+  return new Promise((resolve) => {
+    let inputEl = null;
+    let errEl = null;
+    let settled = false;
+    const done = (val) => { if (!settled) { settled = true; resolve(val); } };
+
+    const trySubmit = (close) => {
+      const v = (inputEl.value || '').trim();
+      if (!v) { errEl.textContent = '不能为空'; inputEl.focus(); return; }
+      const msg = validate ? validate(v) : '';
+      if (msg) { errEl.textContent = msg; inputEl.focus(); return; }
+      done(v);
+      close();
+    };
+
+    openModal({
+      title,
+      body: `<div class="form-row">
+          ${label ? `<label>${esc(label)}</label>` : ''}
+          <input class="input" data-pd-input maxlength="${maxlength}"
+                 value="${esc(value)}" placeholder="${esc(placeholder)}" autocomplete="off">
+        </div>
+        <div data-pd-err style="min-height:18px;font-size:13px;color:var(--red)"></div>`,
+      onMount(bodyEl, close) {
+        inputEl = bodyEl.querySelector('[data-pd-input]');
+        errEl = bodyEl.querySelector('[data-pd-err]');
+        inputEl.focus();
+        inputEl.select();
+        // 回车 = 确定，保留原生 prompt 的肌肉记忆
+        inputEl.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); trySubmit(close); }
+        });
+      },
+      footer: [
+        { text: '取消', class: '', onClick: (close) => { done(null); close(); } },
+        { text: okText, class: 'btn-primary', onClick: (close) => trySubmit(close) },
+      ],
+      onClose: () => done(null),
     });
   });
 }

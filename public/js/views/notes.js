@@ -5,7 +5,8 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc } from '../util/dom.js';
 import { toast } from '../components/toast.js';
-import { confirmDialog } from '../components/modal.js';
+import { confirmDialog, promptDialog } from '../components/modal.js';
+import { icon } from '../icons.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
@@ -90,7 +91,6 @@ function insertMd(textarea, prefix, suffix = '') {
 function render() {
   const viewEl = document.getElementById('view');
   if (!viewEl) return;
-  injectStyle();
   const notes = state.kbNotes || [];
   const cats = state.kbCats || [];
   const filtered = notes.filter((n) => {
@@ -112,7 +112,7 @@ function render() {
         <button class="btn btn-sm" id="ntExport">导出 MD</button>
         <button class="btn btn-sm" id="ntImport">导入 MD</button>
         <input type="file" id="ntImportFile" accept=".md,text/markdown" style="display:none">
-        <button class="btn btn-primary btn-sm" id="ntNew">＋ 新建笔记</button>
+        <button class="btn btn-primary btn-sm" id="ntNew">${icon('plus', { size: 15, stroke: 2 })}新建笔记</button>
       </div>
     </div>
     <div class="nt-cats">
@@ -184,9 +184,9 @@ function bind() {
   if (!v) return;
   // 分类
   v.querySelectorAll('[data-nt-cat]').forEach((s) => s.addEventListener('click', () => { ntCat = s.dataset.ntCat; render(); }));
-  v.querySelector('#ntAddCat')?.addEventListener('click', () => {
-    const name = window.prompt('新建分类名称');
-    if (name && name.trim()) { ntCat = name.trim(); render(); }
+  v.querySelector('#ntAddCat')?.addEventListener('click', async () => {
+    const name = await promptDialog({ title: '新建分类', label: '分类名称', placeholder: '如：计价依据' });
+    if (name) { ntCat = name; render(); }
   });
   // 搜索
   v.querySelector('#ntSearch')?.addEventListener('input', (e) => { ntQ = e.target.value; render(); });
@@ -291,57 +291,7 @@ async function saveNote() {
 }
 
 // ---------- 样式 ----------
-function injectStyle() {
-  if (document.getElementById('wk-notes-style')) return;
-  const css = `
-  .lif-page-head{display:flex;align-items:center;gap:14px;margin-bottom:16px;flex-wrap:wrap}
-  .lif-page-ic{width:46px;height:46px;border-radius:13px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:none;font-size:24px}
-  .lif-page-tit{font-size:21px;font-weight:800;letter-spacing:.3px;line-height:1.25}
-  .lif-page-desc{font-size:12.5px;color:var(--text-3);margin-top:3px}
-  .lif-empty{padding:32px;text-align:center;color:var(--text-3)}
-  .nt-cats{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-  .nt-cat{padding:5px 14px;border-radius:16px;background:var(--gray-bg);font-size:13px;cursor:pointer}
-  .nt-cat.active{background:var(--primary);color:#fff}
-  .nt-cat-add{padding:5px 10px;border-radius:16px;border:1px dashed var(--border);font-size:13px;cursor:pointer;color:var(--text-3)}
-  .nt-layout{display:grid;grid-template-columns:320px 1fr;gap:16px}
-  .nt-list{display:flex;flex-direction:column}
-  .nt-search{margin-bottom:10px}
-  .nt-list-body{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
-  .nt-card{padding:12px;border:1px solid var(--border);border-radius:8px;cursor:pointer}
-  .nt-card:hover{border-color:var(--primary)}
-  .nt-card.active{border-color:var(--primary);background:var(--primary-soft)}
-  .nt-card-tit{font-weight:700;font-size:14px;margin-bottom:4px}
-  .nt-card-excerpt{font-size:12px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .nt-card-meta{font-size:11px;color:var(--text-3);margin-top:4px}
-  .nt-editor{border:1px solid var(--border);border-radius:8px;padding:16px;min-height:500px;display:flex;flex-direction:column}
-  .nt-edit-head{display:flex;gap:10px;margin-bottom:10px}
-  .nt-title-input{flex:1;font-size:18px;font-weight:700}
-  .nt-toolbar{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap}
-  .nt-toolbar button{padding:4px 10px;border:1px solid var(--border);background:var(--bg);border-radius:4px;cursor:pointer;font-size:13px}
-  .nt-toolbar button:hover{background:var(--hover)}
-  .nt-body{flex:1;resize:none;font-family:inherit;min-height:360px;line-height:1.7}
-  .nt-edit-hint{font-size:12px;color:var(--text-3);margin-top:8px}
-  .nt-read-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border)}
-  .nt-read-tit{font-size:20px;font-weight:700}
-  .nt-read-meta{font-size:12px;color:var(--text-3);margin-top:4px}
-  .nt-md{flex:1;overflow-y:auto;line-height:1.8}
-  .nt-md h1{font-size:22px;font-weight:700;margin:16px 0 8px}
-  .nt-md h2{font-size:18px;font-weight:700;margin:14px 0 6px}
-  .nt-md p{margin:6px 0}
-  .nt-md code{background:var(--gray-bg);padding:1px 5px;border-radius:3px;font-family:monospace;font-size:13px}
-  .nt-md blockquote{border-left:3px solid var(--primary);padding-left:12px;color:var(--text-3);margin:8px 0}
-  .md-todo{display:flex;align-items:center;gap:8px;margin:4px 0}
-  .md-todo-box{width:18px;height:18px;border:2px solid var(--primary);border-radius:4px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:12px;color:var(--primary);flex-shrink:0}
-  .md-todo-box.done{background:var(--primary);color:#fff}
-  .md-todo-text.done{text-decoration:line-through;color:var(--text-3)}
-  .nt-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--text-3);gap:12px}
-  .nt-empty-ic{font-size:48px}
-  @media(max-width:900px){.nt-layout{grid-template-columns:1fr}.nt-editor{min-height:400px}}
-  `;
-  const style = document.createElement('style');
-  style.id = 'wk-notes-style';
-  style.textContent = css;
-  (document.head || document.body).appendChild(style);
-}
+// 页面样式已抽到 public/css/pages.css（第 4 批），不再由 JS 注入 <style>
+// 好处：样式可被浏览器正常缓存、抽离时序不再影响优先级、也不会跨页互相覆盖。
 
 export { render };

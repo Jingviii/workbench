@@ -1,5 +1,7 @@
 'use strict';
 
+import { esc } from '../util/dom.js';
+
 // 来源多选筛选面板（项目台账 / 费用台账共用）
 //
 // 两个历史坑，改这里前务必先读：
@@ -169,6 +171,4 @@ export function srcFilterHtml({ names = [], catOf = {}, selected = [] }) {
   </div>`;
 }
 
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
+// HTML 逃逸统一用 util/dom.js 的 esc（第 3 批收敛，本文件原先自带一份等价实现）

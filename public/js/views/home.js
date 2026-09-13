@@ -5,11 +5,12 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc } from '../util/dom.js';
-import { fmtWan, fmtY } from '../util/money.js';
+import { fmtWan } from '../util/money.js';
 import { md } from '../util/date.js';
 import { toast, err } from '../components/toast.js';
 import { openModal, confirmDialog } from '../components/modal.js';
-import { ensureStyle as ensureSchStyle, renderTodayModule, loadFlowRules } from './plan.js';
+import { renderTodayModule, loadFlowRules } from './plan.js';
+import { icon } from '../icons.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 const reload = async () => { await load(); refresh(); };
@@ -40,7 +41,8 @@ function openCustomCardModal(card) {
     { text: '取消', class: '' },
   ];
   if (isEdit) footer.push({ text: '删除', class: 'btn-danger', onClick: async (close) => {
-    if (!await confirmDialog({ message: '删除该卡片？' })) return;
+    const ok = await confirmDialog({ title: '确认删除？', message: '将删除这张数据卡片，删除后不可恢复。', okText: '删除' });
+    if (!ok) return;
     await api(`/api/custom-cards/${card.id}`, { method: 'DELETE' }); close(); toast('已删除'); reload();
   } });
   footer.push({ text: isEdit ? '保存' : '添加', class: 'btn-primary', onClick: async (close) => {
@@ -181,7 +183,7 @@ export function render(viewEl) {
             return `<div class="lif-row">
               <div class="lif-cat-bar" style="background:${c}"></div>
               <div class="lif-r-main">
-                <div class="lif-r-title" style="font-size:12.5px"><span style="font-weight:700">${esc(r.condition_txt)}</span><span style="color:var(--text-3)">→</span><span class="badge soft">${esc(r.reward)}</span></div>
+                <div class="lif-r-title" style="font-size:12.5px"><span style="font-weight:700">${esc(r.condition_txt)}</span><span style="color:var(--text-3)">→</span><span class="badge">${esc(r.reward)}</span></div>
               </div>
             </div>`;
           }).join('')
@@ -196,8 +198,6 @@ export function render(viewEl) {
 
   // 工作区在上，生活区在下
   // 今日计划：直接复用日程计划的今日计划模块
-  ensureSchStyle();
-
   viewEl.innerHTML = `
     <div class="card">
       <div class="card-head"><h2>工作总览</h2><div style="display:flex;gap:8px"><button class="btn btn-sm" id="editCustomBtn">${editMode ? '完成' : '编辑'}</button><button class="btn btn-sm" id="addCustomBtn">＋ 添加自定义</button></div></div>
@@ -240,7 +240,7 @@ export function render(viewEl) {
   if (editBtn) editBtn.addEventListener('click', () => { editMode = !editMode; render(viewEl); });
   viewEl.querySelectorAll('[data-ccdel]').forEach((b) => b.addEventListener('click', async (e) => {
     e.stopPropagation();
-    if (!await confirmDialog({ message: '删除该自定义卡片？' })) return;
+    if (!await confirmDialog({ title: '确认删除？', message: '将删除这张自定义卡片，删除后不可恢复。', okText: '删除' })) return;
     await api(`/api/custom-cards/${b.dataset.ccdel}`, { method: 'DELETE' });
     toast('已删除'); editMode = false; reload();
   }));
@@ -253,17 +253,17 @@ export function render(viewEl) {
   const noteList = viewEl.querySelector('#noteList');
   let editingNoteId = null;
   const renderNotes = () => {
-    const PENCIL = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z"/></svg>`;
-    const TRASH = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>`;
-    const CHECK = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12l5 5L20 7"/></svg>`;
-    const X = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
+    const PENCIL = icon('edit', { size: 15 });
+    const TRASH = icon('trash', { size: 16 });
+    const CHECK = icon('check', { size: 15, stroke: 2 });
+    const X = icon('close', { size: 15, stroke: 2 });
     noteList.innerHTML = (state.homeNotes || []).map((n) => {
       const isEditing = editingNoteId === n.id;
       if (isEditing) {
         return `<div class="lif-row" style="flex-wrap:wrap">
           <input class="input lif-note-edit" data-noteinput="${n.id}" value="${esc(n.content)}" maxlength="500" style="flex:1;min-width:0">
           <div class="lif-r-ops" style="opacity:1">
-            <button class="icon-btn" data-savenote="${n.id}" title="保存" style="color:var(--green)">${CHECK}</button>
+            <button class="icon-btn icon-ok" data-savenote="${n.id}" title="保存">${CHECK}</button>
             <button class="icon-btn" data-cancelnote="${n.id}" title="取消">${X}</button>
           </div>
         </div>`;

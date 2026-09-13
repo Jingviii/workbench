@@ -9,6 +9,10 @@ const config = require('../config.js');
 
 let db = null;
 
+// 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
+// 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
+const LATEST_VERSION = 19;
+
 function dbPath() {
   return path.join(config.dataDir(), 'app.db');
 }
@@ -67,7 +71,7 @@ function ensureBase(db) {
 function migrate(db) {
   ensureBase(db);
   const current = schemaVersion(db);
-  const LATEST = 19;
+  const LATEST = LATEST_VERSION;
   if (current >= LATEST) return { from: current, to: current, migrated: false };
 
   if (current === 0) {
@@ -444,4 +448,4 @@ function openMemory() {
   return mem;
 }
 
-module.exports = { open, reopen, get, close, openMemory, migrate, schemaVersion };
+module.exports = { open, reopen, get, close, openMemory, migrate, schemaVersion, LATEST_VERSION };

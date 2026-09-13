@@ -4,11 +4,10 @@
 
 import { api, download } from '../api.js';
 import { state } from '../state.js';
-import { esc, dash } from '../util/dom.js';
-import { fmt, fmtY } from '../util/money.js';
+import { esc } from '../util/dom.js';
 import { openModal, confirmDialog } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
-import { ensureDicts, options } from '../dicts.js';
+import { ensureDicts } from '../dicts.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
@@ -484,7 +483,7 @@ function renderDict(el) {
   if (addInp) addInp.addEventListener('keydown', (e) => { if (e.key === 'Enter') addLifeCat(); });
 
   el.querySelectorAll('[data-lcdel]').forEach((b) => b.addEventListener('click', async () => {
-    if (!await confirmDialog({ message: '删除该分类？已有事件不受影响' })) return;
+    if (!await confirmDialog({ title: '确认删除？', message: '将删除该分类，已有事件不受影响。', okText: '删除' })) return;
     await api(`/api/life-categories/${b.dataset.lcdel}`, { method: 'DELETE' });
     await reloadLifeCats(); toast('已删除'); reload();
   }));
@@ -728,13 +727,13 @@ function renderRules(el) {
 async function renderRecycle(el) {
   el.innerHTML = `<div class="card">
     <div class="card-head"><h2>回收站（项目，30 天内可还原）</h2>
-      <button class="btn btn-sm btn-danger" id="clearRec" style="display:none">清空回收站</button>
+      <button class="btn btn-sm btn-danger hidden" id="clearRec">清空回收站</button>
     </div>
     <div id="recBody"><div class="empty">加载中…</div></div></div>`;
   const loadRec = async () => {
     const r = await api('/api/projects/recycle');
     const clearBtn = el.querySelector('#clearRec');
-    if (clearBtn) clearBtn.style.display = r.items.length ? '' : 'none';
+    if (clearBtn) clearBtn.classList.toggle('hidden', !r.items.length);
     el.querySelector('#recBody').innerHTML = r.items.map((p) => `
       <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
         <span>${esc(p.name)} <span style="color:var(--text-3);font-size:12px">删除于 ${esc(String(p.deleted_at).slice(0, 16))}</span></span>

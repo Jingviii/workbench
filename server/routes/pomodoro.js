@@ -5,17 +5,21 @@
 // pomodoro_tasks   任务列表
 // pomodoro_history 历史记录（统计图表用）
 
-function today() { return new Date().toISOString().slice(0, 10); }
+const d = require('../lib/date.js');
+
+// 日期口径统一走 lib/date.js 的 today()（本地时间），与全站一致。
+// 原先这里用自己的 new Date().toISOString().slice(0,10)，那是 UTC：
+// 东八区下"今天"的分界点会变成本地 08:00，早上用会把记录算到前一天。
 
 function ensureState(db) {
   const now = new Date().toISOString();
-  const today = now.slice(0, 10);
+  const t = d.today();
   db.prepare(`INSERT OR IGNORE INTO pomodoro_state(id, updated_at) VALUES(1, ?)`).run(now);
   const row = db.prepare(`SELECT * FROM pomodoro_state WHERE id=1`).get();
   // 今日日期为空时初始化
   if (!row.today_date) {
-    db.prepare(`UPDATE pomodoro_state SET today_date=?, updated_at=? WHERE id=1`).run(today, now);
-    row.today_date = today;
+    db.prepare(`UPDATE pomodoro_state SET today_date=?, updated_at=? WHERE id=1`).run(t, now);
+    row.today_date = t;
   }
   return row;
 }
@@ -25,8 +29,8 @@ const routes = async (app) => {
   app.get('/api/pomodoro', async () => {
     const db = app.db;
     const st = ensureState(db);
-    // 跨日重置今日计数
-    const t = today();
+    // 跨日重置今日计数（按本地日期）
+    const t = d.today();
     if (st.today_date !== t) {
       db.prepare(`UPDATE pomodoro_state SET today_count=0, today_date=? WHERE id=1`).run(t);
       st.today_count = 0;
@@ -123,7 +127,7 @@ const routes = async (app) => {
     const mode = b.mode || 'focus';
     const taskId = b.taskId || null;
     const taskTitle = b.taskTitle || null;
-    const t = today();
+    const t = d.today();
     const now = new Date().toISOString();
     const db = app.db;
     const st = ensureState(db);
@@ -144,10 +148,14 @@ const routes = async (app) => {
   app.get('/api/pomodoro/history', async (req) => {
     const days = parseInt(req.query.days, 10) || 7;
     const db = app.db;
+    // ended_at 存的是 UTC ISO 串，必须先用 'localtime' 转成本地日期再分组：
+    // 否则和上面 d.today()（本地）不是一个口径，本地凌晨完成的专注会串到前一天。
+    // 时间窗故意放宽整天数（days 而不是 days-1）：datetime('now','-N days') 是"同一钟点往前 N 天"，
+    // 不放宽的话图表最早那一天会被截掉一大段（实测 UTC+8 下会丢掉本地 00:00–21:42 的全部记录）。
     const rows = db.prepare(
-      `SELECT date(ended_at) as date, COUNT(*) as count, SUM(minutes) as minutes FROM pomodoro_history
+      `SELECT date(ended_at, 'localtime') as date, COUNT(*) as count, SUM(minutes) as minutes FROM pomodoro_history
        WHERE ended_at >= datetime('now', ?) GROUP BY date ORDER BY date`
-    ).all(`-${days - 1} days`);
+    ).all(`-${days} days`);
     return { items: rows };
   });
 };

@@ -55,14 +55,3 @@ export function weekday(s) {
   if (t === null) return '';
   return names[new Date(t).getUTCDay()];
 }
-
-/** 超期/临期文案（PRD 附录 B） */
-export function deadlineBadge(deadline, refDate, isDone) {
-  if (isDone) return { cls: 'badge green', text: '已完成' };
-  if (!deadline) return null;
-  const diff = diffDays(refDate, deadline);
-  if (diff < 0) return { cls: 'badge red', text: `超期 ${-diff} 天` };
-  if (diff === 0) return { cls: 'badge orange', text: '今天到期' };
-  if (diff <= 3) return { cls: 'badge orange', text: `${diff} 天后到期` };
-  return { cls: 'badge', text: `剩余 ${diff} 天` };
-}

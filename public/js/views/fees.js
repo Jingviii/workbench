@@ -7,7 +7,7 @@ import { api } from '../api.js';
 import { srcFilterHtml, bindSrcFilter } from '../components/srcFilter.js';
 import { state } from '../state.js';
 import { esc } from '../util/dom.js';
-import { fmt, fmtCn } from '../util/money.js';
+import { fmt } from '../util/money.js';
 import { toast } from '../components/toast.js';
 import { openDetailModal } from './projectDetail.js';
 import { icon } from '../icons.js';

@@ -61,6 +61,13 @@ function buildApp() {
   });
 
   // 静态资源（手写：零额外依赖，含路径穿越防护；SPA 兜底回首页）
+  //
+  // 缓存策略（2026-09-13 定，取代原先前端手写的 ?v=NNN 版本号）：
+  //   · 业务静态资源 → Cache-Control: no-cache + ETag。
+  //     no-cache 不是"不缓存"，是"可以存本地，但每次使用前必须向服务器验证"；
+  //     配合 ETag 命中即回 304，改了文件下次刷新立刻生效。
+  //   · 入口页 index.html → no-store，因为它引着所有 js/css 的入口，绝不能陈旧。
+  // 前端不再需要 ?v= 版本号，见 tests/asset-cache.test.js 的守门断言。
   app.setNotFoundHandler((req, reply) => {
     const url = (req.raw.url || '/').split('?')[0];
     if (url.startsWith('/api/')) return reply.code(404).send({ error: '接口不存在' });
@@ -70,11 +77,27 @@ function buildApp() {
     const rel = url === '/' ? '/index.html' : url;
     const abs = path.normalize(path.join(PUBLIC_DIR, rel));
     if (!abs.startsWith(PUBLIC_DIR)) return reply.code(403).send({ error: 'Forbidden' });
-    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
-      return reply.type('text/html; charset=utf-8')
-        .send(fs.readFileSync(path.join(PUBLIC_DIR, 'index.html')));
+
+    const indexAbs = path.join(PUBLIC_DIR, 'index.html');
+    let st = null;
+    try { st = fs.statSync(abs); } catch { /* 不存在或不可读，按 SPA 兜底处理 */ }
+    // 找不到的路径（前端路由）与入口页本身：都回 index.html，且不缓存
+    if (!st || !st.isFile() || abs === indexAbs) {
+      return reply.header('Cache-Control', 'no-store')
+        .type('text/html; charset=utf-8')
+        .send(fs.readFileSync(indexAbs));
     }
-    reply.type(MIME[path.extname(abs)] || 'application/octet-stream').send(fs.readFileSync(abs));
+
+    // ETag 用 体积+修改时间 拼（不读内容算哈希，几十 KB 的文件也零开销）
+    const etag = `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+    const inm = String(req.headers['if-none-match'] || '');
+    const hit = inm.split(',').some((s) => s.trim().replace(/^W\//, '') === etag);
+    if (hit) return reply.header('ETag', etag).header('Cache-Control', 'no-cache').code(304).send();
+
+    return reply.header('ETag', etag)
+      .header('Cache-Control', 'no-cache')
+      .type(MIME[path.extname(abs)] || 'application/octet-stream')
+      .send(fs.readFileSync(abs));
   });
 
   // 业务路由：按目录自动注册（阶段推进新增文件无需改这里）

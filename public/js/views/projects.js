@@ -5,8 +5,8 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, dash } from '../util/dom.js';
-import { fmt, fmtY } from '../util/money.js';
-import { md, addDays, diffDays } from '../util/date.js';
+import { fmt } from '../util/money.js';
+import { addDays, diffDays } from '../util/date.js';
 import { openModal } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
 import { ensureDicts, options } from '../dicts.js';
@@ -57,18 +57,6 @@ async function reload() { await load(); refresh(); }
 // 状态列：内联下拉，点击可直接切换（不需要进编辑弹窗）
 function statusBadge(p) {
   return `<select class="status-inline" data-status="${p.id}" title="点击切换状态">${options('project_status', p.status || '', '')}</select>`;
-}
-
-function deadlineBadge(p) {
-  // 业务规则：初稿已完成的项目不再标超期
-  if (p.stage_done) return '';
-  if (!p.deadline_date) return '';
-  const d = p.remaining_days;
-  if (d == null) return '';
-  if (d < 0) return `<span class="badge red">超期 ${-d} 天</span>`;
-  if (d === 0) return `<span class="badge orange">今天到期</span>`;
-  if (d <= 3) return `<span class="badge orange">${d} 天后到期</span>`;
-  return `<span class="badge">${d} 天</span>`;
 }
 
 export function render(viewEl) {

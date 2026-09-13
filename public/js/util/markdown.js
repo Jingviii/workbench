@@ -6,11 +6,9 @@
 //       > 引用、--- 分隔线、[链接](url)
 // 安全：先整体 HTML 转义，再生成标签，杜绝注入
 // 勾选框：data-task 为该任务在全文中的序号（0 起），用于点击后回写源文本
+// 第 3 批：本文件原先自带一份 esc，现统一用 util/dom.js 的（那份多转义单引号，更安全）
 
-function esc(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
+import { esc } from './dom.js';
 
 function inline(s) {
   let out = esc(s);

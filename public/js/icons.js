@@ -1,4 +1,13 @@
 // 内联 SVG 图标库 —— 禁止 emoji 当图标（开发计划 1.1）
+//
+// 全站图标唯一来源。禁止再在 view 里写本地 SVG 表或字面量 <svg>：
+// 2026-09-13 之前 fitness / leisure / superCalendar 各自维护了一份本地 SVG 表，
+// 导致 close / plus / edit / trash 等图标各有 4 份不同实现
+// （线宽 1.7 vs 2、尺寸 15 vs 16、有的还少画两笔），改一处对不上另一处。
+//
+// 值有两种写法：
+//   · 纯 path 的 d 字符串（绝大多数）
+//   · 需要 rect / circle 时写完整子元素片段（cal / car / run / medal / users）
 const P = {
   home: 'M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1v-8.5z',
   plan: 'M7 3v2M17 3v2M3.5 8.5h17M5 5h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 13l2.5 2.5L16 10',
@@ -40,14 +49,47 @@ const P = {
   notes: 'M6 3h9l5 5v13H6zM15 3v5h5M9 13h6M9 17h4',
   passwords: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15v2',
   links: 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5',
+  // 生活 / 休闲 / 日历类（2026-09-13 从三个 view 的本地表收归到这里）
+  dumbbell: 'M6.5 7.5v9M17.5 7.5v9M3 9.5v5M21 9.5v5M6.5 12h11',
+  chevL: 'M15 6l-6 6 6 6',
+  chevR: 'M9 6l6 6-6 6',
+  cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/>',
+  archive: '<path d="M4 5h16v4H4zM5 9h14v10H5z"/><path d="M10 13h4"/>',
+  run: '<circle cx="14.5" cy="4.5" r="1.8"/><path d="M8 21l2.5-5 3 2 1.5 3M9.5 12l2-3 2.5 1M9 16c-2-1-4-1-6-1M12.5 9c1.5 0 2.5-1 3.5-2l2 2-2 2.5"/>',
+  flame: 'M12 3c1 3-1 4.5-1 7a3.5 3.5 0 0 0 7 .5c1.3 1.6 2 3.4 2 5.5A8 8 0 1 1 6 11c.6 1.8 2 3 3 3-1-4 1-7 3-11z',
+  star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.2 1 5.8L12 17l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5z',
+  car: '<path d="M4 16l1.5-5A2 2 0 0 1 7.4 9.5h9.2a2 2 0 0 1 1.9 1.5L20 16"/><rect x="3.5" y="16" width="17" height="3" rx="1"/>',
+  medal: '<circle cx="12" cy="9" r="5.5"/><path d="M8.5 13.5L7 21l5-2.5L17 21l-1.5-7.5"/>',
+  users: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c1-2.6 3-4 5.5-4s4.5 1.4 5.5 4"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  // 计划视图（原 plan.js 的本地表 I）用到的四个
+  pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 1116 0z"/><circle cx="12" cy="10" r="3"/>',
+  chevD: 'M6 9l6 6 6-6',
+  arrowLeft: 'M19 12H5M11 18l-6-6 6-6',
+  arrowRight: 'M5 12h14M13 6l6 6-6 6',
 };
 const FILLED = new Set(['home']);
 
-export function icon(name) {
-  const d = P[name];
-  if (!d) return '';
+/** 取图标主体：纯 d 字符串补成 <path>，已是片段则原样用 */
+function iconBody(name) {
+  const v = P[name];
+  if (!v) return '';
+  return v.includes('<') ? v : `<path d="${v}"/>`;
+}
+
+/**
+ * 生成图标 SVG。
+ * size / width / height 不传则不写尺寸属性（由 CSS 控制，这是绝大多数场景的现状）；
+ * stroke 不传沿用 1.7。原来的本地图标表就是靠这两个参数体现差异的，
+ * 所以收归后各处显式传参即可做到视觉零变化。
+ */
+export function icon(name, { size, width, height, stroke = 1.7 } = {}) {
+  if (!P[name]) return '';
+  const w = width || size;
+  const h = height || size || w;
+  const dim = w ? ` width="${w}" height="${h}"` : '';
   const fill = FILLED.has(name) ? 'currentColor' : 'none';
-  return `<svg viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  return `<svg viewBox="0 0 24 24"${dim} fill="${fill}" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconBody(name)}</svg>`;
 }
 
 /** 把 HTML 中 data-ic 占位替换为真实图标 */

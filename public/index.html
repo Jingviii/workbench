@@ -12,8 +12,12 @@
 <!-- Inter (英文无衬线) + Noto Sans SC (中文无衬线) + Noto Serif SC (中文衬线·纸感主题用) + JetBrains Mono (代码) -->
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
-<link rel="stylesheet" href="/css/app.css?v=109">
+<link rel="stylesheet" href="/css/app.css">
 <link id="themeLink" rel="stylesheet" href="">
+<!-- 各页面样式（第 4 批从 JS 注入抽离而来）。必须排在主题文件之后：
+     原先这些规则是运行时追加到 <head> 末尾的，同权重时赢过 app.css 与主题；
+     位置提前会让优先级变化、页面长得不一样。详见文件头注释。 -->
+<link rel="stylesheet" href="/css/pages.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232F6FED'/%3E%3Cpath d='M8 22V10h3.5v9H20v3H8z' fill='%23fff'/%3E%3C/svg%3E">
 <script>
   // ============ 启动前预加载主题 + 明暗模式（避免 FOUC 白屏闪烁） ============
@@ -247,6 +251,6 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   <div id="modalRoot"></div>
 </div>
-<script type="module" src="/js/app.js?v=204"></script>
+<script type="module" src="/js/app.js"></script>
 </body>
 </html>

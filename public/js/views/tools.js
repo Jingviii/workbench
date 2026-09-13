@@ -5,8 +5,8 @@
 import { esc } from '../util/dom.js';
 import { toast } from '../components/toast.js';
 import { icon } from '../icons.js';
-import { METAL, METAL_RHO, METAL_INSUL } from '../data/metalData.js?v=200';
-import { ZXJ, ZJ_TABS } from '../data/zaojiaData.js?v=200';
+import { METAL, METAL_RHO, METAL_INSUL } from '../data/metalData.js';
+import { ZXJ, ZJ_TABS } from '../data/zaojiaData.js';
 import { toPicker } from '../components/datepicker.js';
 
 const STORAGE_KEY = 'zw_tools_v1';
@@ -146,7 +146,7 @@ function zaojiaCard() {
   const opt = (arr, sel) => arr.map(v => `<option value="${v}" ${String(sel) === String(v) ? 'selected' : ''}>${v}</option>`).join('');
   return `
       <div class="card zj-card">
-        <div class="card-head zj-head"><span>造价计算</span><span class="zj-head-r"><span class="metal-src">新定额支架 · 沟槽管件 · 板材型材计价</span><button class="btn sm zj-clear" data-zj-clear title="清空全部输入与结果">清除计算</button></span></div>
+        <div class="card-head zj-head"><span>造价计算</span><span class="zj-head-r"><span class="metal-src">新定额支架 · 沟槽管件 · 板材型材计价</span><button class="btn btn-xs zj-clear" data-zj-clear title="清空全部输入与结果">清除计算</button></span></div>
         <div class="zj-tabs">
           ${ZJ_TABS.map((t, i) => `<button class="seg ${z.tab === i ? 'on' : ''}" data-zj-tab="${i}">${t}</button>`).join('')}
         </div>
@@ -290,7 +290,6 @@ function zjCalc() {
 export function render() {
   const viewEl = document.getElementById('view');
   if (!viewEl) return;
-  injectStyle();
 
   const conv = S.conv || (S.conv = { g: '长度', i: 0, j: 1, v: '1' });
   const cap = S.cap === undefined ? (S.cap = '') : S.cap;
@@ -614,161 +613,5 @@ function bindToolUI() {
 }
 
 // ---------- 样式注入 ----------
-function injectStyle() {
-  const old = document.getElementById('wk-tools-style');
-  if (old) old.remove();
-  const css = `
-  .page-head{display:flex;align-items:center;gap:14px;margin-bottom:16px;flex-wrap:wrap;justify-content:flex-start}
-  .page-ic{width:46px;height:46px;border-radius:13px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:none}
-  .page-ic svg{width:24px;height:24px}
-  .page-tit{font-size:21px;font-weight:800;letter-spacing:.3px;line-height:1.25}
-  .page-desc{font-size:12.5px;color:var(--text-3);margin-top:3px}
-
-  /* ==== 布局：3 + 1 + 2 ==== */
-  .tools-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;grid-auto-rows:auto}
-  .tools-grid .card{display:flex;flex-direction:column;min-height:0;margin:0}
-  .tools-grid .card .card-body{flex:1;display:flex;flex-direction:column;padding:14px 16px;gap:12px}
-  .tools-grid > .card:nth-child(1){grid-column:1;grid-row:1}
-  .tools-grid > .card:nth-child(2){grid-column:2;grid-row:1}
-  .tools-grid > .card:nth-child(3){grid-column:3;grid-row:1}
-  .tools-grid > .card:nth-child(4){grid-column:1/4;grid-row:2}
-  .tools-grid > .card:nth-child(5){grid-column:1/4;grid-row:3}
-
-  /* ==== 统一控件尺寸 ==== */
-  .tools-grid .input{height:34px;padding:0 12px;font-size:13px;box-sizing:border-box}
-  .tools-grid select.input{padding:0 8px}
-  .btn-primary,.btn.primary{height:34px;font-size:13px;padding:0 18px}
-
-  /* ==== 辅助按钮统一 30px ==== */
-  .seg{height:30px;display:inline-flex;align-items:center;justify-content:center;padding:0 12px;border-radius:8px;font-size:12.5px;font-weight:600;color:var(--text-2);background:var(--card);border:1px solid var(--border);cursor:pointer;transition:all .15s;flex:none;font-family:inherit;box-sizing:border-box}
-  .seg:hover{border-color:var(--primary-light);color:var(--primary-dark)}
-  .seg.on{background:var(--primary-soft);color:var(--primary-dark);border-color:var(--primary-light);font-weight:700}
-  .seg:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
-  .seg-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-
-  /* ==== 单位换算 ==== */
-  .conv-row{display:flex;align-items:center;gap:8px}
-  .conv-row select{flex:1;min-width:0}
-  .conv-row .conv-eq{width:34px;flex:none;text-align:center;color:var(--text-3);font-weight:700;font-size:16px}
-  .conv-row .input{width:96px;flex:none}
-  .conv-res{flex:1;min-width:0;font-weight:700;color:var(--primary-dark)}
-
-  /* ==== 金额大写 ==== */
-  .cap-box{font-size:13.5px;font-weight:800;color:var(--primary-dark);background:var(--bg);border:1px solid var(--border-soft);border-radius:9px;padding:10px 12px;min-height:48px;word-break:break-all;line-height:1.6;flex:1;display:flex;align-items:center}
-  .cap-card .btn{align-self:center;min-width:120px;justify-content:center}
-
-  /* ==== 天数计算器 ==== */
-  .tc-row{display:flex;align-items:center;gap:8px}
-  .tc-row label{font-size:12.5px;color:var(--text-3);width:24px;flex:none}
-  .tc-row .input{flex:1;min-width:0}
-  .tc-inc{margin:0}
-  .tc-inc .chk{font-size:12.5px;color:var(--text-2);display:inline-flex;align-items:center;gap:5px;cursor:pointer}
-  .tc-res{font-size:13.5px;font-weight:700;color:var(--primary-dark)}
-
-  /* ==== 计算器 ==== */
-  .calc-digits{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--text-3);flex:none}
-  .calc-digits .input{width:56px;height:30px;padding:0 6px;font-size:12px}
-  .calc-tpl{display:flex;flex-wrap:wrap;gap:5px;margin:0}
-  .calc-tpl-btn{height:30px;display:inline-flex;align-items:center;font-size:12px;font-weight:600;color:var(--primary-dark);background:var(--primary-soft);border:1px solid transparent;border-radius:8px;padding:0 10px;cursor:pointer;transition:all .12s;font-family:Consolas,Menlo,monospace;box-sizing:border-box}
-  .calc-tpl-btn:hover{border-color:var(--primary-light);background:#fff}
-  .calc-fn{display:flex;gap:6px;flex-wrap:wrap}
-  .calc-fn .btn{height:30px;font-size:12.5px;padding:0 12px}
-  .calc-box{position:relative;margin:0}
-  .calc-box .calc-expr{display:block;width:100%;box-sizing:border-box;height:76px;min-height:76px;max-height:130px;padding:14px 16px 34px;font-size:15px;text-align:left;font-family:Consolas,Menlo,monospace;color:var(--text-2);border:1px solid var(--border-soft);background:var(--bg);border-radius:10px;outline:none;transition:border-color .12s;resize:none;overflow-y:auto;white-space:pre-wrap;word-break:break-all;line-height:1.5}
-  .calc-box .calc-expr::placeholder{color:var(--text-3);font-size:13px}
-  .calc-box .calc-expr:focus{border-color:var(--primary-light)}
-  .calc-box .calc-res{position:absolute;right:14px;bottom:9px;font-size:15px;font-weight:800;color:var(--primary-dark);pointer-events:none;max-width:70%}
-
-  /* ==== 五金手册 ==== */
-  .metal-src{font-size:11.5px;color:var(--text-3);font-weight:400}
-  .metal-body{display:flex;flex-direction:column;gap:12px;justify-content:flex-start!important}
-  .metal-bar{display:flex;gap:10px;align-items:center;flex-wrap:nowrap}
-  .metal-sel{flex:1;min-width:0}
-  .metal-q{flex:1;min-width:0}
-  .metal-table-wrap{max-height:250px;overflow:auto;border:1px solid var(--border-soft);border-radius:10px;background:var(--bg)}
-  .metal-table{width:100%;border-collapse:collapse;font-size:12.5px}
-  .metal-table th{position:sticky;top:0;background:var(--card);color:var(--text-2);font-weight:700;text-align:center;padding:7px 12px;border-bottom:1px solid var(--border-soft);white-space:nowrap;z-index:1}
-  .metal-table th:first-child{text-align:left}
-  .metal-table td{padding:6px 12px;border-bottom:1px solid var(--hair);white-space:nowrap;color:var(--text-2);text-align:center}
-  .metal-table td:first-child{text-align:left}
-  .metal-table td.spec{font-weight:700;color:var(--text)}
-  .metal-table td.wt{font-weight:700;color:var(--primary-dark);font-family:Consolas,Menlo,monospace}
-  .metal-table tbody tr{cursor:pointer;transition:background .1s}
-  .metal-table tbody tr:hover{background:var(--primary-light)}
-  .metal-table tbody tr.on{background:var(--primary-soft);outline:1px solid var(--primary)}
-
-  /* 五金底部：两行分离，不重叠 */
-  .metal-foot{display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--border-soft)}
-  .metal-foot-row1{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-  .metal-selinfo{font-size:12.5px;color:var(--text-2);flex:1;min-width:0}
-  .metal-selinfo b{color:var(--text);font-weight:700}
-  .metal-len{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-3);flex:none}
-  .metal-len .input{width:96px}
-  .metal-len label{font-size:12.5px;color:var(--text-3)}
-  /* 去掉数字输入框的上下箭头 */
-  .metal-len input[type=number]::-webkit-inner-spin-button,
-  .metal-len input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-  .metal-len input[type=number]{-moz-appearance:textfield;appearance:textfield}
-  .metal-foot-row2{display:flex;align-items:center;justify-content:flex-end}
-  .metal-total{font-size:13px;color:var(--text-2)}
-  .metal-total b{font-size:18px;color:var(--primary-dark);font-weight:900}
-
-  /* 计算面板模式 */
-  .metal-calc-panel{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid var(--border-soft);border-radius:10px;background:var(--bg)}
-  .mc-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .mc-grid label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-3);font-weight:600}
-  .mc-grid .input{width:100%}
-  .mc-res{display:flex;gap:28px;align-items:center;font-size:12.5px;color:var(--text-2);flex-wrap:wrap}
-  .mc-res b{font-size:16px;color:var(--primary-dark);font-weight:900}
-
-  /* ==== 造价计算器 ==== */
-  .zj-card{display:flex;flex-direction:column}
-  .zj-head{justify-content:space-between}
-  .zj-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:14px 16px 0}
-  .zj-body{padding:12px 16px 16px;gap:12px}
-  .zj-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-  .zj-item{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--border-soft);border-radius:10px;background:var(--bg)}
-  .zj-item.zj-wide{grid-column:1/3}
-  .zj-t{font-size:13px;font-weight:800;color:var(--text);margin-bottom:2px}
-  .zj-line{display:flex;align-items:center;gap:8px}
-  .zj-line label{font-size:12.5px;color:var(--text-3);width:96px;flex:none}
-  .zj-line .input{flex:1;min-width:0}
-  .zj-res{font-size:13px;color:var(--text-2);padding-top:2px}
-  .zj-res b{font-size:16px;color:var(--primary-dark);font-weight:900;font-family:Consolas,Menlo,monospace}
-  .zj-note{font-size:11px;color:var(--text-3)}
-  .zj-tbl{width:100%;border-collapse:collapse;font-size:12px;margin-top:2px}
-  .zj-tbl th{font-size:11px;color:var(--text-3);font-weight:600;text-align:left;padding:3px 6px;border-bottom:1px solid var(--border-soft);white-space:nowrap}
-  .zj-tbl td{padding:3px 6px;border-bottom:1px solid var(--line-soft,#f2efe8);white-space:nowrap}
-  .zj-tbl tbody{max-height:210px;overflow-y:auto;display:block}
-  .zj-tbl thead,.zj-tbl tbody tr{display:table;width:100%;table-layout:fixed}
-  .zj-tbl th:nth-child(1),.zj-tbl td:nth-child(1){width:34%}
-  .zj-tbl th:nth-child(2),.zj-tbl td:nth-child(2){width:22%}
-  .zj-tbl th:nth-child(3),.zj-tbl td:nth-child(3){width:20%}
-  .zj-tbl th:nth-child(4),.zj-tbl td:nth-child(4){width:24%;text-align:right}
-  .zj-tbl-wide th:nth-child(1),.zj-tbl-wide td:nth-child(1){width:16%}
-  .zj-tbl-wide th:nth-child(2),.zj-tbl-wide td:nth-child(2){width:14%}
-  .zj-tbl-wide th:nth-child(3),.zj-tbl-wide td:nth-child(3){width:18%}
-  .zj-tbl-wide th:nth-child(4),.zj-tbl-wide td:nth-child(4){width:15%}
-  .zj-tbl-wide th:nth-child(5),.zj-tbl-wide td:nth-child(5){width:17%;text-align:right}
-  .zj-tbl-wide th:nth-child(6),.zj-tbl-wide td:nth-child(6){width:20%;text-align:right}
-  .zj-q{height:30px;font-size:12px;border:1px solid var(--border-soft);border-radius:6px;padding:0 6px;background:var(--card);color:var(--text)}
-  .zj-q:focus{outline:none;border-color:var(--primary)}
-  .zj-sub{font-family:Consolas,Menlo,monospace;font-weight:700;color:var(--primary-dark)}
-  .zj-totrow{display:flex;align-items:center;gap:6px;justify-content:flex-end;margin-top:8px;padding-top:6px;border-top:2px solid var(--primary-light,#f3c7cd);font-size:13px;font-weight:800;color:var(--text)}
-  .zj-totrow b{font-size:16px;color:var(--primary-dark);font-weight:900;font-family:Consolas,Menlo,monospace}
-  .zj-head-r{display:inline-flex;align-items:center;gap:10px}
-  .zj-clear{height:34px;flex:none;background:var(--primary-light);border-color:var(--primary-light);color:var(--primary-dark);font-weight:800;font-size:13px;padding:0 16px}
-  .zj-clear:hover{background:var(--primary);border-color:var(--primary);color:#fff}
-  .metal-empty{padding:16px;text-align:center;color:var(--text-3)}
-
-  @media(max-width:900px){
-    .tools-grid{grid-template-columns:1fr}
-    .tools-grid > .card:nth-child(n){grid-column:1;grid-row:auto}
-    .mc-grid{grid-template-columns:1fr}
-  }
-  `;
-  const s = document.createElement('style');
-  s.id = 'wk-tools-style';
-  s.textContent = css;
-  document.head.appendChild(s);
-}
+// 页面样式已抽到 public/css/pages.css（第 4 批），不再由 JS 注入 <style>
+// 好处：样式可被浏览器正常缓存、抽离时序不再影响优先级、也不会跨页互相覆盖。

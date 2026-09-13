@@ -10,23 +10,25 @@ import { icon, hydrateIcons } from './icons.js';
 import { qs, qsa, delegate } from './util/dom.js';
 import { today } from './util/date.js';
 import { solar2lunar } from './util/lunar.js';
-import { parseHash } from './router.js?v=102';
+// 模块引用一律不带 ?v= 版本号：缓存在服务端用 Cache-Control: no-cache + ETag 管理
+// （见 server/index.js 的静态兜底 与 tests/asset-cache.test.js）。手写版本号既加不匀也易漏。
+import { parseHash } from './router.js';
 import { toast } from './components/toast.js';
 
 import * as homeView from './views/home.js';
 import * as planView from './views/plan.js';
-import * as projectsView from './views/projects.js?v=106';
-import * as feesView from './views/fees.js?v=103';
-import * as projectDetailView from './views/projectDetail.js?v=113';
+import * as projectsView from './views/projects.js';
+import * as feesView from './views/fees.js';
+import * as projectDetailView from './views/projectDetail.js';
 import * as settingsView from './views/settings.js';
 import * as superCalendarView from './views/superCalendar.js';
 import * as fitnessView from './views/fitness.js';
 import * as leisureView from './views/leisure.js';
-import * as toolsView from './views/tools.js?v=202';
-import * as pomodoroView from './views/pomodoro.js?v=120';
-import * as notesView from './views/notes.js?v=103';
-import * as passwordsView from './views/passwords.js?v=103';
-import * as linksView from './views/links.js?v=103';
+import * as toolsView from './views/tools.js';
+import * as pomodoroView from './views/pomodoro.js';
+import * as notesView from './views/notes.js';
+import * as passwordsView from './views/passwords.js';
+import * as linksView from './views/links.js';
 
 const views = {
   home: homeView,
@@ -90,16 +92,6 @@ export function refreshAll() {
 window.__zj = { refreshAll };
 
 // ---------- 主题切换 + 明暗模式 ----------
-export const THEME_OPTIONS = [
-  { id: 'paper',   label: '简约日常' },
-  { id: 'default', label: '暖橘拟物' },
-  { id: 'google',  label: 'Material 复古' },
-  { id: 'apple',   label: 'Aqua 拟物' },
-  { id: 'warm',    label: '墨水纸感' },
-  { id: 'glass',   label: 'iOS 液态玻璃' },
-  { id: 'luxury',  label: '轻奢质感' },
-];
-
 // 每个主题对应的明/暗主题色（用于 PWA 顶栏色 + 浏览器 UI）
 const THEME_PALETTES = {
   paper:    { light: '#3F5BE3', dark: '#6E7FFF' },  // 简约日常（默认）

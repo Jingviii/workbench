@@ -5,7 +5,8 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc } from '../util/dom.js';
 import { toast } from '../components/toast.js';
-import { openModal, confirmDialog } from '../components/modal.js';
+import { openModal, confirmDialog, promptDialog } from '../components/modal.js';
+import { icon } from '../icons.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
@@ -25,7 +26,6 @@ const reload = async () => { await load(); refresh(); };
 function render() {
   const viewEl = document.getElementById('view');
   if (!viewEl) return;
-  injectStyle();
   const folders = state.linkFolders || [];
   const links = state.links || [];
   const filtered = links.filter((l) => {
@@ -46,8 +46,8 @@ function render() {
         <button class="btn btn-sm" id="linkExport">导出</button>
         <button class="btn btn-sm" id="linkImport">导入</button>
         <input type="file" id="linkImportFile" accept=".html,text/html,.json" style="display:none">
-        <button class="btn btn-sm" id="linkNewFolder">＋ 文件夹</button>
-        <button class="btn btn-primary btn-sm" id="linkNew">＋ 新增书签</button>
+        <button class="btn btn-sm" id="linkNewFolder">${icon('plus', { size: 15, stroke: 2 })}文件夹</button>
+        <button class="btn btn-primary btn-sm" id="linkNew">${icon('plus', { size: 15, stroke: 2 })}新增书签</button>
       </div>
     </div>
     <div class="link-layout">
@@ -105,20 +105,25 @@ function bind() {
   v.querySelectorAll('[data-del-link]').forEach((b) => b.addEventListener('click', async (e) => {
     e.stopPropagation();
     const id = Number(b.dataset.delLink);
-    const ok = await confirmDialog({ title: '确认删除？', message: '删除此书签后不可恢复', okText: '删除' });
+    const ok = await confirmDialog({ title: '确认删除？', message: '将删除该书签，删除后不可恢复。', okText: '删除' });
     if (!ok) return;
     await api(`/api/links/${id}`, { method: 'DELETE' });
     await reload();
   }));
   // 文件夹
-  v.querySelector('#linkNewFolder')?.addEventListener('click', () => {
-    const name = window.prompt('文件夹名称');
-    if (name && name.trim()) api('/api/links/folders', { method: 'POST', body: { name: name.trim() } }).then(() => { toast('已创建'); reload(); });
+  v.querySelector('#linkNewFolder')?.addEventListener('click', async () => {
+    const name = await promptDialog({ title: '新建文件夹', label: '文件夹名称', placeholder: '如：常用工具' });
+    if (!name) return;
+    try {
+      await api('/api/links/folders', { method: 'POST', body: { name } });
+      toast('已创建');
+      reload();
+    } catch (e) { toast(e.message, 'err'); }
   });
   v.querySelectorAll('[data-del-folder]').forEach((b) => b.addEventListener('click', async (e) => {
     e.stopPropagation();
     const id = Number(b.dataset.delFolder);
-    const ok = await confirmDialog({ title: '确认删除文件夹？', message: '文件夹内书签也会被删除', okText: '删除' });
+    const ok = await confirmDialog({ title: '确认删除？', message: '将删除该文件夹，夹内的书签也会一并删除。', okText: '删除' });
     if (!ok) return;
     await api(`/api/links/folders/${id}`, { method: 'DELETE' });
     linkFolder = 'all';
@@ -210,39 +215,7 @@ function importLinks(e) {
 }
 
 // ---------- 样式 ----------
-function injectStyle() {
-  if (document.getElementById('wk-link-style')) return;
-  const css = `
-  .lif-page-head{display:flex;align-items:center;gap:14px;margin-bottom:16px;flex-wrap:wrap}
-  .lif-page-ic{width:46px;height:46px;border-radius:13px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:none;font-size:24px}
-  .lif-page-tit{font-size:21px;font-weight:800;letter-spacing:.3px;line-height:1.25}
-  .lif-page-desc{font-size:12.5px;color:var(--text-3);margin-top:3px}
-  .lif-empty{padding:32px;text-align:center;color:var(--text-3)}
-  .link-layout{display:grid;grid-template-columns:220px 1fr;gap:16px}
-  .link-folders{display:flex;flex-direction:column;gap:4px}
-  .link-folder{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;cursor:pointer;font-size:14px;position:relative}
-  .link-folder:hover{background:var(--hover)}
-  .link-folder.active{background:var(--primary-soft);color:var(--primary)}
-  .link-cnt{margin-left:auto;font-size:12px;color:var(--text-3)}
-  .link-folder-del{background:none;border:none;cursor:pointer;opacity:0;font-size:16px;color:var(--danger);padding:0 4px}
-  .link-folder:hover .link-folder-del{opacity:1}
-  .link-main-head{margin-bottom:12px}
-  .link-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
-  .link-card{border:1px solid var(--border);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px}
-  .link-card:hover{border-color:var(--primary)}
-  .link-card-main{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit}
-  .link-ic{width:36px;height:36px;border-radius:8px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0}
-  .link-name{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .link-url{font-size:12px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .link-actions{display:flex;gap:6px;justify-content:flex-end}
-  .link-form{display:flex;flex-direction:column;gap:10px}
-  .link-form label{font-size:13px;font-weight:600}
-  @media(max-width:900px){.link-layout{grid-template-columns:1fr}.link-folders{flex-direction:row;flex-wrap:wrap}}
-  `;
-  const style = document.createElement('style');
-  style.id = 'wk-link-style';
-  style.textContent = css;
-  (document.head || document.body).appendChild(style);
-}
+// 页面样式已抽到 public/css/pages.css（第 4 批），不再由 JS 注入 <style>
+// 好处：样式可被浏览器正常缓存、抽离时序不再影响优先级、也不会跨页互相覆盖。
 
 export { render };
