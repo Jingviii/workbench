@@ -259,3 +259,11 @@ html[data-theme="organic"][data-mode="dark"] .btn-primary {
 html[data-theme="organic"][data-mode="dark"] .nav-item.active {
   color: #fff;
 }
+html[data-theme="organic"][data-mode="dark"] .input,
+html[data-theme="organic"][data-mode="dark"] input,
+html[data-theme="organic"][data-mode="dark"] select,
+html[data-theme="organic"][data-mode="dark"] textarea {
+  background: #14110d;
+  border-color: var(--border);
+  color: var(--text);
+}

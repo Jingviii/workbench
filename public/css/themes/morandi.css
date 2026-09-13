@@ -250,3 +250,11 @@ html[data-theme="morandi"][data-mode="dark"] .btn-primary {
 html[data-theme="morandi"][data-mode="dark"] .nav-item.active {
   color: #2e2c2a;
 }
+html[data-theme="morandi"][data-mode="dark"] .input,
+html[data-theme="morandi"][data-mode="dark"] input,
+html[data-theme="morandi"][data-mode="dark"] select,
+html[data-theme="morandi"][data-mode="dark"] textarea {
+  background: #252321;
+  border-color: var(--border);
+  color: var(--text);
+}
