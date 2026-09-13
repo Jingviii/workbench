@@ -9,8 +9,8 @@
 <!-- ============ 字体预连接（自用不考虑版权，NAS 离线时自动回退系统字体） ============ -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<!-- Inter (英文无衬线) + Noto Sans SC (中文无衬线) + Noto Serif SC (中文衬线·纸感主题用) + JetBrains Mono (代码) -->
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- Inter (英文无衬线) + Noto Sans SC (中文无衬线) + Noto Serif SC (中文衬线·纸感/杂志风用) + JetBrains Mono (代码) + DM Mono (杂志风等宽数字) -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;500;600;700;900&family=JetBrains+Mono:wght@400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 
 <link rel="stylesheet" href="/css/app.css">
 <link id="themeLink" rel="stylesheet" href="">
@@ -31,6 +31,7 @@
       paper:    { light: '#3F5BE3', dark: '#6E7FFF' },  // 简约日常（默认）
       glass:    { light: '#0A84FF', dark: '#0A84FF' },  // iOS 液态玻璃
       luxury:   { light: '#B8935A', dark: '#C9A96A' },  // 轻奢质感
+      editorial:{ light: '#b5483c', dark: '#d96a5c' },  // 编辑杂志风
     };
     // 先用本地缓存快速渲染（避免白屏），再异步从后端拉取跨设备同步值
     const mode  = localStorage.getItem('mode')  || 'light';
@@ -94,7 +95,7 @@
     <button id="menuBtn" class="icon-btn sidebar-toggle" aria-label="菜单"></button>
     <div class="brand">
       <span class="brand-mark" id="brandMark" aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M9 23V11h3v9H20v2H9z" fill="#fff"/></svg>
+        <svg width="22" height="22" viewBox="0 0 32 32" fill="none"><path d="M9 23V11h3v9H20v2H9z" fill="currentColor"/></svg>
       </span>
       <span class="brand-text" id="brandText">工作台</span>
     </div>

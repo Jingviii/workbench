@@ -831,6 +831,7 @@ function renderTheme(el) {
     { id: 'warm',   label: '墨水纸感', desc: '泛黄账本 · 墨黑文字 · 红墨印章', swatch: 'linear-gradient(135deg,#3D2817 0%,#D4B896 50%,#8B2C1F 100%)' },
     { id: 'glass',  label: 'iOS 液态玻璃', desc: '弥散渐变 · 毛玻璃卡片 · iOS 蓝', swatch: 'linear-gradient(135deg,#0A84FF 0%,#F1E9FE 55%,#FCE9EF 100%)' },
     { id: 'luxury', label: '轻奢质感', desc: '暖米白 · 香槟金点缀 · 精致克制', swatch: 'linear-gradient(135deg,#B8935A 0%,#F6F3EE 60%,#2B2622 100%)' },
+    { id: 'editorial', label: '编辑杂志', desc: '报纸排版 · 衬线标题 · 等宽数字', swatch: 'linear-gradient(135deg,#1c1917 0%,#faf8f5 55%,#b5483c 100%)' },
   ].map((t) => `
     <label class="theme-card ${t.id === currentTheme ? 'is-active' : ''}" title="${t.desc}">
       <input type="radio" name="theme" value="${t.id}" ${t.id === currentTheme ? 'checked' : ''} hidden>

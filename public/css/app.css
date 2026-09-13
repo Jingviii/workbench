@@ -345,7 +345,7 @@ html[data-mode="dark"] .icon-btn:hover { background: var(--secondary); color: va
   box-shadow: var(--shadow-1);
   flex: none;
 }
-html[data-mode="dark"] .brand-mark { color: #1F1814; }
+html[data-mode="dark"] .brand-mark { color: #fff; }
 .brand-text { letter-spacing: 0.5px; }
 
 /* 搜索框（拟物内嵌感；收窄更轻量） */
@@ -1878,10 +1878,10 @@ html[data-mode="dark"] .datepicker-pop .dp-cell.dp-selected { color: #fff; }
 .wk-view .table tbody tr:hover td { background: var(--card-hover); }
 .wk-view .col-ctr, .wk-view th.col-ctr, .wk-view td.col-ctr { text-align: center; }
 
-/* 造价金额：便签带背景，审定行主色 */
+/* 造价金额：便签带背景，审定行主色。标签固定宽度保证两行对齐 */
 .wk-view .amt-two { display: flex; flex-direction: column; gap: 3px; align-items: flex-end; line-height: 1.25; font-variant-numeric: tabular-nums; }
-.wk-view .amt-line { display: flex; align-items: center; gap: 6px; }
-.wk-view .amt-tag { font-size: 10px; color: var(--text-3); background: var(--bg-2); border-radius: 4px; padding: 1px 5px; font-weight: 600; }
+.wk-view .amt-line { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.wk-view .amt-tag { font-size: 10px; color: var(--text-3); background: var(--bg-2); border-radius: 4px; padding: 1px 5px; font-weight: 600; width: 28px; text-align: center; flex: none; }
 .wk-view .amt-line:last-child .amt-tag { background: var(--primary-soft); color: var(--primary-dark); }
 .wk-view .amt-num { text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; white-space: nowrap; color: var(--text); }
 

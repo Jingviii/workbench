@@ -200,7 +200,7 @@ html[data-theme="warm"][data-mode="dark"] body {
 }
 
 html[data-theme="warm"][data-mode="dark"] .brand-mark {
-  color: #2A2015;
+  color: #fff;
 }
 html[data-theme="warm"][data-mode="dark"] .btn-primary {
   color: #2A2015;

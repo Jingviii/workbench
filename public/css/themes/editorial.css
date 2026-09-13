@@ -1,0 +1,235 @@
+/* ==========================================================
+   主题：编辑杂志风 · Editorial Daily
+   设计语言：报纸/杂志排版 · 衬线标题 · 等宽数字 · 暖白纸感
+   核心特征：
+     · 暖白纸色画布（#faf8f5）+ 深墨文字（#1c1917）+ 砖红强调（#b5483c）
+     · 衬线标题（Noto Serif SC）+ 等宽数字（DM Mono）+ 无衬线正文
+     · 极小圆角（2-4px），接近直角，印刷感
+     · 极淡或无阴影，靠细边框分隔
+     · 报头式双线边框、方角标签、进度条
+     · 数字用 tabular-nums 等宽对齐
+   ========================================================== */
+
+/* ---------- Light Mode · 编辑杂志风 ---------- */
+html[data-theme="editorial"] {
+  /* Primary — 砖红（印章/批注红） */
+  --primary:        #b5483c;
+  --primary-dark:   #9a3a2f;
+  --primary-600:    #a8412f;
+  --primary-light:  rgba(181, 72, 60, 0.12);
+  --primary-soft:   rgba(181, 72, 60, 0.08);
+
+  /* Surface — 暖白纸色 */
+  --bg:             #faf8f5;
+  --surface-sunken: #f3efe8;
+  --card:           #ffffff;
+  --card-hover:     #f9f6f1;
+  --card-foreground: var(--text);
+
+  /* 控件交互底 */
+  --secondary:        #f3efe8;
+  --secondary-hover:  #ebe5da;
+  --secondary-foreground: var(--text-2);
+
+  /* 分隔线 — 暖灰细边 */
+  --border-hair:    #e7e2d9;
+  --border:         #d6cfc2;
+  --border-strong:  #1c1917;
+
+  /* 文本 — 深墨四层级 */
+  --text:           #1c1917;
+  --text-2:         #57534e;
+  --text-3:         #a8a29e;
+  --text-4:         #c9c4bb;
+
+  /* 语义色 */
+  --red:      #b5483c;   --red-bg:   #f5e8e5;
+  --orange:   #b07d2b;   --orange-bg:#f7efe0;
+  --green:    #5b7553;   --green-bg: #eef2ea;
+  --purple:   #6b4c7a;
+  --gray:     #a8a29e;
+
+  /* 形态 — 极小圆角，印刷感 */
+  --radius-xs: 2px;
+  --radius:    3px;
+  --radius-lg: 4px;
+  --radius-xl: 6px;
+  --radius-full: 999px;
+  --border-w: 1px;
+
+  /* 阴影 — 极淡或无 */
+  --shadow-1:   0 1px 2px rgba(28, 25, 23, 0.04);
+  --shadow:     0 1px 3px rgba(28, 25, 23, 0.06);
+  --shadow-2:   0 2px 8px rgba(28, 25, 23, 0.08);
+  --shadow-3:   0 4px 16px rgba(28, 25, 23, 0.10);
+  --shadow-inset: inset 0 1px 2px rgba(28, 25, 23, 0.04);
+  --shadow-press: inset 0 1px 3px rgba(28, 25, 23, 0.08);
+
+  /* 字体 — 衬线标题 + 等宽数字 + 无衬线正文 */
+  --font:         -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-serif:   "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
+  --font-mono:    "DM Mono", "JetBrains Mono", "SF Mono", Consolas, monospace;
+  --font-display: "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
+}
+
+/* 暖白纸色画布，去网格底 */
+html[data-theme="editorial"] body {
+  background-color: var(--bg);
+  background-image: none;
+}
+
+/* 顶栏：墨色细底边，无阴影 */
+html[data-theme="editorial"] .topbar {
+  box-shadow: 0 1px 0 var(--border-hair);
+  background: var(--bg);
+}
+
+/* 卡片：白底 + 细边框，无阴影，hover 仅变浅底 */
+html[data-theme="editorial"] .card {
+  background: var(--card);
+  border: 1px solid var(--border-hair);
+  box-shadow: none;
+  border-radius: var(--radius);
+}
+html[data-theme="editorial"] .card:hover {
+  background: var(--card-hover);
+  box-shadow: none;
+  transform: none;
+}
+
+/* 统计卡片：连成整体感，去圆角去阴影 */
+html[data-theme="editorial"] .stat-card {
+  background: var(--card);
+  border: 1px solid var(--border-hair);
+  border-radius: var(--radius);
+  box-shadow: none;
+  transition: background .15s;
+}
+html[data-theme="editorial"] .stat-card:hover {
+  background: var(--surface-sunken);
+  transform: none;
+  box-shadow: none;
+}
+html[data-theme="editorial"] .stat-num {
+  font-family: var(--font-display);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
+/* 主按钮：砖红底 + 白字，方角 */
+html[data-theme="editorial"] .btn-primary {
+  background: var(--primary);
+  border-color: var(--primary-dark);
+  color: #fff;
+  border-radius: var(--radius-xs);
+  box-shadow: none;
+}
+html[data-theme="editorial"] .btn-primary:hover {
+  background: var(--primary-dark);
+}
+
+/* 导航选中态：墨色底 + 白字，方角 */
+html[data-theme="editorial"] .nav-item.active {
+  background: var(--ink, #1c1917);
+  color: var(--paper, #faf8f5);
+  border-color: var(--ink, #1c1917);
+  box-shadow: none;
+  border-radius: var(--radius-xs);
+}
+
+/* 徽章：方角，无圆角 */
+html[data-theme="editorial"] .badge {
+  border-radius: var(--radius-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* 表格：报头式双线表头 */
+html[data-theme="editorial"] .table th {
+  background: var(--surface-sunken);
+  border-bottom: 2px solid var(--text);
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+html[data-theme="editorial"] .table td {
+  border-bottom: 1px solid var(--border-hair);
+}
+
+/* 输入框：细边框，方角 */
+html[data-theme="editorial"] .input,
+html[data-theme="editorial"] input,
+html[data-theme="editorial"] select,
+html[data-theme="editorial"] textarea {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--card);
+}
+html[data-theme="editorial"] .input:focus,
+html[data-theme="editorial"] input:focus {
+  border-color: var(--text);
+  box-shadow: none;
+}
+
+/* 品牌标记：墨色底 */
+html[data-theme="editorial"] .brand-mark {
+  background: var(--text);
+  border-color: var(--text);
+}
+
+/* 滚动条：细窄 */
+html[data-theme="editorial"] ::-webkit-scrollbar-thumb {
+  border-radius: 2px;
+  background: var(--border);
+}
+
+/* ==========================================================
+   DARK MODE · 编辑杂志风暗模式（夜间读报）
+   ========================================================== */
+html[data-theme="editorial"][data-mode="dark"] {
+  --primary:        #d96a5c;
+  --primary-dark:   #c05a4d;
+  --primary-light:  rgba(217, 106, 92, 0.18);
+  --primary-soft:   rgba(217, 106, 92, 0.10);
+
+  --bg:             #1a1816;
+  --surface-sunken: #131110;
+  --card:           #24211e;
+  --card-hover:     #2c2825;
+
+  --secondary:      #2c2825;
+  --secondary-hover:#35302c;
+
+  --border-hair:    #35302c;
+  --border:         #453f39;
+  --border-strong:  #faf8f5;
+
+  --text:           #f0ece5;
+  --text-2:         #b8b0a3;
+  --text-3:         #7a7368;
+  --text-4:         #524d45;
+
+  --red:      #d96a5c;   --red-bg:   rgba(217,106,92,.16);
+  --orange:   #d4a24a;   --orange-bg:rgba(212,162,74,.16);
+  --green:    #8ba87f;   --green-bg: rgba(139,168,127,.16);
+  --purple:   #b08cc0;
+
+  --shadow-1:   0 1px 2px rgba(0,0,0,.30);
+  --shadow:     0 1px 3px rgba(0,0,0,.40);
+  --shadow-2:   0 2px 8px rgba(0,0,0,.45);
+  --shadow-3:   0 4px 16px rgba(0,0,0,.50);
+}
+
+html[data-theme="editorial"][data-mode="dark"] body {
+  background-color: var(--bg);
+}
+
+html[data-theme="editorial"][data-mode="dark"] .brand-mark {
+  color: #fff;
+}
+html[data-theme="editorial"][data-mode="dark"] .btn-primary,
+html[data-theme="editorial"][data-mode="dark"] .nav-item.active {
+  color: var(--bg);
+}

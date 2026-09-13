@@ -147,7 +147,7 @@ html[data-theme="google"][data-mode="dark"] body {
 }
 
 html[data-theme="google"][data-mode="dark"] .brand-mark {
-  color: #1A1F2E;
+  color: #fff;
 }
 html[data-theme="google"][data-mode="dark"] .btn-primary {
   color: #1A1F2E;
