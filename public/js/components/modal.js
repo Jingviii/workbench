@@ -10,6 +10,25 @@ import { icon } from '../icons.js';
 // 当前打开的弹窗 close 函数，供 closeAllModals() 统一关闭
 const activeClosers = new Set();
 
+// 背景滚动锁定：弹窗打开时冻结 body 滚动，多弹窗叠加用计数器，
+// 只有最后一个弹窗关闭时才恢复滚动。
+let modalOpenCount = 0;
+let savedBodyOverflow = '';
+function lockBodyScroll() {
+  if (modalOpenCount === 0) {
+    savedBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  modalOpenCount++;
+}
+function unlockBodyScroll() {
+  modalOpenCount--;
+  if (modalOpenCount <= 0) {
+    modalOpenCount = 0;
+    document.body.style.overflow = savedBodyOverflow;
+  }
+}
+
 /**
  * openModal({ title, body(html), onMount(bodyEl, close), footer: [{text, class, onClick(close)}], width, onClose })
  * 返回 close 函数。
@@ -43,9 +62,11 @@ export function openModal({ title, body = '', onMount, footer = [], width, onClo
     closed = true;
     activeClosers.delete(close);
     mask.remove();
+    unlockBodyScroll();
     if (onClose) onClose();
   };
   activeClosers.add(close);
+  lockBodyScroll();
 
   // 只在外层空白处"点一下"才关闭；若按下时点在弹窗内、拖到窗外松手，
   // 不当作关闭（避免拖拽/选文字时误关弹窗）
