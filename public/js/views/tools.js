@@ -5,8 +5,8 @@
 import { esc } from '../util/dom.js';
 import { toast } from '../components/toast.js';
 import { icon } from '../icons.js';
-import { METAL, METAL_RHO, METAL_INSUL } from '../data/metalData.js?v=100';
-import { ZXJ, ZJ_TABS } from '../data/zaojiaData.js?v=101';
+import { METAL, METAL_RHO, METAL_INSUL } from '../data/metalData.js?v=200';
+import { ZXJ, ZJ_TABS } from '../data/zaojiaData.js?v=200';
 import { toPicker } from '../components/datepicker.js';
 
 const STORAGE_KEY = 'zw_tools_v1';
@@ -306,6 +306,9 @@ export function render() {
   const mt = METAL.db[metal.t] || METAL.db[Object.keys(METAL.db)[0]];
   const mq = (metal.q || '').toLowerCase();
   const mrows = mt.r.map((r, i) => ({ r, i })).filter(x => !mq || x.r[0].toLowerCase().indexOf(mq) >= 0);
+  // 找出有数据的列（隐藏全空列）
+  const validCols = mt.h.map((_, ci) => mt.r.some(r => r[ci] != null && String(r[ci]).trim() !== '') ? ci : -1).filter(ci => ci >= 0);
+  const lastValidIdx = validCols[validCols.length - 1];
 
   viewEl.innerHTML = `
     <div class="page-head">
@@ -394,9 +397,9 @@ export function render() {
           </div>` : `
           <div class="metal-table-wrap">
             <table class="metal-table">
-              <thead><tr>${mt.h.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+              <thead><tr>${validCols.map(ci => `<th>${esc(mt.h[ci])}</th>`).join('')}</tr></thead>
               <tbody>
-                ${mrows.map(({r, i}) => `<tr class="${metal.sel === i ? 'on' : ''}" data-metal-row="${i}" data-spec="${esc(r[0].toLowerCase())}">${r.map((c, ci) => `<td class="${ci === 0 ? 'spec' : ''}${ci === r.length - 1 ? 'wt' : ''}">${esc(c)}</td>`).join('')}</tr>`).join('')}
+                ${mrows.map(({r, i}) => `<tr class="${metal.sel === i ? 'on' : ''}" data-metal-row="${i}" data-spec="${esc(r[0].toLowerCase())}">${validCols.map(ci => `<td class="${ci === 0 ? 'spec' : ''}${ci === lastValidIdx ? 'wt' : ''}">${esc(r[ci])}</td>`).join('')}</tr>`).join('')}
               </tbody>
             </table>
             ${!mrows.length ? '<div class="empty metal-empty">没有匹配的规格</div>' : ''}
@@ -738,16 +741,16 @@ function injectStyle() {
   .zj-tbl td{padding:3px 6px;border-bottom:1px solid var(--line-soft,#f2efe8);white-space:nowrap}
   .zj-tbl tbody{max-height:210px;overflow-y:auto;display:block}
   .zj-tbl thead,.zj-tbl tbody tr{display:table;width:100%;table-layout:fixed}
-  .zj-tbl td:nth-child(1){width:34%}
-  .zj-tbl td:nth-child(2){width:22%}
-  .zj-tbl td:nth-child(3){width:20%}
-  .zj-tbl td:nth-child(4){width:24%;text-align:right}
-  .zj-tbl-wide td:nth-child(1){width:16%}
-  .zj-tbl-wide td:nth-child(2){width:14%}
-  .zj-tbl-wide td:nth-child(3){width:18%}
-  .zj-tbl-wide td:nth-child(4){width:15%}
-  .zj-tbl-wide td:nth-child(5){width:17%;text-align:right}
-  .zj-tbl-wide td:nth-child(6){width:20%;text-align:right}
+  .zj-tbl th:nth-child(1),.zj-tbl td:nth-child(1){width:34%}
+  .zj-tbl th:nth-child(2),.zj-tbl td:nth-child(2){width:22%}
+  .zj-tbl th:nth-child(3),.zj-tbl td:nth-child(3){width:20%}
+  .zj-tbl th:nth-child(4),.zj-tbl td:nth-child(4){width:24%;text-align:right}
+  .zj-tbl-wide th:nth-child(1),.zj-tbl-wide td:nth-child(1){width:16%}
+  .zj-tbl-wide th:nth-child(2),.zj-tbl-wide td:nth-child(2){width:14%}
+  .zj-tbl-wide th:nth-child(3),.zj-tbl-wide td:nth-child(3){width:18%}
+  .zj-tbl-wide th:nth-child(4),.zj-tbl-wide td:nth-child(4){width:15%}
+  .zj-tbl-wide th:nth-child(5),.zj-tbl-wide td:nth-child(5){width:17%;text-align:right}
+  .zj-tbl-wide th:nth-child(6),.zj-tbl-wide td:nth-child(6){width:20%;text-align:right}
   .zj-q{height:30px;font-size:12px;border:1px solid var(--border-soft);border-radius:6px;padding:0 6px;background:var(--card);color:var(--text)}
   .zj-q:focus{outline:none;border-color:var(--primary)}
   .zj-sub{font-family:Consolas,Menlo,monospace;font-weight:700;color:var(--primary-dark)}
