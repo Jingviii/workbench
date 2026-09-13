@@ -871,7 +871,7 @@ function renderTheme(el) {
     <div class="card">
       <div class="card-head"><h2>界面主题</h2></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px">
-        <p style="color:var(--text-2);font-size:13px;margin:0">7 种风格 × 2 种明暗，切换后即时生效并自动记住。</p>
+        <p style="color:var(--text-2);font-size:13px;margin:0">8 种风格 × 2 种明暗，切换后即时生效并自动记住。</p>
         ${modeSeg}
       </div>
       <div class="theme-grid">${themeCards}</div>
