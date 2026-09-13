@@ -213,7 +213,7 @@ export function render(viewEl) {
 
 function renderList(container) {
   if (!state.projects.items.length) {
-    container.innerHTML = `<div class="empty">暂无项目，点右上角「新建项目」开始<div class="btn btn-primary btn-sm" style="margin-top:14px" data-new>+ 新建项目</div></div>`;
+    container.innerHTML = `<div class="empty">暂无项目，点右上角「新建项目」开始</div>`;
     return;
   }
   // 造价金额两行显示：预算/编制类上面「编制」下面「审定」，审核类上面「送审」下面「审定」
