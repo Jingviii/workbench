@@ -15,9 +15,9 @@ import { toast } from './components/toast.js';
 
 import * as homeView from './views/home.js';
 import * as planView from './views/plan.js';
-import * as projectsView from './views/projects.js?v=101';
-import * as feesView from './views/fees.js?v=101';
-import * as projectDetailView from './views/projectDetail.js';
+import * as projectsView from './views/projects.js?v=106';
+import * as feesView from './views/fees.js?v=103';
+import * as projectDetailView from './views/projectDetail.js?v=113';
 import * as settingsView from './views/settings.js';
 import * as superCalendarView from './views/superCalendar.js';
 import * as fitnessView from './views/fitness.js';

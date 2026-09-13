@@ -272,6 +272,10 @@ html[data-mode="dark"] .btn-primary { color: #1F1814; }
 .btn-block { width: 100%; }
 .btn:disabled { opacity: .5; cursor: not-allowed; transform: none !important; box-shadow: var(--shadow-1); }
 .btn-sm { min-height: 36px; padding: 0 13px; font-size: 13px; }
+/* 设计稿风格：btn sm（小按钮）和 btn danger（红色实心） */
+.btn.sm { height: 28px; min-height: 28px; padding: 0 10px; font-size: 12px; border-radius: 7px; gap: 4px; box-shadow: none; }
+.btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
+.btn.danger:hover { filter: brightness(1.05); background: var(--red); color: #fff; }
 
 /* ---- 图标按钮（拟物方角） ---- */
 .icon-btn {
@@ -1355,21 +1359,68 @@ html[data-mode="dark"] .filter-btn { background: var(--secondary); border-color:
 .ledger-filters .chk-label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 13.5px; font-weight: 500; color: var(--text-2); cursor: pointer; }
 .ledger-filters .chk-label input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--primary); }
 
-/* 详情页标签（概览/进度节点/资料与往来/经办与费用）：当前页签用主题色方框包裹，一眼可知所在页 */
+/* 详情弹窗头部（项目名 + 操作按钮 + 标签页） */
+.detail-modal { height: 88vh; }
+.detail-modal .modal-body { flex: 1; min-height: 0; overflow-y: auto; }
+.dt-head { background: transparent; border: none; box-shadow: none; padding: 0 2px 0; }
+.dt-head:hover { transform: none !important; box-shadow: none !important; }
+.dt-head .detail-tabs { margin-left: 0; margin-right: 0; }
+.dt-head .btn-cluster { flex-wrap: nowrap; flex-shrink: 0; }
+
+/* 详情弹窗标签页：下划线风格 */
+.detail-tabs { display: flex; gap: 4px; margin: 14px 0 0; border-bottom: 1px solid var(--border-soft); flex-wrap: wrap; }
 .detail-tab {
-  display: inline-flex; align-items: center;
-  padding: 6px 15px; border-radius: 999px;
-  font-size: 13.5px; font-weight: 500; color: var(--text-2);
-  text-decoration: none; cursor: pointer; line-height: 1;
-  border: 1px solid var(--border); background: var(--card);
-  transition: color .15s ease, background .15s ease, border-color .15s ease;
+  font-size: 13px; color: var(--text-2);
+  padding: 8px 14px; border-bottom: 2px solid transparent;
+  cursor: pointer; font-weight: 600; text-decoration: none;
+  transition: color .15s ease, border-color .15s ease;
 }
-.detail-tab:hover { color: var(--primary); border-color: var(--primary); }
-.detail-tab.active {
-  background: var(--primary); border-color: var(--primary);
-  color: #fff; font-weight: 600;
+.detail-tab:hover { color: var(--primary-dark); }
+.detail-tab.active { color: var(--primary-dark); border-bottom-color: var(--primary); font-weight: 700; }
+
+/* 详情弹窗三列网格：基础信息 | 造价数据 | 备忘 等高同宽 */
+.dt-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; align-items: stretch; margin-top: 12px; }
+.dt-grid .dt-progress { grid-column: 1 / -1; }
+.dt-col { display: flex; flex-direction: column; min-width: 0; }
+.dt-col .card-head { flex: none; padding: 10px 12px; margin-bottom: 0; border-bottom: 1px solid var(--border-soft); }
+.dt-col .card-head h2 { font-size: 14px; font-weight: 800; }
+.dt-body { height: 260px; overflow-y: auto; padding: 2px 12px 10px; }
+.dt-progress .card-head { padding: 10px 12px; margin-bottom: 0; border-bottom: 1px solid var(--border-soft); }
+.dt-progress .card-head h2 { font-size: 14px; font-weight: 800; }
+.dt-progress .dt-body { height: auto; padding: 8px 12px 10px; overflow: visible; }
+
+/* 键值对行（基础信息/造价数据用） */
+.kv { display: grid; grid-template-columns: 112px 1fr; gap: 4px 10px; padding: 7px 0; border-bottom: 1px dashed var(--border-soft); font-size: 12.5px; }
+.kv:last-child { border-bottom: none; padding-bottom: 3px; }
+.kv .k { color: var(--text-3); line-height: 1.5; white-space: nowrap; }
+.kv .v { color: var(--text); font-weight: 600; line-height: 1.5; font-variant-numeric: tabular-nums; word-break: break-word; }
+.kv .v.red { color: var(--red); }
+.kv .v.green { color: var(--green); }
+
+/* 备忘框：富文本编辑器 */
+.memo-col .dt-body { display: flex; flex-direction: column; }
+.memo-col #notesEdit { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.memo-toolbar { display: flex; gap: 4px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; flex: none; }
+.memo-toolbar .tb-sep { width: 1px; height: 16px; background: var(--border-strong); margin: 0 2px; }
+.memo-saved { font-size: 11px; color: var(--text-3); font-weight: 600; opacity: 0; transition: opacity .25s; pointer-events: none; }
+.memo-saved.show { opacity: 1; }
+.memo-body {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: 10px 12px; border: 1px solid var(--border-soft); border-radius: 9px;
+  background: var(--bg); font-size: 13px; line-height: 1.75; color: var(--text); outline: none;
 }
-html[data-mode="dark"] .detail-tab { background: var(--secondary); }
+.memo-body:focus { border-color: var(--primary-light); box-shadow: 0 0 0 2px var(--primary-soft); }
+.memo-body:empty::before { content: '还没有备忘，点击这里直接记录要点…'; color: var(--text-3); cursor: text; }
+.memo-body h5 { font-size: 13px; margin: 2px 0 6px; color: var(--primary-dark); }
+.memo-body h5:first-child { margin-top: 0; }
+.memo-body p { margin: 2px 0; }
+.memo-body b { color: var(--text); }
+.memo-body ul { margin: 4px 0 2px 18px; padding: 0; }
+.memo-body li { margin: 1px 0; }
+.memo-body input[type="checkbox"] { width: 16px; height: 16px; margin-right: 6px; vertical-align: middle; cursor: pointer; }
+
+/* 进度条标签居中 */
+.progress-labels span { flex: 1; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 @media (max-width: 767px) {
   /* 顶栏：隐藏品牌文字（显小），搜索更小 */
@@ -1395,6 +1446,8 @@ html[data-mode="dark"] .detail-tab { background: var(--secondary); }
   .view { padding: var(--view-pad); padding-bottom: 80px; }
   .grid-4 { grid-template-columns: repeat(2, 1fr); gap: 12px; }
   .grid-2 { grid-template-columns: 1fr; gap: 12px; }
+  .dt-grid { grid-template-columns: 1fr; gap: 12px; }
+  .dt-body { height: auto; }
   .recent-cols { grid-template-columns: 1fr; }
   .form-grid { grid-template-columns: 1fr; }
   .card { padding: var(--card-pad); margin-bottom: 14px; }
@@ -1764,6 +1817,58 @@ html[data-mode="dark"] .datepicker-pop .dp-cell.dp-selected { color: #fff; }
   border-radius: var(--radius);
   background: var(--surface-sunken);
   padding: 10px 12px; min-height: 200px; max-height: 420px; overflow-y: auto;
+}
+
+/* ===== 工作模块通用：页头 + 视图切换 tabs ===== */
+.wk-pagehead { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; flex-wrap: wrap; }
+.wk-ic { width: 46px; height: 46px; border-radius: 13px; display: flex; align-items: center; justify-content: center; flex: none; }
+.wk-ic svg { width: 24px; height: 24px; }
+.wk-tit { font-size: 20px; font-weight: 800; color: var(--text); letter-spacing: .5px; line-height: 1.25; }
+.wk-desc { font-size: 12.5px; color: var(--text-3); margin-top: 3px; }
+.wk-ops { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.wk-ops .btn svg { width: 14px; height: 14px; }
+
+.wk-tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+.wk-tab { border: 1px solid var(--border-soft); background: var(--card); color: var(--text-2); padding: 6px 14px; border-radius: 9px; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: all .15s; font-family: inherit; white-space: nowrap; }
+.wk-tab:hover { border-color: var(--primary-light); color: var(--primary-dark); }
+.wk-tab.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.wk-tab.on:hover { background: var(--primary); color: #fff; }
+
+/* 统计卡：横向图标 + 数字 + 标签 */
+.wk-stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
+.wk-stat-card { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--border-soft); border-radius: 14px; padding: 12px 14px; }
+.wk-stat-ic { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex: none; }
+.wk-stat-ic svg { width: 18px; height: 18px; }
+.wk-stat-num { font-size: 18px; font-weight: 800; color: var(--text); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.wk-stat-num small { font-size: 11px; color: var(--text-3); font-weight: 600; margin-left: 2px; }
+.wk-stat-lbl { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+
+/* 工作模块表格：浅表头、紧凑行高、正常字号（不影响其他模块） */
+.wk-view .table-wrap { border: 1px solid var(--border-soft); border-radius: 12px; box-shadow: none; }
+.wk-view .table { font-size: 12.5px; border-collapse: collapse; }
+.wk-view .table th { background: var(--bg-2); color: var(--text-2); font-weight: 600; font-size: 11.5px; padding: 9px 12px; border-bottom: 1px solid var(--border-soft); text-transform: none; letter-spacing: 0; cursor: default; }
+.wk-view .table td { padding: 9px 12px; border-bottom: 1px solid var(--border-hair); vertical-align: middle; }
+.wk-view .table tbody tr:last-child td { border-bottom: none; }
+.wk-view .table tbody tr:hover td { background: var(--card-hover); }
+.wk-view .col-ctr, .wk-view th.col-ctr, .wk-view td.col-ctr { text-align: center; }
+
+/* 造价金额：便签带背景，审定行主色 */
+.wk-view .amt-two { display: flex; flex-direction: column; gap: 3px; align-items: flex-end; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.wk-view .amt-line { display: flex; align-items: center; gap: 6px; }
+.wk-view .amt-tag { font-size: 10px; color: var(--text-3); background: var(--bg-2); border-radius: 4px; padding: 1px 5px; font-weight: 600; }
+.wk-view .amt-line:last-child .amt-tag { background: var(--primary-soft); color: var(--primary-dark); }
+.wk-view .amt-num { text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; white-space: nowrap; color: var(--text); }
+
+@media (max-width: 768px) {
+  .wk-pagehead { gap: 10px; }
+  .wk-ic { width: 36px; height: 36px; }
+  .wk-ic svg { width: 18px; height: 18px; }
+  .wk-tit { font-size: 17px; }
+  .wk-ops { width: 100%; margin-left: 0; }
+  .wk-ops .btn { flex: 1; }
+  .wk-tabs { width: 100%; }
+  .wk-tab { flex: 1; padding: 7px 8px; font-size: 12px; }
+  .wk-stat-row { grid-template-columns: repeat(2, 1fr); }
 }
 .md-live-label {
   font-size: 11px; font-weight: 700; color: var(--text-3);

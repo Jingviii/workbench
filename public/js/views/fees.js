@@ -10,6 +10,7 @@ import { esc } from '../util/dom.js';
 import { fmt, fmtCn } from '../util/money.js';
 import { toast } from '../components/toast.js';
 import { openDetailModal } from './projectDetail.js';
+import { icon } from '../icons.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 let srcPanelOpen = false;   // 来源面板是否保持展开（reload 重渲染后自动恢复）
@@ -112,34 +113,39 @@ export function render(viewEl) {
   // ---------- 页签 ----------
   const viewBad = state.feeView === 'bad';
   const viewSettled = state.feeView === 'settled';
+  const feeHead = `
+    <div class="wk-pagehead">
+      <div class="wk-ic" style="background:var(--green-soft,#E4F2E6);color:#2E7D43">${icon('fees')}</div>
+      <div><div class="wk-tit">费用台账</div><div class="wk-desc">项目费用收支 · 按年归档</div></div>
+      <div class="wk-ops">
+        <button class="btn btn-sm" data-fee-refresh>${icon('refresh')}<span>刷新</span></button>
+      </div>
+    </div>`;
   const tabs = `
-    <div style="display:flex;gap:8px;margin-bottom:12px">
-      <button class="btn btn-sm ${!viewBad && !viewSettled ? 'btn-primary' : ''}" data-fview="main">费用台账</button>
-      <button class="btn btn-sm ${viewBad ? 'btn-primary' : ''}" data-fview="bad">坏账台账</button>
-      <button class="btn btn-sm ${viewSettled ? 'btn-primary' : ''}" data-fview="settled">收清台账</button>
+    <div class="wk-tabs">
+      <button class="wk-tab ${!viewBad && !viewSettled ? 'on' : ''}" data-fview="main">费用台账</button>
+      <button class="wk-tab ${viewBad ? 'on' : ''}" data-fview="bad">坏账台账</button>
+      <button class="wk-tab ${viewSettled ? 'on' : ''}" data-fview="settled">收清台账</button>
     </div>`;
 
   const yearSub = activeYear === 'all' ? '全部年份' : `${activeYear} 年`;
   const badCardHtml = `
-    <div class="grid grid-4">
-      <div class="card stat"><div class="stat-label">坏账应收</div><div class="stat-num">${fmt(b.receivable)}</div><div class="stat-sub">${yearSub}</div></div>
-      <div class="card stat"><div class="stat-label">坏账已收</div><div class="stat-num">${fmt(b.received)}</div><div class="stat-sub">${yearSub}</div></div>
-      <div class="card stat"><div class="stat-label">坏账未收</div><div class="stat-num" style="color:var(--red)">${fmt(b.unpaid)}</div><div class="stat-sub">${yearSub}</div></div>
-      <div class="card stat"><div class="stat-label">坏账项目</div><div class="stat-num">${b.count} 个</div><div class="stat-sub">${yearSub}</div></div>
+    <div class="wk-stat-row">
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('money')}</span><div><div class="wk-stat-num">${fmt(b.receivable)}</div><div class="wk-stat-lbl">坏账应收</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num">${fmt(b.received)}</div><div class="wk-stat-lbl">坏账已收</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--red-bg);color:var(--red)">${icon('alert')}</span><div><div class="wk-stat-num" style="color:var(--red)">${fmt(b.unpaid)}</div><div class="wk-stat-lbl">坏账未收</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--bg-2);color:var(--text-2)">${icon('file')}</span><div><div class="wk-stat-num">${b.count}<small> 个</small></div><div class="wk-stat-lbl">坏账项目</div></div></div>
     </div>
     <div class="card" style="margin-top:12px">
-      <div class="card-head"><h2>坏账项目明细（${bad.length}）</h2></div>
+      <div class="card-head"><h2>坏账项目明细</h2></div>
       <div id="badList"></div>
     </div>`;
 
   const mainHtml = `
-    <div class="card">
-      <div class="card-head"><h2>费用汇总</h2></div>
-      <div class="grid grid-3">
-        <div class="card stat"><div class="stat-label">合计应收</div><div class="stat-num">${fmt(n.receivable)}</div><div class="stat-sub">${fmtCn(n.receivable)}</div></div>
-        <div class="card stat"><div class="stat-label">已收合计</div><div class="stat-num">${fmt(n.received)}</div><div class="stat-sub">${fmtCn(n.received)}</div></div>
-        <div class="card stat"><div class="stat-label">未收合计</div><div class="stat-num" style="color:var(--red)">${fmt(n.unpaid)}</div><div class="stat-sub">${fmtCn(n.unpaid)}</div></div>
-      </div>
+    <div class="wk-stat-row" style="grid-template-columns:repeat(3,1fr)">
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('money')}</span><div><div class="wk-stat-num">${fmt(n.receivable)}</div><div class="wk-stat-lbl">合计应收</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num">${fmt(n.received)}</div><div class="wk-stat-lbl">已收合计</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--red-bg);color:var(--red)">${icon('alert')}</span><div><div class="wk-stat-num" style="color:var(--red)">${fmt(n.unpaid)}</div><div class="wk-stat-lbl">未收合计</div></div></div>
     </div>
     <div class="card" style="margin-top:12px">
       <div class="card-head"><h2>未收清费用台账</h2></div>
@@ -160,22 +166,28 @@ export function render(viewEl) {
   // 收清合计：跟着时间/来源/费用名称筛选汇总
   const settledSum = { receivable: sum('receivable', settled), received: sum('received', settled) };
   const settledHtml = `
-    <div class="card">
-      <div class="card-head"><h2>收清台账（${settled.length}）</h2></div>
-      <div class="grid grid-3">
-        <div class="card stat"><div class="stat-label">收清应收</div><div class="stat-num">${fmt(settledSum.receivable)}</div><div class="stat-sub">${fmtCn(settledSum.receivable)}</div></div>
-        <div class="card stat"><div class="stat-label">收清已收</div><div class="stat-num">${fmt(settledSum.received)}</div><div class="stat-sub">${fmtCn(settledSum.received)}</div></div>
-        <div class="card stat"><div class="stat-label">收清项目</div><div class="stat-num">${settled.length} 个</div><div class="stat-sub">${yearSub}</div></div>
-      </div>
-      <div id="settledList" style="margin-top:12px"></div>
-    </div>`;
+    <div class="wk-stat-row" style="grid-template-columns:repeat(3,1fr)">
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('money')}</span><div><div class="wk-stat-num">${fmt(settledSum.receivable)}</div><div class="wk-stat-lbl">收清应收</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num">${fmt(settledSum.received)}</div><div class="wk-stat-lbl">收清已收</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--bg-2);color:var(--text-2)">${icon('file')}</span><div><div class="wk-stat-num">${settled.length}<small> 个</small></div><div class="wk-stat-lbl">收清项目</div></div></div>
+    </div>
+    <div id="settledList" style="margin-top:12px"></div>`;
 
-  viewEl.innerHTML = tabs + filterBar + (viewBad ? badCardHtml : (viewSettled ? settledHtml : mainHtml));
+  viewEl.innerHTML = `<div class="wk-view">${feeHead + tabs + filterBar + (viewBad ? badCardHtml : (viewSettled ? settledHtml : mainHtml))}</div>`;
 
   // ---------- 事件 ----------
   viewEl.querySelectorAll('[data-fview]').forEach((btn) => btn.addEventListener('click', () => {
     state.feeView = btn.dataset.fview; refresh();
   }));
+
+  // 刷新按钮：复位筛选并重载
+  const feeRf = viewEl.querySelector('[data-fee-refresh]');
+  if (feeRf) feeRf.addEventListener('click', async () => {
+    state.feeFilter = { feeName: '', sourceCats: [], sourceNames: [] };
+    state.feeYear = 'all';
+    await load(); refresh();
+    toast('已刷新');
+  });
 
   // 全部展开/收缩（坏账/收清台账的年份分组）
   const yexpand = viewEl.querySelector('[data-yexpand]');

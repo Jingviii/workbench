@@ -13,6 +13,7 @@ import { ensureDicts, options } from '../dicts.js';
 import { toPicker } from '../components/datepicker.js';
 import { srcFilterHtml, bindSrcFilter } from '../components/srcFilter.js';
 import { openDetailModal, refreshIfOpen } from './projectDetail.js';
+import { icon } from '../icons.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 let srcPanelOpen = false;   // 来源面板是否保持展开（reload 重渲染后自动恢复）
@@ -74,81 +75,90 @@ export function render(viewEl) {
   const items = state.projects.items || [];
   const q = state.projectQuery;
   const isArchived = state.projectView === 'archived';
+  const yNow = String(new Date().getFullYear());
+  const TERMINAL = ['已完结', '已终止'];
 
-  // 快速统计（基于当前筛选结果）
-  const stOverdue = items.filter((p) => !p.stage_done && p.remaining_days != null && p.remaining_days < 0).length;
-  const stMissing = items.filter((p) => p.missing_docs > 0).length;
-  const stToArchive = items.filter((p) => p.status === '待归档' || p.status === '待结算' || p.status === '待对数').length;
-  const statBar = isArchived ? '' : `
-    <div class="grid grid-4" style="margin-bottom:12px">
-      <div class="card stat"><div class="stat-label">项目总数</div><div class="stat-num">${state.projects.total || 0}</div><div class="stat-sub">当前筛选</div></div>
-      <div class="card stat"><div class="stat-label">已超期</div><div class="stat-num" style="color:var(--red)">${stOverdue}</div><div class="stat-sub">需关注</div></div>
-      <div class="card stat"><div class="stat-label">缺资料</div><div class="stat-num" style="color:var(--orange)">${stMissing}</div><div class="stat-sub">待补充</div></div>
-      <div class="card stat"><div class="stat-label">待归档</div><div class="stat-num">${stToArchive}</div><div class="stat-sub">可归档</div></div>
+  // 统计卡数字（基于当前筛选结果）
+  const activeCount = items.filter((p) => !TERMINAL.includes(p.status || '')).length;
+  const missingCount = items.filter((p) => (p.missing_docs || 0) > 0).length;
+  const overdue = items.filter((p) => !p.stage_done && p.remaining_days != null && p.remaining_days < 0).length;
+  const yearDone = items.filter((p) => {
+    const d = String(p.deadline_date || p.updated_at || '').slice(0, 4);
+    return (p.stage_done || p.status === '已完成') && d === yNow;
+  }).length;
+
+  // 统计卡：主视图 4 卡 / 完结台账 2 卡（横向：图标 + 数字 + 标签）
+  const statBar = isArchived ? `
+    <div class="wk-stat-row" style="margin-bottom:12px">
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num" style="color:var(--green)">${items.filter((p) => String(p.entrust_date || p.deadline_date || '').slice(0, 4) === yNow).length}<small> 个</small></div><div class="wk-stat-lbl">本年完结项目</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--bg-2);color:var(--text-2)">${icon('file')}</span><div><div class="wk-stat-num">${items.length}<small> 个</small></div><div class="wk-stat-lbl">历史完结项目</div></div></div>
+    </div>` : `
+    <div class="wk-stat-row" style="margin-bottom:12px">
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('doc')}</span><div><div class="wk-stat-num" style="color:var(--primary-dark)">${activeCount}<small> 个</small></div><div class="wk-stat-lbl">在办项目</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--red-bg);color:var(--red)">${icon('alert')}</span><div><div class="wk-stat-num" style="color:var(--red)">${missingCount}<small> 个</small></div><div class="wk-stat-lbl">缺件项目</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--orange-bg);color:var(--orange)">${icon('clock')}</span><div><div class="wk-stat-num" style="color:var(--orange)">${overdue}<small> 个</small></div><div class="wk-stat-lbl">超期项目</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num" style="color:var(--green)">${yearDone}<small> 个</small></div><div class="wk-stat-lbl">本年已完成</div></div></div>
     </div>`;
 
-  // 来源多选筛选（下拉面板：类别行可展开具体名称 + 勾选；点类别=该类全部）
-  // 类别映射必须用后端全量 sourceCatMap，从筛选结果反推会被过滤扭曲（"一筛选就变未分类"）
+  const headDesc = isArchived
+    ? `完结归档 ${items.length} 个项目 · 按年折叠查看`
+    : `在办 ${activeCount} 个 · 缺件 ${missingCount} 个 · 超期 ${overdue} 个 · 本年已完成 ${yearDone} 个`;
+
+  // 来源多选筛选
   const pNames = state.projectQuery.sourceNames || [];
   const catOf = Object.assign({}, state.projects.sourceCatMap || {});
-  (state.projects.items || []).forEach((p) => { if (p.source && catOf[p.source] === undefined) catOf[p.source] = p.source_category || '未分类'; });
+  items.forEach((p) => { if (p.source && catOf[p.source] === undefined) catOf[p.source] = p.source_category || '未分类'; });
   const srcFilter = srcFilterHtml({ names: state.projects.sourceNames || [], catOf, selected: pNames });
 
-  // 时间（接收年份）下拉选项；只有一个年份时无需单独列年份（"全部"即覆盖），避免出现孤零零的单一年
   const projYears = (state.projects.years || []).filter((y) => /^\d{4}$/.test(y));
-  const yearOpts = ['<option value="">时间：全部</option>']
+  const yearOpts = ['<option value="">年份：全部</option>']
     .concat(projYears.length > 1
       ? projYears.map((y) => `<option value="${y}"${q.year === y ? ' selected' : ''}>${y} 年</option>`)
       : []).join('');
 
-  // 筛选栏：独立成一栏，列表/看板共用完整筛选（状态/类型/超期/来源/缺资料），完结带 时间+类型+来源
+  // 筛选栏：年份 → 来源 → 类型 → 状态 → 超期 → 缺资料 → 待归档 → 清除筛选 → 计数
   const filterCard = `
     <div class="card" style="margin-bottom:12px">
       <div class="ledger-filters" style="margin-bottom:0">
-        <select class="filter-sel" data-filter="year" title="按接收年份筛选">${yearOpts}</select>
-        ${isArchived ? `
-          <select class="filter-sel" data-filter="type">${options('project_type', q.type, '类型：全部')}</select>
-          ${srcFilter}
-          <button class="btn btn-sm" data-yexpand>${state.yearsExpanded ? '全部收缩' : '全部展开'}</button>
-        ` : `
-          <select class="filter-sel" data-filter="status">${options('project_status', q.status, '状态：全部')}</select>
-          <select class="filter-sel" data-filter="type">${options('project_type', q.type, '类型：全部')}</select>
-          <select class="filter-sel" data-filter="alert" title="超期预警筛选">
-            <option value=""${!q.alert ? ' selected' : ''}>超期：全部</option>
-            <option value="7d"${q.alert === '7d' ? ' selected' : ''}>7天及7天内</option>
-            <option value="overdue"${q.alert === 'overdue' ? ' selected' : ''}>已超期</option>
-          </select>
-          ${srcFilter}
-          <label class="chk-label"><input type="checkbox" data-filter="missing" ${q.missing ? 'checked' : ''}>缺资料</label>
-          <label class="chk-label"><input type="checkbox" data-filter="toarchive" ${q.toarchive ? 'checked' : ''}>待归档</label>
-          <button class="btn btn-sm" id="clearFilter">清除筛选</button>
-        `}
+        <select class="filter-sel" data-filter="year">${yearOpts}</select>
+        ${srcFilter}
+        <select class="filter-sel" data-filter="type">${options('project_type', q.type, '类型：全部')}</select>
+        ${isArchived ? '' : `<select class="filter-sel" data-filter="status">${options('project_status', q.status, '状态：全部')}</select>`}
+        ${isArchived ? '' : `<select class="filter-sel" data-filter="alert" title="超期预警">
+          <option value=""${!q.alert ? ' selected' : ''}>超期：全部</option>
+          <option value="7d"${q.alert === '7d' ? ' selected' : ''}>7天内</option>
+          <option value="overdue"${q.alert === 'overdue' ? ' selected' : ''}>已超期</option>
+        </select>`}
+        ${isArchived ? '' : `<label class="chk-label"><input type="checkbox" data-filter="missing" ${q.missing ? 'checked' : ''}>缺资料</label>`}
+        ${isArchived ? '' : `<label class="chk-label"><input type="checkbox" data-filter="toarchive" ${q.toarchive ? 'checked' : ''}>待归档</label>`}
+        <button class="btn btn-sm" id="clearFilter">清除筛选</button>
+        <span style="margin-left:auto;font-size:12px;color:var(--text-3);white-space:nowrap">共 ${state.projects.items.length} 个项目</span>
       </div>
     </div>`;
 
+  const curView = isArchived ? 'archive' : (q.view === 'board' ? 'board' : 'list');
+
   viewEl.innerHTML = `
-    <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
-      <button class="btn btn-sm ${!isArchived ? 'btn-primary' : ''}" data-pview="main">项目台账</button>
-      <button class="btn btn-sm ${isArchived ? 'btn-primary' : ''}" data-pview="archived">完结台账</button>
+    <div class="wk-view">
+    <div class="wk-pagehead">
+      <div class="wk-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('projects')}</div>
+      <div><div class="wk-tit">${isArchived ? '完结台账' : '项目台账'}</div><div class="wk-desc">${headDesc}</div></div>
+      <div class="wk-ops">
+        <button class="btn btn-sm" data-prj-refresh>${icon('refresh')}<span>刷新</span></button>
+        ${isArchived ? '' : `<button class="btn btn-primary btn-sm" data-new>${icon('plus')}<span>新建项目</span></button>`}
+      </div>
     </div>
-    ${filterCard}
+    <div class="wk-tabs">
+      <button class="wk-tab ${curView === 'list' ? 'on' : ''}" data-pv="list">台账列表</button>
+      <button class="wk-tab ${curView === 'board' ? 'on' : ''}" data-pv="board">阶段看板</button>
+      <button class="wk-tab ${curView === 'archive' ? 'on' : ''}" data-pv="archive">完结台账</button>
+    </div>
     ${statBar}
-    ${isArchived ? `
-      <div class="card">
-        <div class="card-head"><h2>完结台账</h2></div>
-        <div id="projectContent"></div>
-      </div>` : `
-      <div class="card">
-        <div class="card-head">
-          <h2>项目台账（${state.projects.total || 0}）</h2>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            <button class="btn btn-sm ${q.view !== 'board' ? 'btn-primary' : ''}" data-view="list">列表</button>
-            <button class="btn btn-sm ${q.view === 'board' ? 'btn-primary' : ''}" data-view="board">看板</button>
-            <button class="btn btn-primary btn-sm" data-new>+ 新建项目</button>
-          </div>
-        </div>
-        <div id="projectContent"></div>
-      </div>`}`;
+    ${filterCard}
+    <div class="card">
+      <div id="projectContent"></div>
+    </div>
+    </div>`;
 
   const content = viewEl.querySelector('#projectContent');
   if (isArchived) renderArchived(content);
@@ -156,12 +166,20 @@ export function render(viewEl) {
   else renderList(content);
 
   if (!isArchived) viewEl.querySelectorAll('[data-new]').forEach((b) => b.addEventListener('click', () => openProjectModal()));
-  viewEl.querySelectorAll('[data-pview]').forEach((b) => b.addEventListener('click', () => {
-    state.projectView = b.dataset.pview; refresh();
+  // 视图切换：list / board / archive
+  viewEl.querySelectorAll('[data-pv]').forEach((b) => b.addEventListener('click', () => {
+    const v = b.dataset.pv;
+    if (v === 'archive') { state.projectView = 'archived'; q.view = 'list'; }
+    else { state.projectView = 'main'; q.view = v; }
+    refresh();
   }));
-  viewEl.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
-    q.view = b.dataset.view; refresh();
-  }));
+  // 刷新按钮：复位筛选并重载
+  const rfBtn = viewEl.querySelector('[data-prj-refresh]');
+  if (rfBtn) rfBtn.addEventListener('click', () => {
+    Object.assign(q, { q: '', status: '', type: '', source: '', sourceCats: [], sourceNames: [], client: '', bad: '', unpaid: '', missing: '', year: '', alert: '', toarchive: '' });
+    reload();
+    toast('已刷新');
+  });
   viewEl.querySelectorAll('[data-filter]').forEach((c) => c.addEventListener('change', () => {
     const k = c.dataset.filter;
     if (k === 'unpaid' || k === 'missing' || k === 'toarchive') q[k] = c.checked ? '1' : '';
@@ -172,12 +190,8 @@ export function render(viewEl) {
   const clearBtn = viewEl.querySelector('#clearFilter');
   if (clearBtn) clearBtn.addEventListener('click', () => {
     Object.assign(q, { q: '', status: '', type: '', source: '', sourceCats: [], sourceNames: [], client: '', bad: '', unpaid: '', missing: '', year: '', alert: '', toarchive: '' });
-    state.projectView = 'main';
     reload();
   });
-  // 完结台账：年份分组全部展开/收缩
-  const yexpandBtn = viewEl.querySelector('[data-yexpand]');
-  if (yexpandBtn) yexpandBtn.addEventListener('click', () => { state.yearsExpanded = !state.yearsExpanded; refresh(); });
   // 来源下拉面板（浮层挂在 body 上，不受卡片 transform 影响，也不会被滚动容器裁剪）
   bindSrcFilter({
     wrap: viewEl.querySelector('.src-wrap'),
@@ -214,34 +228,53 @@ function renderList(container) {
     container.innerHTML = `<div class="empty">暂无项目，点右上角「新建项目」开始<div class="btn btn-primary btn-sm" style="margin-top:14px" data-new>+ 新建项目</div></div>`;
     return;
   }
-  // 造价金额两行显示：预算/编制类上面「编制」下面「审后」，审核类上面「送审」下面「审后」
+  // 造价金额两行显示：预算/编制类上面「编制」下面「审定」，审核类上面「送审」下面「审定」
   const amountHtml = (p) => {
     const isAudit = String(p.project_type || '').includes('审核');
     const firstTag = isAudit ? '送审' : '编制';
     const first = p.submit_cents != null ? fmt(p.submit_cents) : '—';
     const second = p.audit_cents != null ? fmt(p.audit_cents) : '—';
     return `<div class="amt-two">
-      <div class="amt-line"><span class="amt-tag">${firstTag}</span><span>${first}</span></div>
-      <div class="amt-line"><span class="amt-tag">审后</span><span>${second}</span></div>
+      <div class="amt-line"><span class="amt-tag">${firstTag}</span><span class="amt-num">${first}</span></div>
+      <div class="amt-line"><span class="amt-tag">审定</span><span class="amt-num">${second}</span></div>
     </div>`;
+  };
+  // 应完成日期 + 超期/临期 badge
+  const deadlineHtml = (p) => {
+    if (!p.deadline_date) return '<span style="color:var(--text-3)">—</span>';
+    const d = p.remaining_days;
+    let badge = '';
+    let color = 'var(--text-3)';
+    if (!p.stage_done && d != null) {
+      if (d < 0) { badge = `<span class="badge red">已超期 ${-d} 天</span>`; color = 'var(--red)'; }
+      else if (d === 0) { badge = `<span class="badge orange">今天到期</span>`; color = 'var(--orange)'; }
+      else if (d <= 7) { badge = `<span class="badge orange">${d} 天内</span>`; color = 'var(--orange)'; }
+    }
+    return `<span style="color:${color};font-weight:${d != null && d <= 7 && !p.stage_done ? 600 : 400}">${p.deadline_date} ${badge}</span>`;
   };
   const rows = state.projects.items.map((p) => `
     <tr>
-      <td data-label="编号">${esc(dash(p.code))}</td>
-      <td data-label="名称"><a class="link" href="#/projects/${p.id}" data-opendetail="${p.id}">${esc(p.name)}</a></td>
-      <td data-label="类型">${esc(dash(p.project_type))}</td>
-      <td data-label="来源">${esc(dash(p.source))}</td>
-      <td data-label="阶段" style="text-align:center">${esc(dash(p.current_stage_name))}</td>
-      <td data-label="应完成">${md(p.deadline_date)}${deadlineBadge(p)}</td>
-      <td class="num" data-label="造价">${amountHtml(p)}</td>
-      <td data-label="状态">${statusBadge(p)}
-        ${p.is_lead ? '<span class="badge" style="background:var(--primary-light);color:var(--primary-dark)">主办</span>' : ''}
-        ${p.missing_docs > 0 ? `<span class="badge red">缺件 ${p.missing_docs}</span>` : ''}
-        ${p.is_bad_debt ? '<span class="badge gray">坏账</span>' : ''}</td>
+      <td style="width:22%">
+        <div style="font-weight:600;color:var(--text);cursor:pointer;display:flex;align-items:center;gap:6px;flex-wrap:wrap" data-opendetail="${p.id}">${esc(p.name)}</div>
+        <div style="font-size:11px;color:var(--text-3);margin-top:3px;display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+          ${esc(dash(p.code))}
+          ${p.is_lead ? '<span class="badge blue">主办</span>' : ''}
+          ${p.missing_docs > 0 ? `<span class="badge red">缺件 ${p.missing_docs}</span>` : ''}
+        </div>
+      </td>
+      <td class="col-ctr" style="width:92px"><span class="badge" style="background:var(--bg-2);color:var(--text-2)">${esc(dash(p.project_type))}</span></td>
+      <td style="width:17%;font-size:12px;color:var(--text-2)">${esc(dash(p.source_category))}${p.source ? (p.source_category ? '·' : '') + esc(p.source) : ''}</td>
+      <td class="col-ctr"><span class="badge ${p.stage_done ? 'green' : 'orange'}">${esc(dash(p.current_stage_name))}</span></td>
+      <td style="width:128px;white-space:nowrap">${deadlineHtml(p)}</td>
+      <td class="num" style="width:160px">${amountHtml(p)}</td>
+      <td class="col-ctr" style="width:104px">${statusBadge(p)}
+        ${p.is_bad_debt ? '<br><span class="badge gray" style="margin-top:3px">坏账</span>' : ''}</td>
+      <td style="width:64px;text-align:right"><button class="btn btn-sm" data-opendetail="${p.id}">详情</button></td>
     </tr>`).join('');
   container.innerHTML = `<div class="table-wrap"><table class="table table-projects">
     <thead><tr>
-      <th>编号</th><th>项目名称</th><th>类型</th><th>来源</th><th style="text-align:center">当前阶段</th><th>应完成</th><th class="num">造价金额</th><th>状态</th>
+      <th style="width:22%">项目</th><th class="col-ctr" style="width:92px">类型</th><th style="width:17%">来源</th><th class="col-ctr">当前阶段</th><th style="width:128px">应完成</th>
+      <th class="num" style="width:160px">造价（元）</th><th class="col-ctr" style="width:104px">状态</th><th style="width:64px"></th>
     </tr></thead><tbody>${rows}</tbody></table></div>`;
 
   // 状态内联下拉：change 即更新该项目状态

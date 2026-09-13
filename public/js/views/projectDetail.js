@@ -144,8 +144,11 @@ export function openDetailModal(id) {
   openModal({
     title: '项目详情',
     width: '1180px',
-    body: `<div id="detailModalWrap" style="min-height:70vh;overflow:auto;padding-right:2px"></div>`,
+    body: `<div id="detailModalWrap" style="height:100%;overflow:auto;padding-right:2px"></div>`,
     onMount: (bodyEl) => {
+      // 固定弹窗高度，切换页签时不随内容变化
+      const modal = bodyEl.closest('.modal');
+      if (modal) modal.classList.add('detail-modal');
       const wrap = bodyEl.querySelector('#detailModalWrap');
       // 登记宿主：此后改数据只重画这个 wrap，并停在当前页签（不跳回概览、不整页刷新）
       selfHost = { el: wrap, id, tab: 'overview' };
@@ -169,23 +172,23 @@ export function render(viewEl, params) {
   if (inSelf) selfHost.tab = tab;
 
   viewEl.innerHTML = `
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
-        <div>
+    <div class="card dt-head">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:nowrap;gap:10px">
+        <div style="flex:1;min-width:0">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span style="font-size:18px;font-weight:500">${esc(p.name)}</span>
+            <span style="font-size:16px;font-weight:800">${esc(p.name)}</span>
             ${p.is_lead ? '<span class="badge" style="background:var(--primary-light);color:var(--primary-dark)">主办</span>' : ''}
             ${p.is_bad_debt ? '<span class="badge gray">坏账</span>' : ''}
           </div>
-          <div style="color:var(--text-3);font-size:12px">${esc(dash(p.code))} · ${esc(dash(p.project_type))} · ${esc(dash(p.region))}</div>
+          <div style="color:var(--text-3);font-size:12px;margin-top:3px">${esc(dash(p.code))} · ${esc(dash(p.project_type))} · ${esc(dash(p.region))}</div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn btn-sm" data-action="edit">编辑</button>
-          <button class="btn btn-sm" data-action="baddebt">${p.is_bad_debt ? '取消坏账' : '标记坏账'}</button>
-          <button class="btn btn-sm btn-danger" data-action="delete">删除</button>
+        <div class="btn-cluster" style="display:flex;gap:8px">
+          <button class="btn sm" data-action="edit">编辑</button>
+          <button class="btn sm" data-action="baddebt">${p.is_bad_debt ? '取消坏账' : '标记坏账'}</button>
+          <button class="btn sm danger" data-action="delete">删除</button>
         </div>
       </div>
-      <div style="display:flex;gap:8px;margin:14px 0 0;flex-wrap:wrap">
+      <div class="detail-tabs">
         ${[['overview', '概览'], ['stages', '进度节点'], ['docs', '资料与往来'], ['ops', '经办与费用']]
           .map(([k, label]) => `<a class="detail-tab${tab === k ? ' active' : ''}" data-tab="${k}" href="#/projects/${p.id}/${k}">${label}</a>`).join('')}
       </div>
@@ -239,10 +242,11 @@ export function render(viewEl, params) {
 
 function progressBar(p, stages) {
   const done = stages.filter((s) => s.status === '已完成').length;
-  const total = stages.length || 1;
+  const current = stages.find((s) => s.id === p.current_stage_id);
   const labels = stages.map((s) => `<span class="${s.status === '已完成' ? 'done' : (s.id === p.current_stage_id ? 'current' : '')}">${esc(s.name)}</span>`).join('');
   const bars = stages.map((s) => `<div class="step ${s.status === '已完成' ? 'done' : (s.id === p.current_stage_id ? 'current' : '')}"></div>`).join('');
-  return `<div class="progress">${bars}</div><div class="progress-labels">${labels}</div><div style="color:var(--text-3);font-size:12px;margin-top:6px">已完成 ${done}/${stages.length} 阶段</div>`;
+  const curText = current ? ` · 当前节点：<b style="color:var(--primary-dark)">${esc(current.name)}</b>` : '';
+  return `<div class="progress">${bars}</div><div class="progress-labels">${labels}</div><div style="color:var(--text-3);font-size:12px;margin-top:6px">已完成 ${done}/${stages.length} 阶段${curText}</div>`;
 }
 
 /** 备忘内容渲染：新数据是 HTML（后端已清洗）直接展示；旧数据是 Markdown 则先转 HTML（一次性迁移） */
@@ -259,89 +263,76 @@ function renderOverview(el, p, d) {
   // 核减额/核减率在此函数内计算（此前在 render() 里定义，此处引用会 ReferenceError）
   const cut = p.cut_cents != null ? fmt(p.cut_cents) : '—';
   const cutRate = p.cut_rate != null ? p.cut_rate + '%' : '—';
-  const row = (label, val) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)"><span style="color:var(--text-2)">${label}</span><span>${val}</span></div>`;
+  const row = (label, val) => `<div class="kv"><span class="k">${label}</span><span class="v">${val}</span></div>`;
 
-  // 金额字段随类型适配（2i）：
-  //   编制类（含"编制"）→ 编制造价（我方编制）+ 审定造价（对方审核），不显示核减
-  //   审核类（含"审核"）→ 送审造价（对方编制送审）+ 审定造价（我方审核）+ 核减额/核减率
+  // 金额字段随类型适配：
+  //   编制类（含"编制"）→ 编制造价 + 审定造价 + 核减额 + 核减率
+  //   审核类（含"审核"）→ 送审造价 + 审定造价 + 核减额 + 核减率
   //   其余类型默认按编制类显示
   const isAudit = String(p.project_type || '').includes('审核');
   const fmtAmt = (cents) => (cents != null ? fmtY(cents) : '—');
   const amountRows = isAudit
-    ? `${row('送审造价 · 对方编制送审', fmtAmt(p.submit_cents))}
-       ${row('审定造价 · 我方审核', fmtAmt(p.audit_cents))}
-       ${row('核减额', cut)}
-       ${row('核减率', cutRate)}`
-    : `${row('编制造价 · 我方编制', fmtAmt(p.submit_cents))}
-       ${row('审定造价 · 对方审核', fmtAmt(p.audit_cents))}`;
+    ? `${row('送审造价', fmtAmt(p.submit_cents))}
+       ${row('审定造价', fmtAmt(p.audit_cents))}
+       ${row('被核减额', cut)}
+       ${row('被核减率', cutRate)}`
+    : `${row('编制造价', fmtAmt(p.submit_cents))}
+       ${row('审定造价', fmtAmt(p.audit_cents))}
+       ${row('被核减额', cut)}
+       ${row('被核减率', cutRate)}`;
   const handlers = d.handlers.length ? d.handlers.map((h) => `${esc(dash(h.major_type))}:${esc(h.handler_name)}`).join('、') : '—';
-  el.innerHTML = `<div class="grid grid-2">
-    <div class="card"><div class="card-head"><h2>基础信息</h2></div>
-      ${row('报告文号', esc(dash(p.report_no)))}
-      ${row('委托单位', esc(dash(p.client_unit)))}
-      ${row('建设单位', esc(dash(p.build_unit)))}
-      ${row('施工单位', esc(dash(p.construct_unit)))}
-      ${row('委托时间', md(p.entrust_date))}
-      ${row('应完成日期', md(p.deadline_date))}
-      ${row('其他专业经办', handlers)}
-    </div>
-    <div class="card"><div class="card-head"><h2>造价数据</h2></div>
-      ${amountRows}
-      ${row('单方造价', p.unit_price != null ? p.unit_price + ' 元/m²' : '—')}
-      ${row('建筑面积', p.area_m2 != null ? p.area_m2 + ' m²' : '—')}
-    </div>
-    <div class="card" style="grid-column:1/-1"><div class="card-head"><h2>进度</h2></div>${progressBar(p, d.stages)}</div>
-    <div class="card" style="grid-column:1/-1">
-      <div class="card-head"><h2>备忘</h2>
-        <span>
-          <button class="btn btn-sm" data-notes-edit>${p.notes ? '编辑' : '写备忘'}</button>
-          <button class="btn btn-sm btn-primary" data-notes-save style="display:none">保存</button>
-          <button class="btn btn-sm" data-notes-cancel style="display:none">取消</button>
-        </span>
+  el.innerHTML = `<div class="dt-grid">
+    <div class="card dt-col">
+      <div class="card-head"><h2>基础信息</h2></div>
+      <div class="dt-body">
+        ${row('报告文号', esc(dash(p.report_no)))}
+        ${row('委托单位', esc(dash(p.client_unit)))}
+        ${row('建设单位', esc(dash(p.build_unit)))}
+        ${row('施工单位', esc(dash(p.construct_unit)))}
+        ${row('委托时间', md(p.entrust_date))}
+        ${row('应完成日期', md(p.deadline_date))}
+        ${row('其他专业经办', handlers)}
       </div>
-      <div style="font-size:12px;color:var(--text-3);margin-bottom:8px">直接像写文档一样编辑，支持标题、加粗、列表、待办勾选、表格、链接等，所见即所得。</div>
-      <div id="notesView" class="md-body notes-readonly">${p.notes ? notesToHtml(p.notes) : '<span style="color:var(--text-3)">还没有备忘，点右上「写备忘」</span>'}</div>
-      <div id="notesEdit" style="display:none"></div>
+    </div>
+    <div class="card dt-col">
+      <div class="card-head"><h2>造价数据</h2></div>
+      <div class="dt-body">
+        ${amountRows}
+        ${row('单方造价', p.unit_price != null ? p.unit_price + ' 元/m²' : '—')}
+        ${row('建筑面积', p.area_m2 != null ? p.area_m2 + ' m²' : '—')}
+      </div>
+    </div>
+    <div class="card dt-col memo-col">
+      <div class="card-head"><h2>备忘 <span style="font-size:11px;color:var(--text-3);font-weight:400">富文本 · 所见即所得</span></h2></div>
+      <div class="dt-body">
+        <div id="notesEdit"></div>
+      </div>
+    </div>
+    <div class="card dt-progress">
+      <div class="card-head"><h2>进度</h2></div>
+      <div class="dt-body">${progressBar(p, d.stages)}</div>
     </div>
   </div>`;
 
-  // 备忘：真·所见即所得编辑（contenteditable），编辑态与阅读态切换 + 保存
-  const notesView = el.querySelector('#notesView');
+  // 备忘：富文本即时保存（mountWysiwyg 挂载 + 输入防抖自动保存）
   const notesEdit = el.querySelector('#notesEdit');
-  const editBtn = el.querySelector('[data-notes-edit]');
-  const saveBtn = el.querySelector('[data-notes-save]');
-  const cancelBtn = el.querySelector('[data-notes-cancel]');
-  let wys = null;
-
-  const showRead = () => {
-    notesEdit.style.display = 'none';
-    notesView.style.display = '';
-    editBtn.style.display = '';
-    saveBtn.style.display = 'none';
-    cancelBtn.style.display = 'none';
-    editBtn.textContent = p.notes ? '编辑' : '写备忘';
-    wys = null;
-  };
-  const showEdit = () => {
-    notesView.style.display = 'none';
-    notesEdit.style.display = '';
-    editBtn.style.display = 'none';
-    saveBtn.style.display = '';
-    cancelBtn.style.display = '';
-    wys = mountWysiwyg(notesEdit, notesToHtml(p.notes));
-    if (wys) wys.focus();
-  };
-
-  if (editBtn) editBtn.addEventListener('click', showEdit);
-  if (cancelBtn) cancelBtn.addEventListener('click', showRead);
-  if (saveBtn) saveBtn.addEventListener('click', async () => {
-    const html = wys ? wys.getHtml() : '';
-    try {
-      await api(`/api/projects/${p.id}`, { method: 'PATCH', body: { notes: html } });
-      toast('备忘已保存');
-      reload(p.id);
-    } catch (e) { err(e.message); }
-  });
+  let saveTimer = null;
+  const wys = mountWysiwyg(notesEdit, notesToHtml(p.notes));
+  if (wys && wys.editor) {
+    wys.editor.addEventListener('input', () => {
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(async () => {
+        const html = wys.getHtml().trim();
+        try {
+          await api(`/api/projects/${p.id}`, { method: 'PATCH', body: { notes: html } });
+          if (html && html !== '<br>') {
+            wys.status.classList.add('show');
+            setTimeout(() => { wys.status.classList.remove('show'); }, 2000);
+          }
+        } catch (e) { err(e.message); }
+      }, 600);
+    });
+  }
 }
 
 function renderStages(el, p, d) {
@@ -359,7 +350,7 @@ function renderStages(el, p, d) {
                data-remark="${s.id}" value="${esc(s.remark || '')}" placeholder="随手记录…">
       </td>
       <td><span class="badge ${s.status === '已完成' ? 'green' : (s.id === p.current_stage_id ? 'orange' : '')}">${esc(s.status)}</span></td>
-      <td style="white-space:nowrap">
+      <td style="white-space:nowrap;text-align:right">
         <button class="btn btn-sm" data-moveup="${s.id}" title="上移" ${d.stages.indexOf(s) === 0 ? 'disabled' : ''}>↑</button>
         <button class="btn btn-sm" data-movedown="${s.id}" title="下移" ${d.stages.indexOf(s) === d.stages.length - 1 ? 'disabled' : ''}>↓</button>
         <button class="btn btn-sm" data-done="${s.id}" data-status="${s.status}">${s.status === '已完成' ? '撤销' : '完成'}</button>
@@ -372,7 +363,7 @@ function renderStages(el, p, d) {
     <div class="card-head"><h2>进度节点</h2><button class="btn btn-sm" data-add>+ 节点</button></div>
     <div style="font-size:12px;color:var(--text-3);margin-bottom:6px">可点 ↑ / ↓ 调整本项目节点顺序；看板列顺序仍以字典设置为准。</div>
     <div class="table-wrap"><table class="table"><thead><tr>
-      <th>节点</th><th>计划日期</th><th>实际完成（可编辑）</th><th>备注</th><th>状态</th><th>操作</th>
+      <th>节点</th><th>计划日期</th><th>实际完成（可编辑）</th><th>备注</th><th>状态</th><th style="text-align:right">操作</th>
     </tr></thead><tbody>${rows}</tbody></table></div>
   </div>`;
 
