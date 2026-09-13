@@ -75,7 +75,7 @@
       <span class="brand-text" id="brandText">工作台</span>
     </div>
     <div class="search-wrap">
-      <input id="globalSearch" class="search" type="search" placeholder="搜索项目 / 编号 / 文号 / 单位 / 生活…" autocomplete="off">
+      <input id="globalSearch" class="search" type="search" placeholder="搜索项目 / 编号 / 生活…" autocomplete="off">
       <div id="searchResults" class="search-results" hidden></div>
     </div>
     <!-- PC 顶栏：日期/农历 + 主题 + 明/暗 + 退出（视觉分组） -->
@@ -122,6 +122,31 @@
           </a>
         </div>
 
+        <!-- 工具 -->
+        <div class="nav-group">
+          <div class="nav-group-title">工具</div>
+          <a class="nav-item" href="#/pomodoro" data-nav="pomodoro">
+            <span class="nav-ic" data-ic="clock"></span>
+            <span class="nav-text"><span class="nav-title">番茄钟</span></span>
+          </a>
+          <a class="nav-item" href="#/tools" data-nav="tools">
+            <span class="nav-ic" data-ic="tools"></span>
+            <span class="nav-text"><span class="nav-title">快捷工具</span></span>
+          </a>
+          <a class="nav-item" href="#/notes" data-nav="notes">
+            <span class="nav-ic" data-ic="notes"></span>
+            <span class="nav-text"><span class="nav-title">个人知识库</span></span>
+          </a>
+          <a class="nav-item" href="#/passwords" data-nav="passwords">
+            <span class="nav-ic" data-ic="passwords"></span>
+            <span class="nav-text"><span class="nav-title">密码管理</span></span>
+          </a>
+          <a class="nav-item" href="#/links" data-nav="links">
+            <span class="nav-ic" data-ic="links"></span>
+            <span class="nav-text"><span class="nav-title">书签管理</span></span>
+          </a>
+        </div>
+
         <!-- 生活（超级日历 / 健身 / 休闲娱乐） -->
         <div class="nav-group">
           <div class="nav-group-title">生活</div>
@@ -158,6 +183,7 @@
   <nav class="bottom-tabs" aria-label="移动端导航">
     <a href="#/home" data-nav="home"><span class="nav-ic" data-ic="home"></span><span>首页</span></a>
     <button type="button" class="bottom-group" data-gnav="work"><span class="nav-ic" data-ic="work"></span><span>工作</span></button>
+    <button type="button" class="bottom-group" data-gnav="tool"><span class="nav-ic" data-ic="tools"></span><span>工具</span></button>
     <button type="button" class="bottom-group" data-gnav="life"><span class="nav-ic" data-ic="heart"></span><span>生活</span></button>
     <button type="button" class="bottom-group" data-gnav="me"><span class="nav-ic" data-ic="user"></span><span>我的</span></button>
   </nav>
@@ -170,6 +196,16 @@
         <a href="#/plan" data-nav="plan"><span class="nav-ic" data-ic="plan"></span><span>日程计划</span><small>今天要处理的事</small></a>
         <a href="#/projects" data-nav="projects"><span class="nav-ic" data-ic="projects"></span><span>项目台账</span><small>项目与进度</small></a>
         <a href="#/fees" data-nav="fees"><span class="nav-ic" data-ic="fees"></span><span>费用台账</span><small>应收与流水</small></a>
+      </div>
+    </div>
+    <div class="mobile-menu-panel" data-gpanel="tool" hidden>
+      <div class="mobile-menu-title">工具</div>
+      <div class="mobile-menu-list">
+        <a href="#/pomodoro" data-nav="pomodoro"><span class="nav-ic" data-ic="clock"></span><span>番茄钟</span><small>专注计时与统计</small></a>
+        <a href="#/tools" data-nav="tools"><span class="nav-ic" data-ic="tools"></span><span>快捷工具</span><small>换算 / 计算器</small></a>
+        <a href="#/notes" data-nav="notes"><span class="nav-ic" data-ic="notes"></span><span>知识库</span><small>Markdown 笔记</small></a>
+        <a href="#/passwords" data-nav="passwords"><span class="nav-ic" data-ic="passwords"></span><span>密码管理</span><small>账号密码集中管理</small></a>
+        <a href="#/links" data-nav="links"><span class="nav-ic" data-ic="links"></span><span>书签管理</span><small>网址收藏与导入</small></a>
       </div>
     </div>
     <div class="mobile-menu-panel" data-gpanel="life" hidden>
@@ -191,6 +227,6 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   <div id="modalRoot"></div>
 </div>
-<script type="module" src="/js/app.js"></script>
+<script type="module" src="/js/app.js?v=110"></script>
 </body>
 </html>

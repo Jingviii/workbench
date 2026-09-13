@@ -10,18 +10,23 @@ import { icon, hydrateIcons } from './icons.js';
 import { qs, qsa, delegate } from './util/dom.js';
 import { today } from './util/date.js';
 import { solar2lunar } from './util/lunar.js';
-import { parseHash } from './router.js';
+import { parseHash } from './router.js?v=102';
 import { toast } from './components/toast.js';
 
 import * as homeView from './views/home.js';
 import * as planView from './views/plan.js';
-import * as projectsView from './views/projects.js';
-import * as feesView from './views/fees.js';
+import * as projectsView from './views/projects.js?v=101';
+import * as feesView from './views/fees.js?v=101';
 import * as projectDetailView from './views/projectDetail.js';
 import * as settingsView from './views/settings.js';
 import * as superCalendarView from './views/superCalendar.js';
 import * as fitnessView from './views/fitness.js';
 import * as leisureView from './views/leisure.js';
+import * as toolsView from './views/tools.js?v=109';
+import * as pomodoroView from './views/pomodoro.js?v=109';
+import * as notesView from './views/notes.js?v=103';
+import * as passwordsView from './views/passwords.js?v=103';
+import * as linksView from './views/links.js?v=103';
 
 const views = {
   home: homeView,
@@ -33,11 +38,17 @@ const views = {
   'super-calendar': superCalendarView,
   fitness: fitnessView,
   leisure: leisureView,
+  tools: toolsView,
+  pomodoro: pomodoroView,
+  notes: notesView,
+  passwords: passwordsView,
+  links: linksView,
 };
 
-// 手机端分组大入口：路由 -> 所属分组（work/life/me/home）
+// 手机端分组大入口：路由 -> 所属分组（work/life/me/home/tool）
 const GROUP_OF = {
   home: 'home', plan: 'work', projects: 'work', fees: 'work',
+  tools: 'tool', pomodoro: 'tool', notes: 'tool', passwords: 'tool', links: 'tool',
   'super-calendar': 'life', fitness: 'life', leisure: 'life', settings: 'me',
 };
 

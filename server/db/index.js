@@ -52,6 +52,14 @@ function seedLifeCategories(db) {
   seeds.forEach(([name, color], i) => ins.run(name, color, i, new Date().toISOString()));
 }
 
+function seedDefaultLinkFolder(db) {
+  // 预置「全部」文件夹（id 固定为 1，便于前端识别）
+  const exists = db.prepare(`SELECT id FROM link_folders WHERE id=1`).get();
+  if (!exists) {
+    db.prepare(`INSERT INTO link_folders(id,name,sort_order,created_at) VALUES(1,'全部',0,?)`).run(new Date().toISOString());
+  }
+}
+
 function ensureBase(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
 }
@@ -59,7 +67,7 @@ function ensureBase(db) {
 function migrate(db) {
   ensureBase(db);
   const current = schemaVersion(db);
-  const LATEST = 17;
+  const LATEST = 18;
   if (current >= LATEST) return { from: current, to: current, migrated: false };
 
   if (current === 0) {
@@ -67,6 +75,7 @@ function migrate(db) {
     const sql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
     db.exec(sql);
     seedLifeCategories(db);
+    seedDefaultLinkFolder(db);
     setSchemaVersion(db, LATEST);
     return { from: 0, to: LATEST, migrated: true, fresh: true };
   }
@@ -327,6 +336,56 @@ const MIGRATIONS = {
     (db) => addColumnIfMissing(db, 'todos', 'time', "time TEXT NOT NULL DEFAULT '全天'"),
     (db) => addColumnIfMissing(db, 'todos', 'type', "type TEXT NOT NULL DEFAULT 'work'"),
     (db) => addColumnIfMissing(db, 'todos', 'place', 'place TEXT'),
+  ],
+  // v17 -> v18：工具模块（知识库笔记 / 密码 / 书签）
+  18: [
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS kb_notes (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        title      TEXT NOT NULL DEFAULT '',
+        content    TEXT NOT NULL DEFAULT '',
+        category   TEXT,
+        tags       TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      )`),
+    (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_kb_notes_cat ON kb_notes(category, deleted_at)`),
+    (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_kb_notes_time ON kb_notes(updated_at DESC)`),
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS passwords (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        name       TEXT NOT NULL,
+        category   TEXT,
+        url        TEXT,
+        remark     TEXT,
+        accounts   TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      )`),
+    (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_pwd_name ON passwords(name, deleted_at)`),
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS link_folders (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        name       TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )`),
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS links (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        folder_id  INTEGER REFERENCES link_folders(id) ON DELETE SET NULL,
+        name       TEXT NOT NULL,
+        url        TEXT NOT NULL,
+        icon       TEXT,
+        created_at TEXT NOT NULL,
+        deleted_at TEXT
+      )`),
+    (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_links_folder ON links(folder_id, deleted_at)`),
+    (db) => {
+      // 预置「全部」文件夹（id 固定为 1，便于前端识别）
+      const exists = db.prepare(`SELECT id FROM link_folders WHERE id=1`).get();
+      if (!exists) {
+        db.prepare(`INSERT INTO link_folders(id,name,sort_order,created_at) VALUES(1,'全部',0,?)`).run(new Date().toISOString());
+      }
+    },
   ],
 };
 

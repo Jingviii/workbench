@@ -75,6 +75,18 @@ export function render(viewEl) {
   const q = state.projectQuery;
   const isArchived = state.projectView === 'archived';
 
+  // 快速统计（基于当前筛选结果）
+  const stOverdue = items.filter((p) => !p.stage_done && p.remaining_days != null && p.remaining_days < 0).length;
+  const stMissing = items.filter((p) => p.missing_docs > 0).length;
+  const stToArchive = items.filter((p) => p.status === '待归档' || p.status === '待结算' || p.status === '待对数').length;
+  const statBar = isArchived ? '' : `
+    <div class="grid grid-4" style="margin-bottom:12px">
+      <div class="card stat"><div class="stat-label">项目总数</div><div class="stat-num">${state.projects.total || 0}</div><div class="stat-sub">当前筛选</div></div>
+      <div class="card stat"><div class="stat-label">已超期</div><div class="stat-num" style="color:var(--red)">${stOverdue}</div><div class="stat-sub">需关注</div></div>
+      <div class="card stat"><div class="stat-label">缺资料</div><div class="stat-num" style="color:var(--orange)">${stMissing}</div><div class="stat-sub">待补充</div></div>
+      <div class="card stat"><div class="stat-label">待归档</div><div class="stat-num">${stToArchive}</div><div class="stat-sub">可归档</div></div>
+    </div>`;
+
   // 来源多选筛选（下拉面板：类别行可展开具体名称 + 勾选；点类别=该类全部）
   // 类别映射必须用后端全量 sourceCatMap，从筛选结果反推会被过滤扭曲（"一筛选就变未分类"）
   const pNames = state.projectQuery.sourceNames || [];
@@ -120,6 +132,7 @@ export function render(viewEl) {
       <button class="btn btn-sm ${isArchived ? 'btn-primary' : ''}" data-pview="archived">完结台账</button>
     </div>
     ${filterCard}
+    ${statBar}
     ${isArchived ? `
       <div class="card">
         <div class="card-head"><h2>完结台账</h2></div>
@@ -142,7 +155,7 @@ export function render(viewEl) {
   else if (q.view === 'board') renderBoard(content);
   else renderList(content);
 
-  if (!isArchived) viewEl.querySelector('[data-new]').addEventListener('click', () => openProjectModal());
+  if (!isArchived) viewEl.querySelectorAll('[data-new]').forEach((b) => b.addEventListener('click', () => openProjectModal()));
   viewEl.querySelectorAll('[data-pview]').forEach((b) => b.addEventListener('click', () => {
     state.projectView = b.dataset.pview; refresh();
   }));
@@ -198,7 +211,7 @@ export function render(viewEl) {
 
 function renderList(container) {
   if (!state.projects.items.length) {
-    container.innerHTML = `<div class="empty">暂无项目，点右上角「新建项目」开始</div>`;
+    container.innerHTML = `<div class="empty">暂无项目，点右上角「新建项目」开始<div class="btn btn-primary btn-sm" style="margin-top:14px" data-new>+ 新建项目</div></div>`;
     return;
   }
   // 造价金额两行显示：预算/编制类上面「编制」下面「审后」，审核类上面「送审」下面「审后」

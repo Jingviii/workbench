@@ -41,4 +41,16 @@ export const state = {
   backups: [],
   storage: null,
   imports: [],
+
+  // 工具·知识库
+  kbNotes: [],
+  kbCats: [],
+
+  // 工具·密码
+  passwords: [],
+  pwCats: [],
+
+  // 工具·书签
+  linkFolders: [],
+  links: [],
 };

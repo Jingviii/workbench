@@ -361,3 +361,51 @@ CREATE TABLE IF NOT EXISTS custom_cards (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_cc ON custom_cards(field, value);
+
+-- 工具·个人知识库笔记（Markdown）
+CREATE TABLE IF NOT EXISTS kb_notes (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  title      TEXT NOT NULL DEFAULT '',
+  content    TEXT NOT NULL DEFAULT '',
+  category   TEXT,
+  tags       TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_kb_notes_cat ON kb_notes(category, deleted_at);
+CREATE INDEX IF NOT EXISTS idx_kb_notes_time ON kb_notes(updated_at DESC);
+
+-- 工具·密码管理器（同名多账号：accounts 为 JSON 数组 [{account,password}]）
+CREATE TABLE IF NOT EXISTS passwords (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT NOT NULL,
+  category   TEXT,
+  url        TEXT,
+  remark     TEXT,
+  accounts   TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_pwd_name ON passwords(name, deleted_at);
+
+-- 工具·书签文件夹
+CREATE TABLE IF NOT EXISTS link_folders (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+-- 工具·书签
+CREATE TABLE IF NOT EXISTS links (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  folder_id  INTEGER REFERENCES link_folders(id) ON DELETE SET NULL,
+  name       TEXT NOT NULL,
+  url        TEXT NOT NULL,
+  icon       TEXT,
+  created_at TEXT NOT NULL,
+  deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_links_folder ON links(folder_id, deleted_at);
