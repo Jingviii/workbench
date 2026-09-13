@@ -40,6 +40,14 @@ const routes = async (app) => {
     if (b.status === '进行中' || b.status === '未开始') next.actual_date = null;
     app.db.prepare(`UPDATE stages SET name=?,plan_date=?,status=?,actual_date=?,remark=? WHERE id=?`)
       .run(next.name, next.plan_date, next.status, next.actual_date, next.remark, id);
+    // 运行规则：后置节点标记为「已完成」时，所有前置节点自动标记为「已完成」，
+    // 但 actual_date 留空（保留原有值，无值则为 null），需用户手动编辑。
+    if (next.status === '已完成') {
+      const prevs = app.db.prepare(`SELECT id FROM stages WHERE project_id=? AND seq < ? AND status <> '已完成'`).all(s.project_id, s.seq);
+      for (const prev of prevs) {
+        app.db.prepare(`UPDATE stages SET status='已完成' WHERE id=?`).run(prev.id);
+      }
+    }
     // 若该节点是项目当前阶段且被标记完成，推进 current_stage 到下一未完成阶段（R1 简化）。
     // 注意：不再自动把项目状态改成「已完成」——状态一律手动切换，由运行规则校验（PATCH /api/projects）。
     const proj = app.db.prepare(`SELECT * FROM projects WHERE id=?`).get(s.project_id);
