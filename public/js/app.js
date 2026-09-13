@@ -23,7 +23,7 @@ import * as superCalendarView from './views/superCalendar.js';
 import * as fitnessView from './views/fitness.js';
 import * as leisureView from './views/leisure.js';
 import * as toolsView from './views/tools.js?v=202';
-import * as pomodoroView from './views/pomodoro.js?v=114';
+import * as pomodoroView from './views/pomodoro.js?v=120';
 import * as notesView from './views/notes.js?v=103';
 import * as passwordsView from './views/passwords.js?v=103';
 import * as linksView from './views/links.js?v=103';

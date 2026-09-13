@@ -607,7 +607,7 @@ function bind() {
     taskList.addEventListener('click', (e) => {
       const taskEl = e.target.closest('.pomo-task');
       if (!taskEl) return;
-      const id = taskEl.dataset.id;
+      const id = Number(taskEl.dataset.id);
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (!act) return;
       if (act === 'toggle') {
