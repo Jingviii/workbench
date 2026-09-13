@@ -235,8 +235,12 @@ const routes = async (app) => {
   });
   app.put('/api/settings/theme', async (req, reply) => {
     const b = req.body || {};
+    const VALID_THEMES = ['paper', 'default', 'apple', 'glass', 'editorial'];
     const patch = {};
-    if (b.theme) patch.theme = String(b.theme).slice(0, 32);
+    if (b.theme) {
+      const t = String(b.theme).slice(0, 32);
+      patch.theme = VALID_THEMES.includes(t) ? t : 'paper';
+    }
     if (b.mode && ['light', 'dark'].includes(b.mode)) patch.mode = b.mode;
     if (Object.keys(patch).length) config.save(patch);
     return { ok: true, ...patch };

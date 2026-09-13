@@ -826,11 +826,8 @@ function renderTheme(el) {
   const themeCards = [
     { id: 'paper',   label: '简约日常', desc: '柔和阴影 · 低饱和 · 克制精致', swatch: 'linear-gradient(135deg,#3F5BE3 0%,#E8EBf7 100%)' },
     { id: 'default', label: '暖橘拟物',   desc: '粉红主操作 · 奶油纸感 · 网格底', swatch: 'linear-gradient(135deg,#D6336C 0%,#F2E8D5 100%)' },
-    { id: 'google', label: 'Material 复古',desc: 'Google 四色 · 黑边硬投影 · Web 2.0', swatch: 'linear-gradient(135deg,#4285F4 0%,#EA4335 33%,#FBBC04 66%,#34A853 100%)' },
     { id: 'apple',  label: 'Aqua 拟物', desc: '水滴塑料 · 糖果按钮 · 金属拉丝', swatch: 'linear-gradient(135deg,#2A9BE8 0%,#1A6DD0 50%,#0E4FAE 100%)' },
-    { id: 'warm',   label: '墨水纸感', desc: '泛黄账本 · 墨黑文字 · 红墨印章', swatch: 'linear-gradient(135deg,#3D2817 0%,#D4B896 50%,#8B2C1F 100%)' },
     { id: 'glass',  label: 'iOS 液态玻璃', desc: '弥散渐变 · 毛玻璃卡片 · iOS 蓝', swatch: 'linear-gradient(135deg,#0A84FF 0%,#F1E9FE 55%,#FCE9EF 100%)' },
-    { id: 'luxury', label: '轻奢质感', desc: '暖米白 · 香槟金点缀 · 精致克制', swatch: 'linear-gradient(135deg,#B8935A 0%,#F6F3EE 60%,#2B2622 100%)' },
     { id: 'editorial', label: '编辑杂志', desc: '报纸排版 · 衬线标题 · 等宽数字', swatch: 'linear-gradient(135deg,#1c1917 0%,#faf8f5 55%,#b5483c 100%)' },
   ].map((t) => `
     <label class="theme-card ${t.id === currentTheme ? 'is-active' : ''}" title="${t.desc}">

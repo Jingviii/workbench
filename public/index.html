@@ -23,20 +23,24 @@
   // ============ 启动前预加载主题 + 明暗模式（避免 FOUC 白屏闪烁） ============
   (function() {
     const THEME_COLORS = {
-      google:   { light: '#4285F4', dark: '#8AB4F8' },
       apple:    { light: '#1A6DD0', dark: '#0E4FAE' },
-      warm:     { light: '#8B2C1F', dark: '#C9482F' },
       nordic:   { light: '#D6336C', dark: '#FF6B9D' },
       default:  { light: '#D6336C', dark: '#FF6B9D' },   // 暖橘拟物（app.css 基底）
       paper:    { light: '#3F5BE3', dark: '#6E7FFF' },  // 简约日常（默认）
       glass:    { light: '#0A84FF', dark: '#0A84FF' },  // iOS 液态玻璃
-      luxury:   { light: '#B8935A', dark: '#C9A96A' },  // 轻奢质感
       editorial:{ light: '#b5483c', dark: '#d96a5c' },  // 编辑杂志风
     };
+    // 有效主题白名单（已删除的主题自动回退到 paper）
+    const VALID_THEMES = ['paper', 'default', 'apple', 'glass', 'editorial'];
+    function sanitizeTheme(t) {
+      if (!t || t === 'default') return 'paper';
+      return VALID_THEMES.indexOf(t) >= 0 ? t : 'paper';
+    }
     // 先用本地缓存快速渲染（避免白屏），再异步从后端拉取跨设备同步值
     const mode  = localStorage.getItem('mode')  || 'light';
     const stored = localStorage.getItem('theme');
-    const effective = stored === null ? 'paper' : stored;
+    const effective = sanitizeTheme(stored);
+    if (stored && stored !== effective) localStorage.setItem('theme', effective);
     applyTheme(effective, mode);
 
     // 异步拉取后端配置，若与本地不同则更新
@@ -44,7 +48,7 @@
       .then(r => r.ok ? r.json() : null)
       .then(cfg => {
         if (!cfg) return;
-        const serverTheme = cfg.theme || 'paper';
+        const serverTheme = sanitizeTheme(cfg.theme || 'paper');
         const serverMode = cfg.mode || 'light';
         if (serverTheme !== effective || serverMode !== mode) {
           localStorage.setItem('theme', serverTheme);

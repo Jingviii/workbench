@@ -134,6 +134,11 @@ function pulseThemeTransition() {
 }
 
 export function applyTheme(themeId) {
+  // 有效主题白名单（已删除的主题自动回退到 paper）
+  const VALID_THEMES = ['paper', 'default', 'apple', 'glass', 'editorial'];
+  if (themeId && themeId !== 'default' && VALID_THEMES.indexOf(themeId) < 0) {
+    themeId = 'paper';
+  }
   const link = qs('#themeLink');
   // 'default'（暖橘拟物）= app.css 基底，无独立主题文件
   if (!themeId || themeId === 'default') {
