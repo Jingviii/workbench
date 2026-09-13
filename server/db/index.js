@@ -8,6 +8,7 @@ const Database = require('better-sqlite3');
 const config = require('../config.js');
 
 let db = null;
+let checkpointTimer = null;
 
 // 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
 // 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
@@ -15,6 +16,14 @@ const LATEST_VERSION = 19;
 
 function dbPath() {
   return path.join(config.dataDir(), 'app.db');
+}
+
+/** 强制把 WAL 合并回主库并截断 WAL 文件（防止 WAL 无限增长） */
+function checkpoint() {
+  if (!db) return;
+  try {
+    db.pragma('wal_checkpoint(TRUNCATE)');
+  } catch { /* ignore */ }
 }
 
 function open() {
@@ -25,6 +34,9 @@ function open() {
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
   migrate(db);
+  // 每天强制 checkpoint 一次，避免 WAL 堆积（被动 checkpoint 在并发读取时会跳过）
+  checkpointTimer = setInterval(checkpoint, 24 * 60 * 60 * 1000);
+  checkpointTimer.unref();
   return db;
 }
 
@@ -431,6 +443,7 @@ const MIGRATIONS = {
 };
 
 function close() {
+  if (checkpointTimer) { clearInterval(checkpointTimer); checkpointTimer = null; }
   if (db) { db.close(); db = null; }
 }
 
