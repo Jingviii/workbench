@@ -1878,12 +1878,12 @@ html[data-mode="dark"] .datepicker-pop .dp-cell.dp-selected { color: #fff; }
 .wk-view .table tbody tr:hover td { background: var(--card-hover); }
 .wk-view .col-ctr, .wk-view th.col-ctr, .wk-view td.col-ctr { text-align: center; }
 
-/* 造价金额：便签带背景，审定行主色。标签固定宽度保证两行对齐 */
-.wk-view .amt-two { display: flex; flex-direction: column; gap: 3px; align-items: flex-end; line-height: 1.25; font-variant-numeric: tabular-nums; }
-.wk-view .amt-line { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
-.wk-view .amt-tag { font-size: 10px; color: var(--text-3); background: var(--bg-2); border-radius: 4px; padding: 1px 5px; font-weight: 600; width: 28px; text-align: center; flex: none; }
+/* 造价金额：标签固定列宽，数字右对齐，保证各行编制/审定标签在同一位置 */
+.wk-view .amt-two { display: grid; grid-template-columns: 30px 1fr; gap: 2px 6px; line-height: 1.25; }
+.wk-view .amt-line { display: contents; }
+.wk-view .amt-tag { font-size: 10px; color: var(--text-3); background: var(--bg-2); border-radius: 4px; padding: 1px 4px; font-weight: 600; text-align: center; grid-column: 1; white-space: nowrap; align-self: center; }
 .wk-view .amt-line:last-child .amt-tag { background: var(--primary-soft); color: var(--primary-dark); }
-.wk-view .amt-num { text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; white-space: nowrap; color: var(--text); }
+.wk-view .amt-num { text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; white-space: nowrap; color: var(--text); grid-column: 2; align-self: center; }
 
 @media (max-width: 768px) {
   .wk-pagehead { gap: 10px; }
