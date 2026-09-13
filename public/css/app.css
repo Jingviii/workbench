@@ -500,6 +500,13 @@ html[data-mode="dark"] .nav-item.active { color: #1F1814; }
   max-width: 100%;
 }
 
+/* ---- 通用页头（图标 + 标题 + 描述），所有视图统一 ---- */
+.page-head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; flex-wrap: wrap; }
+.page-ic { width: 46px; height: 46px; border-radius: 13px; background: var(--primary-soft); color: var(--primary); display: flex; align-items: center; justify-content: center; flex: none; }
+.page-ic svg { width: 24px; height: 24px; }
+.page-tit { font-size: 21px; font-weight: 800; letter-spacing: .3px; line-height: 1.25; }
+.page-desc { font-size: 12.5px; color: var(--text-3); margin-top: 3px; }
+
 /* ---- 底部移动端 Tab：默认不显示 ---- */
 .bottom-tabs { display: none; }
 .bottom-group {

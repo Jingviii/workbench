@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 // 前端入口：路由 + 统一刷新入口 refreshAll()（开发计划 5.2 单向架构）
 // 调用方向：事件 → 改数据 → state.reload() → refreshAll() → 当前视图渲染
@@ -22,8 +22,8 @@ import * as settingsView from './views/settings.js';
 import * as superCalendarView from './views/superCalendar.js';
 import * as fitnessView from './views/fitness.js';
 import * as leisureView from './views/leisure.js';
-import * as toolsView from './views/tools.js?v=109';
-import * as pomodoroView from './views/pomodoro.js?v=109';
+import * as toolsView from './views/tools.js?v=112';
+import * as pomodoroView from './views/pomodoro.js?v=114';
 import * as notesView from './views/notes.js?v=103';
 import * as passwordsView from './views/passwords.js?v=103';
 import * as linksView from './views/links.js?v=103';
@@ -144,6 +144,8 @@ export function applyTheme(themeId) {
   }
   refreshThemeColor();
   pulseThemeTransition();
+  // 同步到后端（跨设备）
+  fetch('/api/settings/theme', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: themeId }) }).catch(() => {});
 }
 
 export function applyMode(modeId) {
@@ -152,6 +154,8 @@ export function applyMode(modeId) {
   localStorage.setItem('mode', modeId);
   refreshThemeColor();
   pulseThemeTransition();
+  // 同步到后端（跨设备）
+  fetch('/api/settings/theme', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: modeId }) }).catch(() => {});
 }
 
 export function toggleMode() {

@@ -16,6 +16,8 @@ const DEFAULTS = {
   passwordSetAt: null,
   brandName: '',                                 // 工作台自定义名字（空 = 默认「工作台」）
   brandIconId: 'brief',                          // 工作台预设图标 id（跨设备同步）
+  theme: 'paper',                                // 主题（跨设备同步）
+  mode: 'light',                                 // 明暗模式 light|dark（跨设备同步）
   backupAuto: { visit: true, hourly: false, daily: false },   // 自动备份时机（可多选）
   backupKeep: 10,                                // 备份文件保留总份数（自动+手动合计）
 };

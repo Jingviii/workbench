@@ -7,6 +7,7 @@ import { toast } from '../components/toast.js';
 import { icon } from '../icons.js';
 import { METAL, METAL_RHO, METAL_INSUL } from '../data/metalData.js?v=100';
 import { ZXJ, ZJ_TABS } from '../data/zaojiaData.js?v=101';
+import { toPicker } from '../components/datepicker.js';
 
 const STORAGE_KEY = 'zw_tools_v1';
 
@@ -319,7 +320,7 @@ export function render() {
             ${Object.keys(UNIT_GROUPS).map(g => `<button class="seg ${conv.g === g ? 'on' : ''}" data-conv-g="${g}">${g}</button>`).join('')}
           </div>
           <div class="conv-row">
-            <input class="input" style="width:92px" value="${esc(conv.v)}" data-conv-v>
+            <input class="input" value="${esc(conv.v)}" data-conv-v>
             <select class="input" data-conv-i>${convGroup.u.map((u, idx) => `<option value="${idx}" ${idx === conv.i ? 'selected' : ''}>${u}</option>`).join('')}</select>
           </div>
           <div class="conv-row">
@@ -332,8 +333,8 @@ export function render() {
       <div class="card">
         <div class="card-head"><span>天数计算器</span></div>
         <div class="card-body tc-body">
-          <div class="tc-row"><label>起</label><input type="date" class="input" id="tcStart" value="${esc(tc.s)}"></div>
-          <div class="tc-row"><label>止</label><input type="date" class="input" id="tcEnd" value="${esc(tc.e)}"></div>
+          <div class="tc-row"><label>起</label><input type="text" class="input datepicker" id="tcStart" value="${esc(tc.s)}" readonly></div>
+          <div class="tc-row"><label>止</label><input type="text" class="input datepicker" id="tcEnd" value="${esc(tc.e)}" readonly></div>
           <div class="tc-inc"><label class="chk"><input type="checkbox" id="tcInc" ${tc.inc ? 'checked' : ''}>包含起始当天</label></div>
           <div class="tc-res" id="tcRes">${esc(tcRes(tc))}</div>
         </div>
@@ -401,9 +402,13 @@ export function render() {
             ${!mrows.length ? '<div class="empty metal-empty">没有匹配的规格</div>' : ''}
           </div>
           <div class="metal-foot">
-            <div class="metal-selinfo">${metalSelInfo(metal, mt)}</div>
-            <div class="metal-len"><label>长度</label><input class="input" type="number" min="0" step="any" value="${esc(metal.len)}" data-metal-len><label>m</label></div>
-            <div class="metal-total">总重 <b id="metalTotal">${metalTotal(metal, mt)}</b> kg</div>
+            <div class="metal-foot-row1">
+              <div class="metal-selinfo">${metalSelInfo(metal, mt)}</div>
+              <div class="metal-len"><label>长度</label><input class="input" type="number" min="0" step="any" value="${esc(metal.len)}" data-metal-len><label>m</label></div>
+            </div>
+            <div class="metal-foot-row2">
+              <div class="metal-total">总重 <b id="metalTotal">${metalTotal(metal, mt)}</b> kg</div>
+            </div>
           </div>`}
         </div>
       </div>
@@ -453,9 +458,9 @@ function bindToolUI() {
 
   // 天数计算器
   const tcs = document.getElementById('tcStart'), tce = document.getElementById('tcEnd'), tci = document.getElementById('tcInc');
-  if (tcs) tcs.addEventListener('change', () => { S.tc.s = tcs.value; const r = document.getElementById('tcRes'); if (r) r.textContent = tcRes(S.tc); });
-  if (tce) tce.addEventListener('change', () => { S.tc.e = tce.value; const r = document.getElementById('tcRes'); if (r) r.textContent = tcRes(S.tc); });
-  if (tci) tci.addEventListener('change', () => { S.tc.inc = tci.checked; const r = document.getElementById('tcRes'); if (r) r.textContent = tcRes(S.tc); });
+  if (tcs) { toPicker(tcs); tcs.addEventListener('change', () => { S.tc.s = tcs.value; const r = document.getElementById('tcRes'); if (r) r.textContent = tcRes(S.tc); saveState(); }); }
+  if (tce) { toPicker(tce); tce.addEventListener('change', () => { S.tc.e = tce.value; const r = document.getElementById('tcRes'); if (r) r.textContent = tcRes(S.tc); saveState(); }); }
+  if (tci) tci.addEventListener('change', () => { S.tc.inc = tci.checked; const r = document.getElementById('tcRes'); if (r) r.textContent = tcRes(S.tc); saveState(); });
 
   // 金额大写 —— 只更新结果块，不重渲染（避免输入光标被重置）
   view.querySelectorAll('[data-cap-v]').forEach(b => b.addEventListener('input', () => {
@@ -633,52 +638,69 @@ function injectStyle() {
   .page-ic svg{width:24px;height:24px}
   .page-tit{font-size:21px;font-weight:800;letter-spacing:.3px;line-height:1.25}
   .page-desc{font-size:12.5px;color:var(--text-3);margin-top:3px}
+
+  /* ==== 布局：3 + 1 + 2 ==== */
   .tools-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;grid-auto-rows:auto}
   .tools-grid .card{display:flex;flex-direction:column;min-height:0;margin:0}
-  .tools-grid .card .card-body{flex:1;display:flex;flex-direction:column}
+  .tools-grid .card .card-body{flex:1;display:flex;flex-direction:column;padding:14px 16px;gap:12px}
   .tools-grid > .card:nth-child(1){grid-column:1;grid-row:1}
   .tools-grid > .card:nth-child(2){grid-column:2;grid-row:1}
   .tools-grid > .card:nth-child(3){grid-column:3;grid-row:1}
   .tools-grid > .card:nth-child(4){grid-column:1/4;grid-row:2}
-  .tools-grid > .card:nth-child(5){grid-column:1/4;grid-row:3}
-  .tools-grid > .card:nth-child(6){grid-column:1/4;grid-row:4}
-  .seg-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-  .seg{display:inline-flex;align-items:center;justify-content:center;padding:5px 12px;border-radius:8px;font-size:12.5px;font-weight:600;color:var(--text-2);background:var(--card);border:1px solid var(--border);cursor:pointer;transition:all .15s;flex:none;font-family:inherit}
+  .tools-grid > .card:nth-child(5){grid-column:1/2;grid-row:3}
+  .tools-grid > .card:nth-child(6){grid-column:2/4;grid-row:3}
+
+  /* ==== 统一控件尺寸 ==== */
+  .tools-grid .input{height:34px;padding:0 12px;font-size:13px;box-sizing:border-box}
+  .tools-grid select.input{padding:0 8px}
+  .btn-primary,.btn.primary{height:34px;font-size:13px;padding:0 18px}
+
+  /* ==== 辅助按钮统一 30px ==== */
+  .seg{height:30px;display:inline-flex;align-items:center;justify-content:center;padding:0 12px;border-radius:8px;font-size:12.5px;font-weight:600;color:var(--text-2);background:var(--card);border:1px solid var(--border);cursor:pointer;transition:all .15s;flex:none;font-family:inherit;box-sizing:border-box}
   .seg:hover{border-color:var(--primary-light);color:var(--primary-dark)}
   .seg.on{background:var(--primary-soft);color:var(--primary-dark);border-color:var(--primary-light);font-weight:700}
   .seg:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+  .seg-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+
+  /* ==== 单位换算 ==== */
   .conv-row{display:flex;align-items:center;gap:8px}
   .conv-row select{flex:1;min-width:0}
-  .conv-row .conv-eq{width:92px;flex:none;text-align:center;color:var(--text-3);font-weight:700;font-size:16px}
+  .conv-row .conv-eq{width:34px;flex:none;text-align:center;color:var(--text-3);font-weight:700;font-size:16px}
+  .conv-row .input{width:96px;flex:none}
   .conv-res{flex:1;min-width:0;font-weight:700;color:var(--primary-dark)}
-  .cap-box{font-size:13.5px;font-weight:800;color:var(--primary-dark);background:var(--bg);border:1px solid var(--border-soft);border-radius:9px;padding:10px 12px;min-height:46px;word-break:break-all;line-height:1.6}
-  .cap-card .card-body{display:flex;flex-direction:column;gap:10px;padding:14px}
-  .cap-card .cap-box{flex:1;display:flex;align-items:center;margin-top:2px;min-height:52px}
+
+  /* ==== 金额大写 ==== */
+  .cap-box{font-size:13.5px;font-weight:800;color:var(--primary-dark);background:var(--bg);border:1px solid var(--border-soft);border-radius:9px;padding:10px 12px;min-height:48px;word-break:break-all;line-height:1.6;flex:1;display:flex;align-items:center}
   .cap-card .btn{align-self:center;min-width:120px;justify-content:center}
-  .tc-body{padding:12px 14px}
-  .tc-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
-  .tc-row label{font-size:12px;color:var(--text-3);width:24px;flex:none}
-  .tc-row .input{flex:1;width:100%;height:30px;font-size:12.5px;box-sizing:border-box}
-  .tc-inc{margin:2px 0 8px}
+
+  /* ==== 天数计算器 ==== */
+  .tc-row{display:flex;align-items:center;gap:8px}
+  .tc-row label{font-size:12.5px;color:var(--text-3);width:24px;flex:none}
+  .tc-row .input{flex:1;min-width:0}
+  .tc-inc{margin:0}
   .tc-inc .chk{font-size:12.5px;color:var(--text-2);display:inline-flex;align-items:center;gap:5px;cursor:pointer}
   .tc-res{font-size:13.5px;font-weight:700;color:var(--primary-dark)}
-  .calc-body{padding:12px 14px 14px}
+
+  /* ==== 计算器 ==== */
   .calc-digits{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--text-3);flex:none}
-  .calc-digits .input{width:52px;height:26px;padding:0 6px;font-size:11.5px}
-  .calc-tpl{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px}
-  .calc-tpl-btn{font-size:11px;font-weight:600;color:var(--primary-dark);background:var(--primary-soft);border:1px solid transparent;border-radius:6px;padding:3px 8px;cursor:pointer;transition:all .12s;font-family:Consolas,Menlo,monospace}
+  .calc-digits .input{width:56px;height:30px;padding:0 6px;font-size:12px}
+  .calc-tpl{display:flex;flex-wrap:wrap;gap:5px;margin:0}
+  .calc-tpl-btn{height:30px;display:inline-flex;align-items:center;font-size:12px;font-weight:600;color:var(--primary-dark);background:var(--primary-soft);border:1px solid transparent;border-radius:8px;padding:0 10px;cursor:pointer;transition:all .12s;font-family:Consolas,Menlo,monospace;box-sizing:border-box}
   .calc-tpl-btn:hover{border-color:var(--primary-light);background:#fff}
   .calc-fn{display:flex;gap:6px;flex-wrap:wrap}
-  .calc-box{position:relative;margin-top:10px}
+  .calc-fn .btn{height:30px;font-size:12.5px;padding:0 12px}
+  .calc-box{position:relative;margin:0}
   .calc-box .calc-expr{display:block;width:100%;box-sizing:border-box;height:76px;min-height:76px;max-height:130px;padding:14px 16px 34px;font-size:15px;text-align:left;font-family:Consolas,Menlo,monospace;color:var(--text-2);border:1px solid var(--border-soft);background:var(--bg);border-radius:10px;outline:none;transition:border-color .12s;resize:none;overflow-y:auto;white-space:pre-wrap;word-break:break-all;line-height:1.5}
   .calc-box .calc-expr::placeholder{color:var(--text-3);font-size:13px}
   .calc-box .calc-expr:focus{border-color:var(--primary-light)}
   .calc-box .calc-res{position:absolute;right:14px;bottom:9px;font-size:15px;font-weight:800;color:var(--primary-dark);pointer-events:none;max-width:70%}
+
+  /* ==== 五金手册 ==== */
   .metal-src{font-size:11.5px;color:var(--text-3);font-weight:400}
-  .metal-body{display:flex;flex-direction:column;gap:10px;justify-content:flex-start!important}
+  .metal-body{display:flex;flex-direction:column;gap:12px;justify-content:flex-start!important}
   .metal-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-  .metal-sel{width:280px;flex:none}
-  .metal-q{flex:1;max-width:380px}
+  .metal-sel{width:200px;flex:none}
+  .metal-q{flex:1;min-width:200px}
   .metal-table-wrap{max-height:250px;overflow:auto;border:1px solid var(--border-soft);border-radius:10px;background:var(--bg)}
   .metal-table{width:100%;border-collapse:collapse;font-size:12.5px}
   .metal-table th{position:sticky;top:0;background:var(--card);color:var(--text-2);font-weight:700;text-align:center;padding:7px 12px;border-bottom:1px solid var(--border-soft);white-space:nowrap;z-index:1}
@@ -690,30 +712,43 @@ function injectStyle() {
   .metal-table tbody tr{cursor:pointer;transition:background .1s}
   .metal-table tbody tr:hover{background:var(--primary-light)}
   .metal-table tbody tr.on{background:var(--primary-soft);outline:1px solid var(--primary)}
-  .metal-foot{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+
+  /* 五金底部：两行分离，不重叠 */
+  .metal-foot{display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--border-soft)}
+  .metal-foot-row1{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .metal-selinfo{font-size:12.5px;color:var(--text-2);flex:1;min-width:0}
+  .metal-selinfo b{color:var(--text);font-weight:700}
+  .metal-len{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-3);flex:none}
+  .metal-len .input{width:96px}
+  .metal-len label{font-size:12.5px;color:var(--text-3)}
+  /* 去掉数字输入框的上下箭头 */
+  .metal-len input[type=number]::-webkit-inner-spin-button,
+  .metal-len input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+  .metal-len input[type=number]{-moz-appearance:textfield;appearance:textfield}
+  .metal-foot-row2{display:flex;align-items:center;justify-content:flex-end}
+  .metal-total{font-size:13px;color:var(--text-2)}
+  .metal-total b{font-size:18px;color:var(--primary-dark);font-weight:900}
+
+  /* 计算面板模式 */
   .metal-calc-panel{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid var(--border-soft);border-radius:10px;background:var(--bg)}
   .mc-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .mc-grid label{display:flex;flex-direction:column;gap:5px;font-size:11.5px;color:var(--text-3);font-weight:600}
-  .mc-grid .input{width:100%;height:32px;padding:0 10px;font-size:13px}
-  .mc-res{display:flex;gap:28px;align-items:center;font-size:12.5px;color:var(--text-2)}
+  .mc-grid label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-3);font-weight:600}
+  .mc-grid .input{width:100%}
+  .mc-res{display:flex;gap:28px;align-items:center;font-size:12.5px;color:var(--text-2);flex-wrap:wrap}
   .mc-res b{font-size:16px;color:var(--primary-dark);font-weight:900}
-  .metal-selinfo{font-size:12.5px;color:var(--text-2)}
-  .metal-selinfo b{color:var(--text);font-weight:700}
-  .metal-len{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-3)}
-  .metal-len .input{width:90px;height:30px;padding:0 8px;font-size:12.5px}
-  .metal-total{font-size:13px;color:var(--text-2)}
-  .metal-total b{font-size:16px;color:var(--primary-dark);font-weight:900}
-  .zj-card{grid-column:1/4;grid-row:4;display:flex;flex-direction:column}
+
+  /* ==== 造价计算器 ==== */
+  .zj-card{grid-column:2/4;grid-row:3;display:flex;flex-direction:column}
   .zj-head{justify-content:space-between}
-  .zj-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:12px 14px 0}
-  .zj-body{padding:12px 14px 16px;gap:12px}
-  .zj-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-  .zj-item{display:flex;flex-direction:column;gap:9px;padding:12px 14px;border:1px solid var(--border-soft);border-radius:10px;background:var(--bg)}
+  .zj-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:14px 16px 0}
+  .zj-body{padding:12px 16px 16px;gap:12px}
+  .zj-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .zj-item{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--border-soft);border-radius:10px;background:var(--bg)}
   .zj-item.zj-wide{grid-column:1/3}
   .zj-t{font-size:13px;font-weight:800;color:var(--text);margin-bottom:2px}
   .zj-line{display:flex;align-items:center;gap:8px}
-  .zj-line label{font-size:12px;color:var(--text-3);width:96px;flex:none}
-  .zj-line .input{flex:1;height:32px;font-size:13px}
+  .zj-line label{font-size:12.5px;color:var(--text-3);width:96px;flex:none}
+  .zj-line .input{flex:1;min-width:0}
   .zj-res{font-size:13px;color:var(--text-2);padding-top:2px}
   .zj-res b{font-size:16px;color:var(--primary-dark);font-weight:900;font-family:Consolas,Menlo,monospace}
   .zj-note{font-size:11px;color:var(--text-3)}
@@ -732,15 +767,21 @@ function injectStyle() {
   .zj-tbl-wide td:nth-child(4){width:15%}
   .zj-tbl-wide td:nth-child(5){width:17%;text-align:right}
   .zj-tbl-wide td:nth-child(6){width:20%;text-align:right}
-  .zj-q{width:64px;height:26px;font-size:12px;border:1px solid var(--border-soft);border-radius:6px;padding:0 6px;background:var(--card);color:var(--text)}
+  .zj-q{height:30px;font-size:12px;border:1px solid var(--border-soft);border-radius:6px;padding:0 6px;background:var(--card);color:var(--text)}
   .zj-q:focus{outline:none;border-color:var(--primary)}
   .zj-sub{font-family:Consolas,Menlo,monospace;font-weight:700;color:var(--primary-dark)}
   .zj-totrow{display:flex;align-items:center;gap:6px;justify-content:flex-end;margin-top:8px;padding-top:6px;border-top:2px solid var(--primary-light,#f3c7cd);font-size:13px;font-weight:800;color:var(--text)}
   .zj-totrow b{font-size:16px;color:var(--primary-dark);font-weight:900;font-family:Consolas,Menlo,monospace}
   .zj-head-r{display:inline-flex;align-items:center;gap:10px}
-  .zj-clear{flex:none;background:var(--primary-light);border-color:var(--primary-light);color:var(--primary-dark);font-weight:800}
+  .zj-clear{height:34px;flex:none;background:var(--primary-light);border-color:var(--primary-light);color:var(--primary-dark);font-weight:800;font-size:13px;padding:0 16px}
   .zj-clear:hover{background:var(--primary);border-color:var(--primary);color:#fff}
   .metal-empty{padding:16px;text-align:center;color:var(--text-3)}
+
+  @media(max-width:900px){
+    .tools-grid{grid-template-columns:1fr}
+    .tools-grid > .card:nth-child(n){grid-column:1;grid-row:auto}
+    .mc-grid{grid-template-columns:1fr}
+  }
   `;
   const s = document.createElement('style');
   s.id = 'wk-tools-style';

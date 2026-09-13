@@ -12,7 +12,7 @@
 <!-- Inter (英文无衬线) + Noto Sans SC (中文无衬线) + Noto Serif SC (中文衬线·纸感主题用) + JetBrains Mono (代码) -->
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
-<link rel="stylesheet" href="/css/app.css?v=108">
+<link rel="stylesheet" href="/css/app.css?v=109">
 <link id="themeLink" rel="stylesheet" href="">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232F6FED'/%3E%3Cpath d='M8 22V10h3.5v9H20v3H8z' fill='%23fff'/%3E%3C/svg%3E">
 <script>
@@ -28,20 +28,40 @@
       glass:    { light: '#0A84FF', dark: '#0A84FF' },  // iOS 液态玻璃
       luxury:   { light: '#B8935A', dark: '#C9A96A' },  // 轻奢质感
     };
-    const mode  = localStorage.getItem('mode')  || 'light';   // light | dark
+    // 先用本地缓存快速渲染（避免白屏），再异步从后端拉取跨设备同步值
+    const mode  = localStorage.getItem('mode')  || 'light';
     const stored = localStorage.getItem('theme');
-    // 从未显式选过主题 → 默认「简约日常 paper」；选了「暖橘拟物」则存 default 走基底
     const effective = stored === null ? 'paper' : stored;
-    document.documentElement.dataset.mode = mode;
-    if (effective && effective !== 'default') {
-      document.documentElement.dataset.theme = effective;
-      document.getElementById('themeLink').href = '/css/themes/' + effective + '.css';
+    applyTheme(effective, mode);
+
+    // 异步拉取后端配置，若与本地不同则更新
+    fetch('/api/settings/theme', { credentials: 'same-origin' })
+      .then(r => r.ok ? r.json() : null)
+      .then(cfg => {
+        if (!cfg) return;
+        const serverTheme = cfg.theme || 'paper';
+        const serverMode = cfg.mode || 'light';
+        if (serverTheme !== effective || serverMode !== mode) {
+          localStorage.setItem('theme', serverTheme);
+          localStorage.setItem('mode', serverMode);
+          applyTheme(serverTheme, serverMode);
+        }
+      })
+      .catch(() => {});
+
+    function applyTheme(theme, mode) {
+      document.documentElement.dataset.mode = mode;
+      if (theme && theme !== 'default') {
+        document.documentElement.dataset.theme = theme;
+        document.getElementById('themeLink').href = '/css/themes/' + theme + '.css';
+      }
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        const palette = THEME_COLORS[theme] || THEME_COLORS.paper;
+        meta.content = palette[mode] || palette.light;
+      }
     }
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      const palette = THEME_COLORS[effective] || THEME_COLORS.paper;
-      meta.content = palette[mode] || palette.light;
-    }
+    window.__applyTheme = applyTheme;
   })();
 </script>
 </head>
@@ -227,6 +247,6 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   <div id="modalRoot"></div>
 </div>
-<script type="module" src="/js/app.js?v=123"></script>
+<script type="module" src="/js/app.js?v=127"></script>
 </body>
 </html>

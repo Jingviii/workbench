@@ -409,3 +409,44 @@ CREATE TABLE IF NOT EXISTS links (
   deleted_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_links_folder ON links(folder_id, deleted_at);
+
+-- 番茄钟·设置与统计（单例，id=1）
+CREATE TABLE IF NOT EXISTS pomodoro_state (
+  id                   INTEGER PRIMARY KEY CHECK (id = 1),
+  settings             TEXT NOT NULL DEFAULT '{"focus":25,"short":5,"long":15}',
+  daily_goal           INTEGER NOT NULL DEFAULT 8,
+  total_focus          INTEGER NOT NULL DEFAULT 0,
+  total_focus_minutes  INTEGER NOT NULL DEFAULT 0,
+  complete_rounds      INTEGER NOT NULL DEFAULT 0,
+  today_count          INTEGER NOT NULL DEFAULT 0,
+  today_date           TEXT NOT NULL DEFAULT (date('now')),
+  updated_at           TEXT NOT NULL
+);
+
+-- 番茄钟·任务
+CREATE TABLE IF NOT EXISTS pomodoro_tasks (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  title        TEXT NOT NULL,
+  estimate     INTEGER NOT NULL DEFAULT 1,
+  done         INTEGER NOT NULL DEFAULT 0,
+  priority     TEXT NOT NULL DEFAULT 'medium',
+  tags         TEXT NOT NULL DEFAULT '[]',
+  note         TEXT NOT NULL DEFAULT '',
+  active       INTEGER NOT NULL DEFAULT 0,
+  completed    INTEGER NOT NULL DEFAULT 0,
+  sort_order   INTEGER NOT NULL DEFAULT 0,
+  completed_at TEXT,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL
+);
+
+-- 番茄钟·历史记录（统计用）
+CREATE TABLE IF NOT EXISTS pomodoro_history (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  mode        TEXT NOT NULL,
+  minutes     INTEGER NOT NULL DEFAULT 0,
+  task_id     INTEGER,
+  task_title  TEXT,
+  ended_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pomo_hist_date ON pomodoro_history(ended_at);

@@ -228,6 +228,20 @@ const routes = async (app) => {
     return { ok: true, id };
   });
 
+  // 主题 + 明暗模式（跨设备同步，存 config.json）
+  app.get('/api/settings/theme', async () => {
+    const c = config.load();
+    return { theme: c.theme || 'paper', mode: c.mode || 'light' };
+  });
+  app.put('/api/settings/theme', async (req, reply) => {
+    const b = req.body || {};
+    const patch = {};
+    if (b.theme) patch.theme = String(b.theme).slice(0, 32);
+    if (b.mode && ['light', 'dark'].includes(b.mode)) patch.mode = b.mode;
+    if (Object.keys(patch).length) config.save(patch);
+    return { ok: true, ...patch };
+  });
+
   // ---------- 附件路径配置（FR-SET-11/13） ----------
   app.get('/api/settings/attach-root', async () => {
     const cfg = config.load();

@@ -67,7 +67,7 @@ function ensureBase(db) {
 function migrate(db) {
   ensureBase(db);
   const current = schemaVersion(db);
-  const LATEST = 18;
+  const LATEST = 19;
   if (current >= LATEST) return { from: current, to: current, migrated: false };
 
   if (current === 0) {
@@ -386,6 +386,43 @@ const MIGRATIONS = {
         db.prepare(`INSERT INTO link_folders(id,name,sort_order,created_at) VALUES(1,'全部',0,?)`).run(new Date().toISOString());
       }
     },
+  ],
+  19: [
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS pomodoro_state (
+      id                   INTEGER PRIMARY KEY CHECK(id=1),
+      settings             TEXT NOT NULL DEFAULT '{"focus":25,"short":5,"long":15}',
+      daily_goal           INTEGER NOT NULL DEFAULT 8,
+      total_focus          INTEGER NOT NULL DEFAULT 0,
+      total_focus_minutes  INTEGER NOT NULL DEFAULT 0,
+      complete_rounds      INTEGER NOT NULL DEFAULT 0,
+      today_count          INTEGER NOT NULL DEFAULT 0,
+      today_date           TEXT NOT NULL DEFAULT '',
+      updated_at           TEXT NOT NULL
+    )`),
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS pomodoro_tasks (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      title        TEXT NOT NULL,
+      estimate     INTEGER NOT NULL DEFAULT 0,
+      done         INTEGER NOT NULL DEFAULT 0,
+      priority     TEXT NOT NULL DEFAULT 'medium',
+      tags         TEXT NOT NULL DEFAULT '[]',
+      note         TEXT NOT NULL DEFAULT '',
+      active       INTEGER NOT NULL DEFAULT 0,
+      completed    INTEGER NOT NULL DEFAULT 0,
+      sort_order   INTEGER NOT NULL DEFAULT 0,
+      completed_at TEXT,
+      created_at   TEXT NOT NULL,
+      updated_at   TEXT NOT NULL
+    )`),
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS pomodoro_history (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      mode        TEXT NOT NULL,
+      minutes     INTEGER NOT NULL,
+      task_id     INTEGER,
+      task_title  TEXT,
+      ended_at    TEXT NOT NULL
+    )`),
+    (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_pomo_hist_date ON pomodoro_history(ended_at)`),
   ],
 };
 
