@@ -41,8 +41,20 @@ function ensureBackupsDir() {
 /** 统计各表行数（manifest counts） */
 function tableCounts(db) {
   const tables = [
-    'projects', 'stages', 'doc_items', 'correspondences', 'contacts',
-    'other_handlers', 'fees', 'payments', 'attachments', 'todos', 'notes', 'dict_items',
+    // 项目台账
+    'projects', 'stages', 'doc_items', 'correspondences', 'correspondence_images',
+    'contacts', 'other_handlers', 'fees', 'payments', 'attachments',
+    // 日程备忘
+    'todos', 'notes',
+    // 字典
+    'dict_items',
+    // 个人工具
+    'kb_notes', 'passwords', 'links', 'link_folders',
+    // 生活记录
+    'life_events', 'life_categories', 'fitness_plans', 'fitness_checkins',
+    'leisure_trips', 'leisure_rewards', 'body_records', 'custom_cards',
+    // 番茄钟
+    'pomodoro_state', 'pomodoro_tasks', 'pomodoro_history',
   ];
   const counts = {};
   for (const t of tables) {
