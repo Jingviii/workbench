@@ -1,6 +1,6 @@
 @echo off
 REM ==========================================================
-REM  zaojia-workbench : local preview launcher
+REM  workbench : local preview launcher
 REM  Double-click to start. Close this window to stop.
 REM
 REM  Uses a separate data folder (tmp\preview-data) so it never
@@ -9,10 +9,10 @@ REM  refresh - no rebuild needed.
 REM ==========================================================
 chcp 65001 >nul
 cd /d "%~dp0"
-title zaojia-workbench - local preview
+title workbench - local preview
 
 echo ==========================================================
-echo   zaojia-workbench  :  Local Preview
+echo   workbench  :  Local Preview
 echo ==========================================================
 echo.
 

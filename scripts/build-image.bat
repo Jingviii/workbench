@@ -4,8 +4,8 @@ rem Usage: build-image.bat [version]  (default 1.0.0)
 setlocal
 set "VERSION=1.0.0"
 if not "%~1"=="" set "VERSION=%~1"
-set "IMAGE=zaojia-workbench:%VERSION%"
-set "TAR=zaojia-workbench-%VERSION%.tar"
+set "IMAGE=workbench:%VERSION%"
+set "TAR=workbench-%VERSION%.tar"
 
 cd /d "%~dp0.."
 

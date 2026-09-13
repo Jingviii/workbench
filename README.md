@@ -39,14 +39,14 @@ ZJ_DATA_DIR=./data PORT=8765 node server/index.js
 ## 构建与部署（绿联 DXP4800 Plus）
 
 ```bash
-docker build --platform linux/amd64 -t zaojia-workbench:1.0.0 .
-docker save zaojia-workbench:1.0.0 -o zaojia-workbench-1.0.0.tar
+docker build --platform linux/amd64 -t workbench:1.0.0 .
+docker save workbench:1.0.0 -o workbench-1.0.0.tar
 ```
 
-1. UGOS 桌面 → 容器管理 → 镜像 → 导入 `zaojia-workbench-1.0.0.tar`
+1. UGOS 桌面 → 容器管理 → 镜像 → 导入 `workbench-1.0.0.tar`
 2. 创建容器：
    - 端口 `8765:8765`
-   - 卷 1：`/volume1/docker/zaojia-workbench/data` → `/data`（**SSD 存储池**）
+   - 卷 1：`/volume1/docker/workbench/data` → `/data`（**SSD 存储池**）
    - 卷 2：`/volume2/zaojia-files` → `/files`（**HDD 存储池**）
    - 环境变量 `TZ=Asia/Shanghai`
 3. 启动 → 浏览器打开 `http://<NAS内网IP>:8765` → 设置密码

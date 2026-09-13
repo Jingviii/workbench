@@ -4,8 +4,8 @@
 set -euo pipefail
 
 VERSION="${1:-1.0.0}"
-IMAGE="zaojia-workbench:${VERSION}"
-TAR="zaojia-workbench-${VERSION}.tar"
+IMAGE="workbench:${VERSION}"
+TAR="workbench-${VERSION}.tar"
 
 cd "$(dirname "$0")/.."
 

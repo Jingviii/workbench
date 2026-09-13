@@ -9,8 +9,8 @@
 
 services:
   workbench:
-    image: zaojia-workbench:1.0.0
-    container_name: zaojia-workbench
+    image: workbench:latest
+    container_name: workbench
     restart: unless-stopped
     ports:
       - "8765:8765"
@@ -18,6 +18,6 @@ services:
       - TZ=Asia/Shanghai
     volumes:
       # 数据库 / 配置 / 备份 —— 放 SSD 存储池
-      - /volume1/docker/zaojia-workbench/data:/data
+      - /volume1/docker/workbench/data:/data
       # 扫描件 / 附件 —— 放 HDD 存储池（可换任意 HDD 卷路径）
       - /volume2/zaojia-files:/files
