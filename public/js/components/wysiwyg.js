@@ -46,21 +46,27 @@ export function mountWysiwyg(container, initialHtml) {
     b.addEventListener('click', (e) => e.preventDefault());
     bar.appendChild(b);
   }
-  // 分隔线 + 自动保存状态
-  const sep = document.createElement('span');
-  sep.className = 'tb-sep';
-  bar.appendChild(sep);
-  const status = document.createElement('span');
-  status.className = 'memo-saved';
-  status.textContent = '已自动保存';
-  bar.appendChild(status);
-
+  // 工具栏只放按钮，分隔线和"已自动保存"挪到编辑器下方
   const editor = document.createElement('div');
   editor.className = 'memo-body';
   editor.contentEditable = 'true';
   editor.innerHTML = initialHtml || '';
+
+  // 分隔线 + 自动保存状态（放在编辑器后面）
+  const sep = document.createElement('span');
+  sep.className = 'tb-sep';
+  const status = document.createElement('span');
+  status.className = 'memo-saved';
+  status.textContent = '已自动保存';
+
+  const savedRow = document.createElement('div');
+  savedRow.className = 'memo-saved-row';
+  savedRow.appendChild(sep);
+  savedRow.appendChild(status);
+
   container.appendChild(bar);
   container.appendChild(editor);
+  container.appendChild(savedRow);
 
   function getHtml() {
     // checkbox 的 checked 是运行时 property，需写回 attribute 才能被 innerHTML 序列化

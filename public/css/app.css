@@ -1217,9 +1217,11 @@ html[data-mode="dark"] .mode-seg-btn.is-active { color: var(--primary); }
 }
 html[data-mode="dark"] .brand-mark-preview { color: #1F1814; }
 .brand-mark-preview svg { width: 22px; height: 22px; }
-/* 自定义图片图标：铺满圆角方块 */
+/* 自定义图片图标：铺满圆角方块。!important 防止主题 background 简写覆盖 */
 .brand-mark.has-image, .brand-mark-preview.has-image {
-  background-size: cover; background-position: center; background-repeat: no-repeat;
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
 }
 
 /* 上传图标前的裁剪弹窗 */
@@ -1428,6 +1430,8 @@ html[data-mode="dark"] .filter-btn { background: var(--secondary); border-color:
 .memo-col #notesEdit { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .memo-toolbar { display: flex; gap: 4px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; flex: none; }
 .memo-toolbar .tb-sep { width: 1px; height: 16px; background: var(--border-strong); margin: 0 2px; }
+.memo-saved-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.memo-saved-row .tb-sep { display: none; }
 .memo-saved { font-size: 11px; color: var(--text-3); font-weight: 600; opacity: 0; transition: opacity .25s; pointer-events: none; }
 .memo-saved.show { opacity: 1; }
 .memo-body {

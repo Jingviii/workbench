@@ -175,7 +175,7 @@ html[data-theme="editorial"] input:focus {
 
 /* 品牌标记：墨色底 */
 html[data-theme="editorial"] .brand-mark {
-  background: var(--text);
+  background-color: var(--text);
   border-color: var(--text);
 }
 
@@ -229,7 +229,11 @@ html[data-theme="editorial"][data-mode="dark"] body {
 html[data-theme="editorial"][data-mode="dark"] .brand-mark {
   color: #fff;
 }
-html[data-theme="editorial"][data-mode="dark"] .btn-primary,
+html[data-theme="editorial"][data-mode="dark"] .btn-primary {
+  color: #fff;
+}
 html[data-theme="editorial"][data-mode="dark"] .nav-item.active {
-  color: var(--bg);
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
 }
