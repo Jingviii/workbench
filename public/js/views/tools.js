@@ -698,9 +698,9 @@ function injectStyle() {
   /* ==== 五金手册 ==== */
   .metal-src{font-size:11.5px;color:var(--text-3);font-weight:400}
   .metal-body{display:flex;flex-direction:column;gap:12px;justify-content:flex-start!important}
-  .metal-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .metal-bar{display:flex;gap:10px;align-items:center;flex-wrap:nowrap}
   .metal-sel{width:200px;flex:none}
-  .metal-q{flex:1;min-width:200px}
+  .metal-q{flex:1;min-width:0}
   .metal-table-wrap{max-height:250px;overflow:auto;border:1px solid var(--border-soft);border-radius:10px;background:var(--bg)}
   .metal-table{width:100%;border-collapse:collapse;font-size:12.5px}
   .metal-table th{position:sticky;top:0;background:var(--card);color:var(--text-2);font-weight:700;text-align:center;padding:7px 12px;border-bottom:1px solid var(--border-soft);white-space:nowrap;z-index:1}
