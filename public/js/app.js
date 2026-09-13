@@ -101,7 +101,7 @@ export function refreshAll() {
 }
 
 // 暴露给视图事件回调使用（避免 app<->view 循环 import）
-window.__zj = { refreshAll };
+window.__zj = { refreshAll, refreshShell: renderShell };
 
 // ---------- 主题切换 + 明暗模式 ----------
 // 每个主题对应的明/暗主题色（用于 PWA 顶栏色 + 浏览器 UI）

@@ -736,6 +736,8 @@ const TOOL_MODULE_DEFS = [
 ];
 
 function renderToolModules(el) {
+  // 用 state.toolModules 渲染初始状态，避免先开后关的闪烁动画
+  const tm = state.toolModules || {};
   el.innerHTML = `
     <div class="card">
       <div class="card-head"><h2>工具分类模块</h2></div>
@@ -744,7 +746,7 @@ function renderToolModules(el) {
       </div>
       ${TOOL_MODULE_DEFS.map(([key, label, desc]) => `
         <label class="switch" style="display:flex;justify-content:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid var(--border-hair)">
-          <input type="checkbox" data-tool="${key}" checked>
+          <input type="checkbox" data-tool="${key}" ${tm[key] !== false ? 'checked' : ''}>
           <span class="slider"></span>
           <span style="flex:1;min-width:0">
             <span style="display:block;font-weight:600;font-size:var(--fs-base);color:var(--text);line-height:1.6">${label}</span>
@@ -754,22 +756,27 @@ function renderToolModules(el) {
     </div>`;
   if (!isDomNode(el) || !el.querySelector) return;
   const inputs = el.querySelectorAll('[data-tool]');
+  // 从服务端拉取最新状态同步（仅在与本地不一致时更新，避免闪烁）
   api('/api/settings/tool-modules').then((r) => {
     if (!el.querySelector) return;
     const m = r.modules || {};
-    inputs.forEach((inp) => { inp.checked = m[inp.dataset.tool] !== false; });
+    state.toolModules = m;
+    inputs.forEach((inp) => {
+      const should = m[inp.dataset.tool] !== false;
+      if (inp.checked !== should) inp.checked = should;
+    });
     inputs.forEach((inp) => {
       inp.addEventListener('change', async () => {
         const body = { [inp.dataset.tool]: inp.checked };
         try {
           const r = await api('/api/settings/tool-modules', { method: 'PUT', body });
-          // 同步更新全局状态，导航栏立即刷新
           state.toolModules = r.modules || {};
-          window.__zj && window.__zj.refreshAll();
+          // 只刷新导航栏，不重新渲染设置页（避免开关闪烁动画）
+          window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
         } catch (e) { err(e.message); inp.checked = !inp.checked; }
       });
     });
-  }).catch(() => { /* 拉取失败时保持默认（全部开启）展示 */ });
+  }).catch(() => { /* 拉取失败时保持 state 中的值 */ });
 }
 
 // ---------- 回收站 ----------
