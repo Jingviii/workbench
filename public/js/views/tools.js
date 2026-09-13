@@ -412,25 +412,6 @@ export function render() {
           </div>`}
         </div>
       </div>
-      <div class="card">
-        <div class="card-head"><span>多功能计算器</span>
-          <label class="calc-digits"><span>位数</span>
-            <select class="input" data-calc-digits>${[0,1,2,3,4,6,8].map(d => `<option value="${d}" ${(calc.digits == null ? 2 : calc.digits) === d ? 'selected' : ''}>${d}</option>`).join('')}</select>
-          </label>
-        </div>
-        <div class="card-body calc-body">
-          <div class="calc-tpl">
-            ${CALC_TPL.map(t => `<button class="calc-tpl-btn" data-calc-tpl="${esc(t)}" title="插入到光标处">${esc(t)}</button>`).join('')}
-          </div>
-          <div class="calc-fn">
-            <button class="btn ghost sm" data-calc-key="C">C 清空</button>
-            <button class="btn ghost sm" data-calc-key="⌫">退格</button>
-            <button class="btn ghost sm" data-calc-key="±">± 取反</button>
-          </div>
-          <div class="calc-box"><textarea class="calc-expr" id="calcExpr1" rows="3" placeholder="计算式 1，如 (3+2)^2" spellcheck="false" autocomplete="off">${esc(calc.s1 || '')}</textarea><span class="calc-res" id="calcRes1">= ${esc(calc.r1 || '')}</span></div>
-          <div class="calc-box"><textarea class="calc-expr" id="calcExpr2" rows="3" placeholder="计算式 2，如 2*3+5" spellcheck="false" autocomplete="off">${esc(calc.s2 || '')}</textarea><span class="calc-res" id="calcRes2">= ${esc(calc.r2 || '')}</span></div>
-        </div>
-      </div>
       ${zaojiaCard()}
     </div>`;
   zjCalc();
@@ -631,7 +612,8 @@ function bindToolUI() {
 
 // ---------- 样式注入 ----------
 function injectStyle() {
-  if (document.getElementById('wk-tools-style')) return;
+  const old = document.getElementById('wk-tools-style');
+  if (old) old.remove();
   const css = `
   .page-head{display:flex;align-items:center;gap:14px;margin-bottom:16px;flex-wrap:wrap;justify-content:flex-start}
   .page-ic{width:46px;height:46px;border-radius:13px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:none}
@@ -647,8 +629,7 @@ function injectStyle() {
   .tools-grid > .card:nth-child(2){grid-column:2;grid-row:1}
   .tools-grid > .card:nth-child(3){grid-column:3;grid-row:1}
   .tools-grid > .card:nth-child(4){grid-column:1/4;grid-row:2}
-  .tools-grid > .card:nth-child(5){grid-column:1/2;grid-row:3}
-  .tools-grid > .card:nth-child(6){grid-column:2/4;grid-row:3}
+  .tools-grid > .card:nth-child(5){grid-column:1/4;grid-row:3}
 
   /* ==== 统一控件尺寸 ==== */
   .tools-grid .input{height:34px;padding:0 12px;font-size:13px;box-sizing:border-box}
@@ -699,7 +680,7 @@ function injectStyle() {
   .metal-src{font-size:11.5px;color:var(--text-3);font-weight:400}
   .metal-body{display:flex;flex-direction:column;gap:12px;justify-content:flex-start!important}
   .metal-bar{display:flex;gap:10px;align-items:center;flex-wrap:nowrap}
-  .metal-sel{width:200px;flex:none}
+  .metal-sel{flex:1;min-width:0}
   .metal-q{flex:1;min-width:0}
   .metal-table-wrap{max-height:250px;overflow:auto;border:1px solid var(--border-soft);border-radius:10px;background:var(--bg)}
   .metal-table{width:100%;border-collapse:collapse;font-size:12.5px}
@@ -738,7 +719,7 @@ function injectStyle() {
   .mc-res b{font-size:16px;color:var(--primary-dark);font-weight:900}
 
   /* ==== 造价计算器 ==== */
-  .zj-card{grid-column:2/4;grid-row:3;display:flex;flex-direction:column}
+  .zj-card{display:flex;flex-direction:column}
   .zj-head{justify-content:space-between}
   .zj-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:14px 16px 0}
   .zj-body{padding:12px 16px 16px;gap:12px}
