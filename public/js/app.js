@@ -59,6 +59,18 @@ function renderShell() {
   const navKey = r.name === 'projectDetail' ? 'projects' : r.name;
   qsa('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === navKey));
 
+  // 工具分类模块开关：根据 state.toolModules 显隐导航项
+  const tm = state.toolModules || {};
+  const toolKeys = ['pomodoro', 'tools', 'notes', 'passwords', 'links'];
+  let anyToolVisible = false;
+  toolKeys.forEach((k) => {
+    const show = tm[k] !== false;
+    if (show) anyToolVisible = true;
+    qsa(`[data-nav="${k}"]`).forEach((a) => a.classList.toggle('hidden', !show));
+  });
+  // 全部关闭时隐藏整个工具分组（桌面端 + 手机端）
+  qsa('[data-nav-group="tool"]').forEach((g) => g.classList.toggle('hidden', !anyToolVisible));
+
   // 手机端：每次跳转收起二级菜单，并高亮当前分组大入口
   const mm = qs('#mobileMenu');
   if (mm && !mm.hidden) mm.hidden = true;
@@ -291,6 +303,11 @@ async function loadBootstrap() {
   const h = await api('/api/health');
   state.attach = h.attach || { ok: true };
   state.today = today();
+  // 工具分类模块开关（导航栏显隐）
+  try {
+    const tm = await api('/api/settings/tool-modules');
+    state.toolModules = tm.modules || {};
+  } catch { state.toolModules = {}; }
 }
 
 async function bootstrap() {

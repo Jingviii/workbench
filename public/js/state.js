@@ -41,6 +41,7 @@ export const state = {
   backups: [],
   storage: null,
   imports: [],
+  toolModules: null,   // 工具分类各模块开关（null=未加载）
 
   // 工具·知识库
   kbNotes: [],

@@ -37,6 +37,7 @@ export function render(viewEl, params) {
   const nav = [
     ['theme',   '界面主题', '自定义配色 · 明暗偏好'],
     ['dict',    '字典',     '下拉值 · 模板 · 分类 · 单位'],
+    ['tools',   '工具模块', '导航栏工具分类显隐开关'],
     ['data',    '数据',     '备份 · 恢复 · 导入 · 示例数据'],
     ['rules',   '运行规则', '状态切换限制 · 固定规则说明'],
     ['account', '账号与储存', '密码 · 存储用量 · 附件路径'],
@@ -57,6 +58,7 @@ export function render(viewEl, params) {
   let bodyHTML;
   if (section === 'theme')   bodyHTML = captureHTML(renderTheme);
   else if (section === 'dict')    bodyHTML = captureHTML(renderDict);
+  else if (section === 'tools')   bodyHTML = captureHTML(renderToolModules);
   else if (section === 'rules')   bodyHTML = captureHTML(renderRules);
   else if (section === 'account') bodyHTML = captureHTML(renderAccountAndStorage);
   else if (section === 'recycle') bodyHTML = captureHTML(renderRecycle);
@@ -70,6 +72,7 @@ export function render(viewEl, params) {
   if (bodyEl && isDomNode(bodyEl)) {
     if (section === 'theme')   renderTheme(bodyEl);
     else if (section === 'dict')    renderDict(bodyEl);
+    else if (section === 'tools')   renderToolModules(bodyEl);
     else if (section === 'rules')   renderRules(bodyEl);
     else if (section === 'account') renderAccountAndStorage(bodyEl);
     else if (section === 'recycle') renderRecycle(bodyEl);
@@ -719,6 +722,52 @@ function renderRules(el) {
         await api('/api/settings/rules', { method: 'POST', body });
         toast('运行规则已保存');
       } catch (e) { err(e.message); }
+    });
+  }).catch(() => { /* 拉取失败时保持默认（全部开启）展示 */ });
+}
+
+// ---------- 工具分类模块开关 ----------
+const TOOL_MODULE_DEFS = [
+  ['pomodoro',  '番茄钟',     '专注计时与统计'],
+  ['tools',     '快捷工具',   '五金手册 · 造价计算 · 单位换算'],
+  ['notes',     '个人知识库', 'Markdown 笔记'],
+  ['passwords', '密码管理',   '账号密码集中管理'],
+  ['links',     '书签管理',   '网址收藏与导入'],
+];
+
+function renderToolModules(el) {
+  el.innerHTML = `
+    <div class="card">
+      <div class="card-head"><h2>工具分类模块</h2></div>
+      <div style="color:var(--text-2);font-size:var(--fs-sm);margin-bottom:4px">
+        关闭后对应模块从导航栏移除（仍可通过地址栏直接访问）；全部关闭时整个「工具」分组隐藏。切换即时生效。
+      </div>
+      ${TOOL_MODULE_DEFS.map(([key, label, desc]) => `
+        <label class="switch" style="display:flex;justify-content:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid var(--border-hair)">
+          <input type="checkbox" data-tool="${key}" checked>
+          <span class="slider"></span>
+          <span style="flex:1;min-width:0">
+            <span style="display:block;font-weight:600;font-size:var(--fs-base);color:var(--text);line-height:1.6">${label}</span>
+            <span style="font-size:var(--fs-sm);color:var(--text-2);margin-top:4px;line-height:1.6">${desc}</span>
+          </span>
+        </label>`).join('')}
+    </div>`;
+  if (!isDomNode(el) || !el.querySelector) return;
+  const inputs = el.querySelectorAll('[data-tool]');
+  api('/api/settings/tool-modules').then((r) => {
+    if (!el.querySelector) return;
+    const m = r.modules || {};
+    inputs.forEach((inp) => { inp.checked = m[inp.dataset.tool] !== false; });
+    inputs.forEach((inp) => {
+      inp.addEventListener('change', async () => {
+        const body = { [inp.dataset.tool]: inp.checked };
+        try {
+          const r = await api('/api/settings/tool-modules', { method: 'PUT', body });
+          // 同步更新全局状态，导航栏立即刷新
+          state.toolModules = r.modules || {};
+          window.__zj && window.__zj.refreshAll();
+        } catch (e) { err(e.message); inp.checked = !inp.checked; }
+      });
     });
   }).catch(() => { /* 拉取失败时保持默认（全部开启）展示 */ });
 }

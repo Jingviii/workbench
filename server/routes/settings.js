@@ -305,6 +305,23 @@ const routes = async (app) => {
     const n = clearDemo(app.db);
     return { ok: true, cleared: n };
   });
+
+  // ---------- 工具分类模块开关（导航栏显隐） ----------
+  app.get('/api/settings/tool-modules', async () => {
+    return { modules: config.load().toolModules || {} };
+  });
+
+  app.put('/api/settings/tool-modules', async (req, reply) => {
+    const body = req.body || {};
+    const valid = ['pomodoro', 'tools', 'notes', 'passwords', 'links'];
+    const patch = {};
+    valid.forEach((k) => {
+      if (typeof body[k] === 'boolean') patch[k] = body[k];
+    });
+    const cur = config.load().toolModules || {};
+    config.save({ toolModules: { ...cur, ...patch } });
+    return { modules: config.load().toolModules };
+  });
 };
 
 module.exports = { routes };
