@@ -235,7 +235,7 @@ const routes = async (app) => {
   });
   app.put('/api/settings/theme', async (req, reply) => {
     const b = req.body || {};
-    const VALID_THEMES = ['paper', 'default', 'apple', 'glass', 'editorial'];
+    const VALID_THEMES = ['paper', 'default', 'apple', 'glass', 'editorial', 'brutalist', 'organic', 'morandi'];
     const patch = {};
     if (b.theme) {
       const t = String(b.theme).slice(0, 32);

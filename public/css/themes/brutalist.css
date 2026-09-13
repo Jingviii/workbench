@@ -1,0 +1,315 @@
+/* ==========================================================
+   主题：野兽派 · Brutalist
+   设计语言：粗野主义 · 纯黑白 · 粗黑边框 · 硬偏移阴影 · 零圆角
+   核心特征：
+     · 纯白画布 + 纯黑文字 + 亮黄强调（#ffeb00）
+     · 所有元素 2-3px 粗黑边框，零圆角
+     · 硬偏移阴影（4px 4px 0 #000），无模糊
+     · 按钮按下时阴影消失（模拟按压）
+     · 高信息密度，强调视觉冲击
+   ========================================================== */
+
+/* ---------- Light Mode · 野兽派 ---------- */
+html[data-theme="brutalist"] {
+  /* Primary — 纯黑（主操作） */
+  --primary:        #000000;
+  --primary-dark:   #1a1a1a;
+  --primary-600:    #333333;
+  --primary-light:  rgba(0, 0, 0, 0.08);
+  --primary-soft:   rgba(0, 0, 0, 0.04);
+
+  /* Surface — 纯白画布 */
+  --bg:             #ffffff;
+  --surface-sunken: #f5f5f5;
+  --card:           #ffffff;
+  --card-hover:     #fafafa;
+  --card-foreground: var(--text);
+
+  /* 控件交互底 */
+  --secondary:        #f0f0f0;
+  --secondary-hover:  #e5e5e5;
+  --secondary-foreground: var(--text);
+
+  /* 分隔线 — 全黑粗边 */
+  --border-hair:    #000000;
+  --border:         #000000;
+  --border-strong:  #000000;
+
+  /* 文本 — 纯黑 */
+  --text:           #000000;
+  --text-2:         #333333;
+  --text-3:         #666666;
+  --text-4:         #999999;
+
+  /* 语义色 — 高饱和 */
+  --red:      #d32f2f;   --red-bg:   #ffebee;
+  --orange:   #f57c00;   --orange-bg:#fff3e0;
+  --green:    #2e7d32;   --green-bg: #e8f5e9;
+  --purple:   #7b1fa2;
+  --gray:     #757575;
+
+  /* 强调色 — 亮黄 */
+  --accent:         #ffeb00;
+  --accent-dark:    #fdd835;
+
+  /* 形态 — 零圆角，粗边框 */
+  --radius-xs: 0px;
+  --radius:    0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-full: 0px;
+  --border-w: 2px;
+
+  /* 阴影 — 硬偏移，无模糊 */
+  --shadow-1:   2px 2px 0 #000;
+  --shadow:     3px 3px 0 #000;
+  --shadow-2:   4px 4px 0 #000;
+  --shadow-3:   6px 6px 0 #000;
+  --shadow-inset: inset 2px 2px 0 rgba(0,0,0,0.1);
+  --shadow-press: none;
+
+  /* 字体 — 粗体无衬线 */
+  --font:         "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif:   "Noto Sans SC", sans-serif;
+  --font-mono:    "JetBrains Mono", Consolas, Menlo, monospace;
+  --font-display: "Noto Sans SC", "PingFang SC", sans-serif;
+}
+
+/* 纯白画布 */
+html[data-theme="brutalist"] body {
+  background-color: var(--bg);
+  background-image: none;
+}
+
+/* 顶栏：黑粗底边 */
+html[data-theme="brutalist"] .topbar {
+  box-shadow: 0 3px 0 #000;
+  background: var(--bg);
+  border-bottom: 2px solid #000;
+}
+
+/* 卡片：白底 + 粗黑边 + 硬阴影 */
+html[data-theme="brutalist"] .card {
+  background: var(--card);
+  border: 2px solid #000;
+  box-shadow: 4px 4px 0 #000;
+  border-radius: 0;
+}
+html[data-theme="brutalist"] .card:hover {
+  background: var(--card-hover);
+  box-shadow: 5px 5px 0 #000;
+  transform: none;
+}
+
+/* 统计卡片 */
+html[data-theme="brutalist"] .stat-card {
+  background: var(--card);
+  border: 2px solid #000;
+  border-radius: 0;
+  box-shadow: 3px 3px 0 #000;
+}
+html[data-theme="brutalist"] .stat-card:hover {
+  background: var(--surface-sunken);
+  transform: none;
+  box-shadow: 4px 4px 0 #000;
+}
+html[data-theme="brutalist"] .stat-num {
+  font-weight: 900;
+  font-size: 1.6em;
+}
+
+/* 主按钮：黑底 + 亮黄字 + 硬阴影 */
+html[data-theme="brutalist"] .btn-primary {
+  background: #000;
+  border-color: #000;
+  color: var(--accent);
+  border-radius: 0;
+  box-shadow: 3px 3px 0 #000;
+  font-weight: 700;
+}
+html[data-theme="brutalist"] .btn-primary:hover {
+  background: #1a1a1a;
+}
+html[data-theme="brutalist"] .btn-primary:active {
+  box-shadow: none;
+  transform: translate(3px, 3px);
+}
+
+/* 次按钮：白底黑边 */
+html[data-theme="brutalist"] .btn-secondary,
+html[data-theme="brutalist"] .btn {
+  background: #fff;
+  border: 2px solid #000;
+  color: #000;
+  border-radius: 0;
+  box-shadow: 3px 3px 0 #000;
+  font-weight: 700;
+}
+html[data-theme="brutalist"] .btn:active {
+  box-shadow: none;
+  transform: translate(3px, 3px);
+}
+
+/* 导航选中态：亮黄底 + 黑字 */
+html[data-theme="brutalist"] .nav-item.active {
+  background: var(--accent);
+  color: #000;
+  border-color: #000;
+  box-shadow: 3px 3px 0 #000;
+  border-radius: 0;
+  font-weight: 700;
+}
+html[data-theme="brutalist"] .nav-item {
+  border: 2px solid transparent;
+  border-radius: 0;
+  font-weight: 600;
+}
+
+/* 输入框：白底黑粗边 */
+html[data-theme="brutalist"] .input,
+html[data-theme="brutalist"] input,
+html[data-theme="brutalist"] select,
+html[data-theme="brutalist"] textarea {
+  border: 2px solid #000;
+  border-radius: 0;
+  background: #fff;
+  color: #000;
+  font-weight: 600;
+}
+html[data-theme="brutalist"] .input:focus,
+html[data-theme="brutalist"] input:focus {
+  border-color: #000;
+  box-shadow: 3px 3px 0 var(--accent);
+}
+
+/* 品牌标记：黑底亮黄 */
+html[data-theme="brutalist"] .brand-mark {
+  background-color: #000;
+  border-color: #000;
+  color: var(--accent);
+}
+
+/* 徽章：零圆角 */
+html[data-theme="brutalist"] .badge {
+  border-radius: 0;
+  font-weight: 700;
+  border: 2px solid #000;
+}
+
+/* 标签：亮黄底黑边 */
+html[data-theme="brutalist"] .tag {
+  background: var(--accent);
+  color: #000;
+  border: 2px solid #000;
+  border-radius: 0;
+  font-weight: 700;
+}
+
+/* 表格：粗黑边框 */
+html[data-theme="brutalist"] .table th {
+  background: #000;
+  color: #fff;
+  border-bottom: 3px solid #000;
+  font-weight: 700;
+}
+html[data-theme="brutalist"] .table td {
+  border-bottom: 2px solid #000;
+}
+
+/* 滚动条：方角黑 */
+html[data-theme="brutalist"] ::-webkit-scrollbar-thumb {
+  border-radius: 0;
+  background: #000;
+}
+
+/* ==========================================================
+   DARK MODE · 野兽派暗模式
+   ========================================================== */
+html[data-theme="brutalist"][data-mode="dark"] {
+  --primary:        #ffeb00;
+  --primary-dark:   #fdd835;
+  --primary-light:  rgba(255, 235, 0, 0.15);
+  --primary-soft:   rgba(255, 235, 0, 0.08);
+
+  --bg:             #0a0a0a;
+  --surface-sunken: #1a1a1a;
+  --card:           #141414;
+  --card-hover:     #1e1e1e;
+
+  --secondary:      #1e1e1e;
+  --secondary-hover:#2a2a2a;
+
+  --border-hair:    #fff;
+  --border:         #fff;
+  --border-strong:  #fff;
+
+  --text:           #ffffff;
+  --text-2:         #e0e0e0;
+  --text-3:         #999999;
+  --text-4:         #666666;
+
+  --red:      #ff5252;   --red-bg:   rgba(255,82,82,.16);
+  --orange:   #ff9800;   --orange-bg:rgba(255,152,0,.16);
+  --green:    #69f0ae;   --green-bg: rgba(105,240,174,.16);
+  --purple:   #ce93d8;
+
+  --accent:         #ffeb00;
+  --accent-dark:    #fdd835;
+
+  --shadow-1:   2px 2px 0 #fff;
+  --shadow:     3px 3px 0 #fff;
+  --shadow-2:   4px 4px 0 #fff;
+  --shadow-3:   6px 6px 0 #fff;
+}
+
+html[data-theme="brutalist"][data-mode="dark"] body {
+  background-color: var(--bg);
+}
+
+/* 暗色：边框和阴影用白色 */
+html[data-theme="brutalist"][data-mode="dark"] .card {
+  border-color: #fff;
+  box-shadow: 4px 4px 0 #fff;
+}
+html[data-theme="brutalist"][data-mode="dark"] .stat-card {
+  border-color: #fff;
+  box-shadow: 3px 3px 0 #fff;
+}
+html[data-theme="brutalist"][data-mode="dark"] .btn-primary {
+  background: var(--accent);
+  color: #000;
+  border-color: var(--accent);
+  box-shadow: 3px 3px 0 #fff;
+}
+html[data-theme="brutalist"][data-mode="dark"] .btn-secondary,
+html[data-theme="brutalist"][data-mode="dark"] .btn {
+  background: #1a1a1a;
+  border-color: #fff;
+  color: #fff;
+  box-shadow: 3px 3px 0 #fff;
+}
+html[data-theme="brutalist"][data-mode="dark"] .nav-item.active {
+  background: var(--accent);
+  color: #000;
+  border-color: #fff;
+  box-shadow: 3px 3px 0 #fff;
+}
+html[data-theme="brutalist"][data-mode="dark"] .input,
+html[data-theme="brutalist"][data-mode="dark"] input {
+  background: #1a1a1a;
+  border-color: #fff;
+  color: #fff;
+}
+html[data-theme="brutalist"][data-mode="dark"] .brand-mark {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: #000;
+}
+html[data-theme="brutalist"][data-mode="dark"] .table th {
+  background: #fff;
+  color: #000;
+  border-color: #fff;
+}
+html[data-theme="brutalist"][data-mode="dark"] .table td {
+  border-color: #fff;
+}

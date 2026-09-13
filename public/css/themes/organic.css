@@ -1,0 +1,261 @@
+/* ==========================================================
+   主题：自然有机 · Organic
+   设计语言：森系 · 米白森林绿 · 手写体标题 · 大圆角
+   核心特征：
+     · 米白底（#f5f0e8）+ 森林绿主色（#2d5a3d）+ 土橙点缀（#c67b3c）
+     · 手写体标题（Caveat）+ 柔和无衬线正文
+     · 大圆角（16-24px），柔和自然
+     · 极柔阴影，点状虚线分隔
+     · 温暖宁静，手账/笔记本感
+   ========================================================== */
+
+/* ---------- Light Mode · 自然有机 ---------- */
+html[data-theme="organic"] {
+  /* Primary — 森林绿 */
+  --primary:        #2d5a3d;
+  --primary-dark:   #234a31;
+  --primary-600:    #2d5a3d;
+  --primary-light:  rgba(45, 90, 61, 0.12);
+  --primary-soft:   rgba(45, 90, 61, 0.06);
+
+  /* Surface — 米白 */
+  --bg:             #f5f0e8;
+  --surface-sunken: #ece5d8;
+  --card:           #fdfaf5;
+  --card-hover:     #f7f2ea;
+  --card-foreground: var(--text);
+
+  /* 控件交互底 */
+  --secondary:        #e8e0d4;
+  --secondary-hover:  #ddd5c8;
+  --secondary-foreground: var(--text-2);
+
+  /* 分隔线 — 暖灰虚线 */
+  --border-hair:    #d4c8b8;
+  --border:         #c4b8a8;
+  --border-strong:  #2d5a3d;
+
+  /* 文本 — 深绿灰 */
+  --text:           #2d3b2d;
+  --text-2:         #5a6b5a;
+  --text-3:         #8a9a8a;
+  --text-4:         #b5c0b5;
+
+  /* 语义色 */
+  --red:      #b5463f;   --red-bg:   #f5e6e4;
+  --orange:   #c67b3c;   --orange-bg:#f5ead8;
+  --green:    #3d7a52;   --green-bg: #e2f0e6;
+  --purple:   #6b5b8a;
+  --gray:     #8a9a8a;
+
+  /* 强调色 — 土橙 */
+  --accent:         #c67b3c;
+
+  /* 形态 — 大圆角 */
+  --radius-xs: 8px;
+  --radius:    12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-full: 999px;
+  --border-w: 1px;
+
+  /* 阴影 — 极柔绿色调 */
+  --shadow-1:   0 1px 3px rgba(45, 90, 61, 0.06);
+  --shadow:     0 2px 8px rgba(45, 90, 61, 0.08);
+  --shadow-2:   0 4px 16px rgba(45, 90, 61, 0.10);
+  --shadow-3:   0 8px 28px rgba(45, 90, 61, 0.12);
+  --shadow-inset: inset 0 1px 2px rgba(45, 90, 61, 0.04);
+  --shadow-press: inset 0 1px 3px rgba(45, 90, 61, 0.08);
+
+  /* 字体 — 手写体标题 + 无衬线正文 */
+  --font:         "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif:   "Caveat", "Noto Serif SC", serif;
+  --font-mono:    "JetBrains Mono", Consolas, Menlo, monospace;
+  --font-display: "Caveat", "Noto Serif SC", cursive;
+}
+
+/* 米白画布 */
+html[data-theme="organic"] body {
+  background-color: var(--bg);
+  background-image: none;
+}
+
+/* 顶栏：柔和底边 */
+html[data-theme="organic"] .topbar {
+  box-shadow: 0 1px 0 var(--border-hair);
+  background: var(--bg);
+}
+
+/* 卡片：米白 + 细边 + 柔阴影 */
+html[data-theme="organic"] .card {
+  background: var(--card);
+  border: 1px solid var(--border-hair);
+  box-shadow: 0 2px 12px rgba(45, 90, 61, 0.06);
+  border-radius: 16px;
+}
+html[data-theme="organic"] .card:hover {
+  background: var(--card-hover);
+  box-shadow: 0 4px 16px rgba(45, 90, 61, 0.10);
+  transform: none;
+}
+
+/* 统计卡片 */
+html[data-theme="organic"] .stat-card {
+  background: var(--card);
+  border: 1px solid var(--border-hair);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px rgba(45, 90, 61, 0.05);
+}
+html[data-theme="organic"] .stat-card:hover {
+  background: var(--surface-sunken);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 14px rgba(45, 90, 61, 0.08);
+}
+html[data-theme="organic"] .stat-num {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--primary);
+  font-size: 1.8em;
+}
+
+/* 主按钮：森林绿底 + 白字，大圆角 */
+html[data-theme="organic"] .btn-primary {
+  background: var(--primary);
+  border-color: var(--primary-dark);
+  color: #fff;
+  border-radius: 20px;
+  box-shadow: 0 2px 8px rgba(45, 90, 61, 0.2);
+}
+html[data-theme="organic"] .btn-primary:hover {
+  background: var(--primary-dark);
+}
+
+/* 次按钮：暖灰底 */
+html[data-theme="organic"] .btn-secondary {
+  background: var(--secondary);
+  color: var(--text);
+  border-radius: 20px;
+  border: none;
+}
+
+/* 导航选中态：森林绿底 + 白字 */
+html[data-theme="organic"] .nav-item.active {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px rgba(45, 90, 61, 0.2);
+  border-radius: 12px;
+}
+html[data-theme="organic"] .nav-item {
+  border-radius: 12px;
+}
+html[data-theme="organic"] .nav-item:hover {
+  background: var(--surface-sunken);
+}
+
+/* 输入框：白底细边，大圆 */
+html[data-theme="organic"] .input,
+html[data-theme="organic"] input,
+html[data-theme="organic"] select,
+html[data-theme="organic"] textarea {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--text);
+}
+html[data-theme="organic"] .input:focus,
+html[data-theme="organic"] input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-light);
+}
+
+/* 品牌标记：森林绿底 */
+html[data-theme="organic"] .brand-mark {
+  background-color: var(--primary);
+  border-color: var(--primary);
+}
+
+/* 标签：暖米色 */
+html[data-theme="organic"] .tag,
+html[data-theme="organic"] .badge {
+  background: #f0e6d6;
+  color: var(--accent);
+  border: 1px solid #d4b896;
+  border-radius: 12px;
+}
+
+/* 表格：柔和边框 */
+html[data-theme="organic"] .table th {
+  background: var(--surface-sunken);
+  border-bottom: 2px solid var(--border);
+  font-weight: 600;
+}
+html[data-theme="organic"] .table td {
+  border-bottom: 1px dashed var(--border-hair);
+}
+
+/* 标题用手写体 */
+html[data-theme="organic"] h1,
+html[data-theme="organic"] h2,
+html[data-theme="organic"] h3 {
+  font-family: var(--font-display);
+}
+
+/* 滚动条：圆角柔和 */
+html[data-theme="organic"] ::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+  background: var(--border);
+}
+
+/* ==========================================================
+   DARK MODE · 自然有机暗模式（夜森林）
+   ========================================================== */
+html[data-theme="organic"][data-mode="dark"] {
+  --primary:        #5a9a6e;
+  --primary-dark:   #4a8a5e;
+  --primary-light:  rgba(90, 154, 110, 0.18);
+  --primary-soft:   rgba(90, 154, 110, 0.10);
+
+  --bg:             #1a1f1a;
+  --surface-sunken: #131813;
+  --card:           #222a22;
+  --card-hover:     #2a332a;
+
+  --secondary:      #2a332a;
+  --secondary-hover:#333d33;
+
+  --border-hair:    #2d3a2d;
+  --border:         #3a4a3a;
+  --border-strong:  #5a9a6e;
+
+  --text:           #e0e8e0;
+  --text-2:         #a8b8a8;
+  --text-3:         #6a7a6a;
+  --text-4:         #4a5a4a;
+
+  --red:      #e57373;   --red-bg:   rgba(229,115,115,.16);
+  --orange:   #d4a574;   --orange-bg:rgba(212,165,116,.16);
+  --green:    #81c784;   --green-bg: rgba(129,199,132,.16);
+  --purple:   #b39ddb;
+
+  --accent:         #d4a574;
+
+  --shadow-1:   0 1px 3px rgba(0,0,0,.30);
+  --shadow:     0 2px 8px rgba(0,0,0,.35);
+  --shadow-2:   0 4px 16px rgba(0,0,0,.40);
+  --shadow-3:   0 8px 28px rgba(0,0,0,.45);
+}
+
+html[data-theme="organic"][data-mode="dark"] body {
+  background-color: var(--bg);
+}
+
+html[data-theme="organic"][data-mode="dark"] .brand-mark {
+  color: #fff;
+}
+html[data-theme="organic"][data-mode="dark"] .btn-primary {
+  color: #fff;
+}
+html[data-theme="organic"][data-mode="dark"] .nav-item.active {
+  color: #fff;
+}

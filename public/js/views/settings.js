@@ -829,6 +829,9 @@ function renderTheme(el) {
     { id: 'apple',  label: 'Aqua 拟物', desc: '水滴塑料 · 糖果按钮 · 金属拉丝', swatch: 'linear-gradient(135deg,#2A9BE8 0%,#1A6DD0 50%,#0E4FAE 100%)' },
     { id: 'glass',  label: 'iOS 液态玻璃', desc: '弥散渐变 · 毛玻璃卡片 · iOS 蓝', swatch: 'linear-gradient(135deg,#0A84FF 0%,#F1E9FE 55%,#FCE9EF 100%)' },
     { id: 'editorial', label: '编辑杂志', desc: '报纸排版 · 衬线标题 · 等宽数字', swatch: 'linear-gradient(135deg,#1c1917 0%,#faf8f5 55%,#b5483c 100%)' },
+    { id: 'brutalist', label: '野兽派', desc: '纯黑白 · 粗黑边框 · 亮黄强调 · 零圆角', swatch: 'linear-gradient(135deg,#000000 0%,#FFFFFF 50%,#FFEB00 100%)' },
+    { id: 'organic', label: '自然有机', desc: '米白森林绿 · 手写体标题 · 大圆角', swatch: 'linear-gradient(135deg,#2d5a3d 0%,#f5f0e8 60%,#c67b3c 100%)' },
+    { id: 'morandi', label: '莫兰迪', desc: '低饱和雾色调 · 灰蓝主色 · 温柔宁静', swatch: 'linear-gradient(135deg,#8a9ba8 0%,#e8e4e0 60%,#c9b8a8 100%)' },
   ].map((t) => `
     <label class="theme-card ${t.id === currentTheme ? 'is-active' : ''}" title="${t.desc}">
       <input type="radio" name="theme" value="${t.id}" ${t.id === currentTheme ? 'checked' : ''} hidden>
