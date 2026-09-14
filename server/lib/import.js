@@ -25,9 +25,21 @@ function dictValues(db, cat) {
   return db.prepare(`SELECT value FROM dict_items WHERE category=? ORDER BY sort_order`).all(cat).map((r) => r.value);
 }
 
-/** 各阶段的「实际完成日期」列（按阶段模板动态生成，如「委托完成日期」） */
+/** 所有阶段模板的并集（编制主办/非主办、审核主办/非主办、自定义），用于导入模板列和识别 */
+function allStageNames(db) {
+  const cats = ['stage_tpl_compile', 'stage_tpl_compile_nonlead', 'stage_tpl_audit', 'stage_tpl_audit_nonlead', 'stage_tpl_custom', 'stage_tpl'];
+  const seen = new Set();
+  const out = [];
+  for (const cat of cats) {
+    const vals = db.prepare(`SELECT value FROM dict_items WHERE category=? ORDER BY sort_order`).all(cat).map((r) => r.value);
+    for (const v of vals) { if (!seen.has(v)) { seen.add(v); out.push(v); } }
+  }
+  return out;
+}
+
+/** 各阶段的「实际完成日期」列（按所有阶段模板的并集生成） */
 function stageDoneColumns(db) {
-  return dictValues(db, 'stage_tpl').map((s) => [`${s}完成日期`]);
+  return allStageNames(db).map((s) => [`${s}完成日期`]);
 }
 
 /** 模板完整列 = 基础列 + 各阶段完成日期列 */
@@ -37,7 +49,7 @@ function allColumns(db) {
 
 /** 判断某表头是否为「XX完成日期」列，返回阶段名 */
 function stageOfColumn(header, db) {
-  const stages = dictValues(db, 'stage_tpl');
+  const stages = allStageNames(db);
   return stages.find((s) => header === `${s}完成日期`) || null;
 }
 
@@ -56,13 +68,13 @@ async function buildTemplate(db) {
   help.addRow(['项目类型', `可选值：${dictValues(db, 'project_type').join(' / ')}（可在「设置→字典设置」里增删）`]);
   help.addRow(['项目状态', `可选值：${dictValues(db, 'project_status').join(' / ')}（留空默认"待接收"）`]);
   help.addRow(['是否主办', '填"是"或"1"表示你是主办方，留空默认否']);
-  help.addRow(['当前阶段', `可选值：${dictValues(db, 'stage_tpl').join(' / ')}`]);
+  help.addRow(['当前阶段', `可选值：${allStageNames(db).join(' / ')}`]);
   help.addRow(['计费方式', '基数费率 / 核减提成 / 固定金额']);
   help.addRow(['应收金额（元）', '统一记入该项目的「本人收费」；已收金额记入同一笔的收款流水']);
   help.addRow(['委托时间 / 应完成日期', '格式 YYYY-MM-DD，如 2026-09-01。填了委托时间+时限天数会自动算应完成日期']);
   help.addRow(['金额', '单位：元，可带千分位，如 1,200,000']);
   help.addRow(['坏账', '填"是"或"1"表示坏账，留空默认否']);
-  help.addRow(['各「XX完成日期」列', '对应各进度节点的实际完成日期，格式 YYYY-MM-DD。填了会自动把该节点标记为已完成']);
+  help.addRow(['各「XX完成日期」列', '对应各进度阶段的实际完成日期，格式 YYYY-MM-DD。填了会自动把该阶段标记为已完成']);
   help.addRow(['来源类别', `可选值：${dictValues(db, 'source_category').join(' / ')}（可在「设置→字典设置」里增删）`]);
   help.addRow(['来源名称', '自由填写（公司名或其他来源），导入后可在项目台账按来源筛选']);
   help.addRow(['示例', '下方「项目」页已含 2 行示例，导入前请删除或修改。']);
@@ -121,7 +133,8 @@ async function readWorkbook(buffer) {
     });
   };
   read('项目', (rec) => out.projects.push(rec));
-  read('进度节点', (rec) => out.stages.push(rec));
+  // 兼容旧模板「进度节点」和新模板「进度阶段」两种 sheet 名
+  read(wb.getWorksheet('进度阶段') ? '进度阶段' : '进度节点', (rec) => out.stages.push(rec));
   read('联系人', (rec) => out.contacts.push(rec));
   read('其他专业经办', (rec) => out.handlers.push(rec));
   read('资料清单', (rec) => out.docs.push(rec));
@@ -188,7 +201,7 @@ function enumSet(db, cat) { return new Set(dictValues(db, cat)); }
 function validate(db, parsed, { addNewDicts = false } = {}) {
   const typeSet = enumSet(db, 'project_type');
   const statusSet = enumSet(db, 'project_status');
-  const stageSet = enumSet(db, 'stage_tpl');
+  const stageSet = new Set(allStageNames(db));
   const srcCatSet = enumSet(db, 'source_category');
   const newDicts = new Set();
   const rows = [];
@@ -363,7 +376,7 @@ function doImport(db, { rows, subSheets, duplicateStrategy = 'skip', addNewDicts
       const stageRows = (subSheets.stages || []).filter((s) => matches(s, b));
       if (stageRows.length) {
         const insS = db.prepare(`INSERT INTO stages(project_id,name,seq,plan_date,status,is_key) VALUES(?,?,?,?,?,?)`);
-        stageRows.forEach((s, i) => insS.run(pid, s['节点名称'], i + 1, s['计划日期'] || null, i === 0 ? '进行中' : '未开始', 1));
+        stageRows.forEach((s, i) => insS.run(pid, s['阶段名称'] || s['节点名称'], i + 1, s['计划日期'] || null, i === 0 ? '进行中' : '未开始', 1));
         const first = db.prepare(`SELECT id FROM stages WHERE project_id=? ORDER BY seq LIMIT 1`).get(pid);
         if (first) db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(first.id, pid);
         // 指定当前阶段

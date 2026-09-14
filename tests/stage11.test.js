@@ -67,7 +67,7 @@ test('stageCategory：预算审核→audit / 结算编制→compile / 未知→c
 });
 
 // ---------- 看板：按类别筛选 + 隐藏终态 ----------
-test('看板：按类别筛选项目，且隐藏已完结/已终止', async () => {
+test('看板：按类别筛选项目，且隐藏待存档/待结算/已完结/已终止', async () => {
   const { app, cookie } = await setup();
   const pAudit = await mkProject(app, cookie, { name: '审核A', project_type: '结算审核', status: '进行中' });
   const pCompile = await mkProject(app, cookie, { name: '编制B', project_type: '预算编制', status: '进行中' });
@@ -85,12 +85,9 @@ test('看板：按类别筛选项目，且隐藏已完结/已终止', async () =
   assert.ok(!idsA.includes(pCompile), '不应含编制类项目');
   assert.ok(!idsA.includes(pCustom), '不应含自定义类项目');
   const namesA = flatten(ba).map((p) => p.name);
-  // 终态（已完结/已终止）不进看板；待存档/待结算仍在看板
-  for (const t of ['审核已终止', '审核已完结']) {
+  // 待存档/待结算/已完结/已终止 都不进看板
+  for (const t of ['审核已终止', '审核已完结', '审核待存档', '审核待结算']) {
     assert.ok(!namesA.includes(t), `${t} 不应出现在看板`);
-  }
-  for (const t of ['审核待存档', '审核待结算']) {
-    assert.ok(namesA.includes(t), `${t} 应出现在看板`);
   }
 
   const compile = await app.inject({ method: 'GET', url: '/api/projects/board?cat=compile', headers: H(cookie) });

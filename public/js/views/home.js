@@ -73,7 +73,7 @@ export function render(viewEl) {
   const s = h.stats;
 
   const statsHtml = `
-    <div class="stat-card" data-goto="projects"><div class="stat-num">${s.in_progress}</div><div class="stat-label">进行中项目</div></div>
+    <div class="stat-card" data-goto="projects?status=进行中"><div class="stat-num">${s.in_progress}</div><div class="stat-label">进行中项目</div></div>
     <div class="stat-card" data-goto="projects?alert=overdue"><div class="stat-num red">${s.alert_overdue || 0}</div><div class="stat-label">已超期项目</div></div>
     <div class="stat-card" data-goto="projects?alert=7d"><div class="stat-num">${s.alert_due7 || 0}</div>
       <div class="stat-label">超期预警项目<div class="stat-sub">7天及7天内</div></div></div>
@@ -81,7 +81,7 @@ export function render(viewEl) {
     <div class="stat-card" data-goto="projects?status=待结算"><div class="stat-num">${s.pending_settle || 0}</div><div class="stat-label">待结算项目</div></div>
     <div class="stat-card" data-goto="projects?status=暂停中"><div class="stat-num">${s.pending_pause || 0}</div><div class="stat-label">暂停中项目</div></div>
     <div class="stat-card" data-goto="projects?toarchive=1"><div class="stat-num">${s.to_archive || 0}</div><div class="stat-label">待存档项目</div></div>
-    <div class="stat-card" data-goto="fees?unpaid=1"><div class="stat-num red">${fmtWan(s.total_unpaid)}<span style="font-size:13px">万</span></div><div class="stat-label">未收合计</div></div>
+    <div class="stat-card" data-goto="fees?filter=unpaid"><div class="stat-num red">${fmtWan(s.total_unpaid)}<span style="font-size:13px">万</span></div><div class="stat-label">未收合计</div></div>
     ${(h.customCards || []).map((c) => `
       <div class="stat-card" data-ccedit="${c.id}" title="编辑/删除" style="position:relative">
         ${editMode ? `<button class="cc-del" data-ccdel="${c.id}" title="删除该卡">−</button>` : ''}

@@ -49,16 +49,18 @@ const routes = async (app) => {
                       WHERE project_id=? AND id <> ? AND status='进行中'`).run(s.project_id, id);
     }
 
-    // 状态与完成日期联动
+    // 状态与完成日期联动：点「完成」按钮时自动记当天；填日期则用填的值
     if (next.status === '已完成' && !next.actual_date) next.actual_date = d.today();
     if (next.status === '进行中' || next.status === '未开始') next.actual_date = null;
 
     app.db.prepare(`UPDATE stages SET name=?,plan_date=?,status=?,actual_date=?,remark=? WHERE id=?`)
       .run(next.name, next.plan_date, next.status, next.actual_date, next.remark, id);
 
-    // 规则：某节点标记为「已完成」时，其之前所有未完成节点自动标记为「已完成」，
-    // 但完成日期留空（保留原有值，无值则为 null），需用户手动编辑。
-    if (next.status === '已完成') {
+    // 规则：后置阶段完成联动前置——仅当用户明确填写实际完成日期时触发。
+    // 将该阶段之前所有未完成阶段标记为「已完成」，但完成日期留空，需手动补充。
+    // （点「完成」按钮不触发此联动，仅正常推进当前阶段）
+    const explicitDate = b.actual_date !== undefined && b.actual_date;
+    if (next.status === '已完成' && explicitDate) {
       const prevs = app.db.prepare(`SELECT id FROM stages WHERE project_id=? AND seq < ? AND status <> '已完成'`).all(s.project_id, s.seq);
       for (const prev of prevs) {
         app.db.prepare(`UPDATE stages SET status='已完成' WHERE id=?`).run(prev.id);
@@ -71,13 +73,20 @@ const routes = async (app) => {
       app.db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(id, s.project_id);
     }
 
-    // 若该阶段是项目当前阶段且被标记完成，推进 current_stage 到下一未完成阶段。
-    // 注意：不再自动把项目状态改成终态——状态一律手动切换，由运行规则校验（PATCH /api/projects）。
-    const proj = app.db.prepare(`SELECT * FROM projects WHERE id=?`).get(s.project_id);
-    if (proj && proj.current_stage_id === id && next.status === '已完成') {
-      const nxt = app.db.prepare(`SELECT * FROM stages WHERE project_id=? AND seq > ? AND status <> '已完成' ORDER BY seq LIMIT 1`)
-        .get(s.project_id, s.seq);
-      if (nxt) app.db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(nxt.id, s.project_id);
+    // 完成后重新定位 current_stage_id：指向第一个未完成阶段；全部完成则指向最后一个阶段
+    // （解决：完成非当前阶段时 current_stage 不更新、全部完成后停在中间阶段的问题）
+    if (next.status === '已完成' || (s.status === '已完成' && next.status === '未开始')) {
+      const nxt = app.db.prepare(
+        `SELECT id FROM stages WHERE project_id=? AND status <> '已完成' ORDER BY seq LIMIT 1`
+      ).get(s.project_id);
+      if (nxt) {
+        app.db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(nxt.id, s.project_id);
+      } else {
+        const last = app.db.prepare(
+          `SELECT id FROM stages WHERE project_id=? ORDER BY seq DESC LIMIT 1`
+        ).get(s.project_id);
+        if (last) app.db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(last.id, s.project_id);
+      }
     }
     return { ok: true };
   });

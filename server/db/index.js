@@ -12,7 +12,7 @@ let checkpointTimer = null;
 
 // 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
 // 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
-const LATEST_VERSION = 20;
+const LATEST_VERSION = 24;
 
 function dbPath() {
   return path.join(config.dataDir(), 'app.db');
@@ -34,9 +34,11 @@ function open() {
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
   migrate(db);
-  // 每天强制 checkpoint 一次，避免 WAL 堆积（被动 checkpoint 在并发读取时会跳过）
-  checkpointTimer = setInterval(checkpoint, 24 * 60 * 60 * 1000);
+  // 每 2 小时 checkpoint 一次，避免 WAL 堆积（被动 checkpoint 在并发读取时会跳过）
+  checkpointTimer = setInterval(checkpoint, 2 * 60 * 60 * 1000);
   checkpointTimer.unref();
+  // 启动时也做一次，把上次残留的 WAL 合并回主库
+  checkpoint();
   return db;
 }
 
@@ -533,6 +535,40 @@ const MIGRATIONS = {
           if (s.seq !== newSeq) updSeq.run(newSeq, s.id);
         });
 
+        // 3.5) 后置完成联动前置：如果某个阶段之后有「已完成」的阶段，则该阶段也应设为「已完成」
+        //      （新增阶段如果后置已完成，自动标记完成，与业务规则一致）
+        const hasDoneAfter = (idx) => ordered.slice(idx + 1).some((x) => x.status === '已完成');
+        const updStatus = db.prepare(`UPDATE stages SET status='已完成' WHERE id=?`);
+        ordered.forEach((s, i) => {
+          if (s.status !== '已完成' && hasDoneAfter(i)) {
+            updStatus.run(s.id);
+            s.status = '已完成';
+          }
+        });
+
+        // 3.6) 不能同时两个进行中：只保留最靠前的一个「进行中」，其余重置为「未开始」
+        let seenInProgress = false;
+        const updPending = db.prepare(`UPDATE stages SET status='未开始', actual_date=NULL WHERE id=?`);
+        for (const s of ordered) {
+          if (s.status === '进行中') {
+            if (seenInProgress) {
+              updPending.run(s.id);
+              s.status = '未开始';
+            } else {
+              seenInProgress = true;
+            }
+          }
+        }
+
+        // 3.7) 进行中联动前置：第一个「进行中」之前的所有阶段必须「已完成」
+        for (const s of ordered) {
+          if (s.status === '进行中') break;
+          if (s.status !== '已完成') {
+            updStatus.run(s.id);
+            s.status = '已完成';
+          }
+        }
+
         // 4) 修正 current_stage_id：若原当前阶段被删或已完成，指向第一个未完成阶段；都完成则指最后一个
         const cur = ordered.find((s) => s.id === p.current_stage_id);
         if (!cur || cur.status === '已完成') {
@@ -543,11 +579,200 @@ const MIGRATIONS = {
       }
     },
   ],
+  // v20 -> v21：修复存量数据——所有项目执行「后置完成联动前置」+「不能同时两个进行中」
+  // （v20 迁移增加的联动逻辑是在首次迁移之后才补上的，已升级的库需要补跑一次）
+  21: [
+    (db) => {
+      const projects = db.prepare(`SELECT id FROM projects WHERE deleted_at IS NULL`).all();
+      const stageList = db.prepare(`SELECT id, name, seq, status FROM stages WHERE project_id=? ORDER BY seq`);
+      const updDone = db.prepare(`UPDATE stages SET status='已完成' WHERE id=?`);
+      const updPending = db.prepare(`UPDATE stages SET status='未开始', actual_date=NULL WHERE id=?`);
+
+      for (const p of projects) {
+        const stages = stageList.all(p.id);
+        if (stages.length === 0) continue;
+
+        // 1) 后置完成联动前置：从后往前，后置有已完成则当前也设为已完成
+        let seenDone = false;
+        for (let i = stages.length - 1; i >= 0; i--) {
+          const s = stages[i];
+          if (s.status === '已完成') {
+            seenDone = true;
+          } else if (seenDone) {
+            updDone.run(s.id);
+            s.status = '已完成';
+          }
+        }
+
+        // 2) 不能同时两个进行中：从前往后，只保留最靠前的一个「进行中」，其余重置为「未开始」
+        let seenInProgress = false;
+        for (const s of stages) {
+          if (s.status === '进行中') {
+            if (seenInProgress) {
+              updPending.run(s.id);
+            } else {
+              seenInProgress = true;
+            }
+          }
+        }
+
+        // 3) 进行中联动前置：第一个「进行中」之前的所有阶段必须「已完成」
+        for (const s of stages) {
+          if (s.status === '进行中') break;
+          if (s.status !== '已完成') { updDone.run(s.id); s.status = '已完成'; }
+        }
+      }
+    },
+  ],
+  // v21 -> v22：再次执行存量修复——确保「后置联动」+「单一进行中」+「前置必须已完成」规则对所有项目生效
+  22: [
+    (db) => {
+      const projects = db.prepare(`SELECT id FROM projects WHERE deleted_at IS NULL`).all();
+      const stageList = db.prepare(`SELECT id, name, seq, status FROM stages WHERE project_id=? ORDER BY seq`);
+      const updDone = db.prepare(`UPDATE stages SET status='已完成' WHERE id=?`);
+      const updPending = db.prepare(`UPDATE stages SET status='未开始', actual_date=NULL WHERE id=?`);
+
+      for (const p of projects) {
+        const stages = stageList.all(p.id);
+        if (stages.length === 0) continue;
+
+        // 1) 后置完成联动前置：后置有已完成则前置也设为已完成
+        let seenDone = false;
+        for (let i = stages.length - 1; i >= 0; i--) {
+          const s = stages[i];
+          if (s.status === '已完成') seenDone = true;
+          else if (seenDone) { updDone.run(s.id); s.status = '已完成'; }
+        }
+
+        // 2) 只保留最靠前的一个「进行中」，其余重置为「未开始」
+        let seenInProgress = false;
+        for (const s of stages) {
+          if (s.status === '进行中') {
+            if (seenInProgress) { updPending.run(s.id); s.status = '未开始'; }
+            else { seenInProgress = true; }
+          }
+        }
+
+        // 3) 进行中联动前置：第一个「进行中」之前的所有阶段必须「已完成」
+        //    （例：看现场未开始 + 调整稿进行中 → 看现场自动设为已完成）
+        for (const s of stages) {
+          if (s.status === '进行中') break;
+          if (s.status !== '已完成') { updDone.run(s.id); s.status = '已完成'; }
+        }
+      }
+    },
+  ],
+  // v22 -> v23：补跑「进行中联动前置」修复（已升 v22 的库需要补这一步）
+  23: [
+    (db) => {
+      const projects = db.prepare(`SELECT id FROM projects WHERE deleted_at IS NULL`).all();
+      const stageList = db.prepare(`SELECT id, name, seq, status FROM stages WHERE project_id=? ORDER BY seq`);
+      const updDone = db.prepare(`UPDATE stages SET status='已完成' WHERE id=?`);
+      const updPending = db.prepare(`UPDATE stages SET status='未开始', actual_date=NULL WHERE id=?`);
+
+      for (const p of projects) {
+        const stages = stageList.all(p.id);
+        if (stages.length === 0) continue;
+
+        // 1) 后置完成联动前置
+        let seenDone = false;
+        for (let i = stages.length - 1; i >= 0; i--) {
+          const s = stages[i];
+          if (s.status === '已完成') seenDone = true;
+          else if (seenDone) { updDone.run(s.id); s.status = '已完成'; }
+        }
+
+        // 2) 单一进行中
+        let seenInProgress = false;
+        for (const s of stages) {
+          if (s.status === '进行中') {
+            if (seenInProgress) { updPending.run(s.id); s.status = '未开始'; }
+            else { seenInProgress = true; }
+          }
+        }
+
+        // 3) 进行中联动前置：第一个进行中之前的全部设为已完成
+        for (const s of stages) {
+          if (s.status === '进行中') break;
+          if (s.status !== '已完成') { updDone.run(s.id); s.status = '已完成'; }
+        }
+      }
+    },
+  ],
+  // v23 -> v24：修复 current_stage_id 指向——全部完成时应指向最后一个阶段，否则指向第一个未完成阶段
+  24: [
+    (db) => {
+      const projects = db.prepare(`SELECT id FROM projects WHERE deleted_at IS NULL`).all();
+      const stageList = db.prepare(`SELECT id, name, seq, status FROM stages WHERE project_id=? ORDER BY seq`);
+      const updCurrent = db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`);
+
+      for (const p of projects) {
+        const stages = stageList.all(p.id);
+        if (stages.length === 0) continue;
+
+        const firstNotDone = stages.find((s) => s.status !== '已完成');
+        const target = firstNotDone || stages[stages.length - 1];
+        if (target) updCurrent.run(target.id, p.id);
+      }
+    },
+  ],
+  // v24 -> v25：旧项目状态值迁移到新状态字典 + 补全可能缺失的字段
+  // 旧状态「已完成/已结算/已接收/待对数」等不再存在，需映射到新状态
+  25: [
+    (db) => {
+      // 1. 补全可能缺失的字段（旧库升级兼容）
+      const add = (table, column, ddl) => addColumnIfMissing(db, table, column, ddl);
+      add('projects', 'deleted_at', 'deleted_at TEXT');
+      add('projects', 'is_lead', 'is_lead INTEGER NOT NULL DEFAULT 0');
+      add('projects', 'current_stage_id', 'current_stage_id INTEGER');
+      add('projects', 'source_category', 'source_category TEXT');
+      add('projects', 'source', 'source TEXT');
+      add('projects', 'notes', 'notes TEXT');
+      add('stages', 'is_key', 'is_key INTEGER NOT NULL DEFAULT 1');
+      add('stages', 'remark', 'remark TEXT');
+      add('stages', 'actual_date', 'actual_date TEXT');
+      add('doc_items', 'is_required', 'is_required INTEGER NOT NULL DEFAULT 1');
+      add('doc_items', 'received', 'received INTEGER NOT NULL DEFAULT 0');
+      add('doc_items', 'received_date', 'received_date TEXT');
+      add('doc_items', 'from_whom', 'from_whom TEXT');
+      add('doc_items', 'sort_order', 'sort_order INTEGER NOT NULL DEFAULT 0');
+      add('correspondences', 'direction', 'direction TEXT');
+      add('correspondences', 'channel', 'channel TEXT');
+      add('correspondences', 'counterpart', 'counterpart TEXT');
+      add('correspondences', 'need_reply', 'need_reply INTEGER NOT NULL DEFAULT 0');
+
+      // 2. 旧状态值映射到新状态字典
+      const map = {
+        '已接收': '进行中',
+        '已完成': '待存档',
+        '已结算': '已完结',
+        '待对数': '进行中',
+      };
+      const upd = db.prepare(`UPDATE projects SET status=? WHERE status=?`);
+      for (const [old, neu] of Object.entries(map)) {
+        upd.run(neu, old);
+      }
+
+      // 3. 其余不在新状态字典里的旧状态，统一映射为「进行中」（仅本次升级有效，后续不重复映射）
+      const validStatuses = new Set(
+        db.prepare(`SELECT value FROM dict_items WHERE category='project_status'`).all().map((r) => r.value)
+      );
+      const allStatuses = db.prepare(`SELECT DISTINCT status FROM projects WHERE deleted_at IS NULL`).all().map((r) => r.status);
+      for (const st of allStatuses) {
+        if (!validStatuses.has(st)) upd.run('进行中', st);
+      }
+    },
+  ],
 };
 
 function close() {
   if (checkpointTimer) { clearInterval(checkpointTimer); checkpointTimer = null; }
-  if (db) { db.close(); db = null; }
+  if (db) {
+    // 关闭前把 WAL 合并回主库并截断 WAL 文件
+    try { db.pragma('wal_checkpoint(TRUNCATE)'); } catch {}
+    db.close();
+    db = null;
+  }
 }
 
 /** 供测试使用：内存库 + 完整 schema */

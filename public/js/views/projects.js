@@ -25,13 +25,25 @@ export async function load(params) {
   await ensureDicts();   // 筛选项/编辑表单的下拉都依赖字典
   // 首页数字卡跳转带过来的筛选（#/projects?missing=1 等）。
   // 注意：必须存字符串 '1'（与页内复选框一致），否则 usp 会发出 "true" 而后端 === '1' 匹配失败
+  const hasCardFilter = params && (
+    params.missing === '1' || params.unpaid === '1' || params.alert ||
+    params.toarchive === '1' || params.status || params.q
+  );
+  if (hasCardFilter) {
+    // 从首页卡片点进来 = 只想看这一类，清空之前的所有筛选，避免叠加
+    const q = state.projectQuery;
+    q.q = ''; q.status = ''; q.type = ''; q.source = '';
+    q.sourceCats = []; q.sourceNames = []; q.client = ''; q.bad = '';
+    q.unpaid = ''; q.missing = ''; q.year = ''; q.toarchive = ''; q.alert = '';
+  }
   if (params && params.missing === '1') state.projectQuery.missing = '1';
   if (params && params.unpaid === '1') state.projectQuery.unpaid = '1';
   if (params && params.alert) state.projectQuery.alert = params.alert;
   if (params && params.toarchive === '1') state.projectQuery.toarchive = '1';
   if (params && params.status) state.projectQuery.status = params.status;
+  if (params && params.q) state.projectQuery.q = params.q;
   // 从首页状态卡/搜索带筛选跳进来 = 想看主台账 → 回到「项目台账」主视图
-  if (params && (params.missing === '1' || params.unpaid === '1' || params.alert || params.status || params.toarchive === '1' || params.q)) state.projectView = 'main';
+  if (hasCardFilter) state.projectView = 'main';
   const q = state.projectQuery;
   const usp = new URLSearchParams();
   if (q.q) usp.set('q', q.q);
@@ -71,8 +83,9 @@ export function render(viewEl) {
   const missingCount = items.filter((p) => (p.missing_docs || 0) > 0).length;
   const overdue = items.filter((p) => !p.stage_done && p.remaining_days != null && p.remaining_days < 0).length;
   const yearDone = items.filter((p) => {
-    const d = String(p.deadline_date || p.updated_at || '').slice(0, 4);
-    return (p.stage_done || TERMINAL.includes(p.status)) && d === yNow;
+    // 所有阶段已完成 + 最后完成阶段的实际日期在本年
+    const d = String(p.last_stage_date || p.updated_at || '').slice(0, 4);
+    return p.all_stages_done && d === yNow;
   }).length;
 
   // 统计卡：主视图 4 卡 / 完结台账 2 卡（横向：图标 + 数字 + 标签）

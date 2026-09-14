@@ -251,8 +251,10 @@ export function render(viewEl, params) {
 function progressBar(p, stages) {
   const done = stages.filter((s) => s.status === '已完成').length;
   const current = stages.find((s) => s.id === p.current_stage_id);
-  const labels = stages.map((s) => `<span class="${s.status === '已完成' ? 'done' : (s.id === p.current_stage_id ? 'current' : '')}">${esc(s.name)}</span>`).join('');
-  const bars = stages.map((s) => `<div class="step ${s.status === '已完成' ? 'done' : (s.id === p.current_stage_id ? 'current' : '')}"></div>`).join('');
+  // 按状态着色：已完成=绿、进行中=蓝、未开始=灰（不再用 current_stage_id 决定颜色）
+  const cls = (s) => s.status === '已完成' ? 'done' : (s.status === '进行中' ? 'current' : '');
+  const labels = stages.map((s) => `<span class="${cls(s)}">${esc(s.name)}</span>`).join('');
+  const bars = stages.map((s) => `<div class="step ${cls(s)}"></div>`).join('');
   const curText = current ? ` · 当前阶段：<b style="color:var(--primary-dark)">${esc(current.name)}</b>` : '';
   return `<div class="progress">${bars}</div><div class="progress-labels">${labels}</div><div style="color:var(--text-3);font-size:12px;margin-top:6px">已完成 ${done}/${stages.length} 阶段${curText}</div>`;
 }

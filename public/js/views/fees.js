@@ -129,24 +129,43 @@ export function render(viewEl) {
     </div>`;
 
   const yearSub = activeYear === 'all' ? '全部年份' : `${activeYear} 年`;
-  const badCardHtml = `
-    <div class="wk-stat-row">
+
+  // 收清合计：跟着时间/来源/费用名称筛选汇总
+  const settledSum = { receivable: sum('receivable', settled), received: sum('received', settled) };
+
+  // ---------- 统计卡片（放在筛选框上方，与项目台账布局一致） ----------
+  const mainStatBar = `
+    <div class="wk-stat-row" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px">
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('money')}</span><div><div class="wk-stat-num">${fmt(n.receivable)}</div><div class="wk-stat-lbl">合计应收</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num">${fmt(n.received)}</div><div class="wk-stat-lbl">已收合计</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--red-bg);color:var(--red)">${icon('alert')}</span><div><div class="wk-stat-num" style="color:var(--red)">${fmt(n.unpaid)}</div><div class="wk-stat-lbl">未收合计</div></div></div>
+    </div>`;
+
+  const badStatBar = `
+    <div class="wk-stat-row" style="margin-bottom:12px">
       <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('money')}</span><div><div class="wk-stat-num">${fmt(b.receivable)}</div><div class="wk-stat-lbl">坏账应收</div></div></div>
       <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num">${fmt(b.received)}</div><div class="wk-stat-lbl">坏账已收</div></div></div>
       <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--red-bg);color:var(--red)">${icon('alert')}</span><div><div class="wk-stat-num" style="color:var(--red)">${fmt(b.unpaid)}</div><div class="wk-stat-lbl">坏账未收</div></div></div>
       <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--bg-2);color:var(--text-2)">${icon('file')}</span><div><div class="wk-stat-num">${b.count}<small> 个</small></div><div class="wk-stat-lbl">坏账项目</div></div></div>
-    </div>
+    </div>`;
+
+  const settledStatBar = `
+    <div class="wk-stat-row" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px">
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('money')}</span><div><div class="wk-stat-num">${fmt(settledSum.receivable)}</div><div class="wk-stat-lbl">收清应收</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num">${fmt(settledSum.received)}</div><div class="wk-stat-lbl">收清已收</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--bg-2);color:var(--text-2)">${icon('file')}</span><div><div class="wk-stat-num">${settled.length}<small> 个</small></div><div class="wk-stat-lbl">收清项目</div></div></div>
+    </div>`;
+
+  const statBar = viewBad ? badStatBar : (viewSettled ? settledStatBar : mainStatBar);
+
+  // ---------- 内容区（表格/明细，不含统计卡） ----------
+  const badCardHtml = `
     <div class="card" style="margin-top:12px">
       <div class="card-head"><h2>坏账项目明细</h2></div>
       <div id="badList"></div>
     </div>`;
 
   const mainHtml = `
-    <div class="wk-stat-row" style="grid-template-columns:repeat(3,1fr)">
-      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('money')}</span><div><div class="wk-stat-num">${fmt(n.receivable)}</div><div class="wk-stat-lbl">合计应收</div></div></div>
-      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num">${fmt(n.received)}</div><div class="wk-stat-lbl">已收合计</div></div></div>
-      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--red-bg);color:var(--red)">${icon('alert')}</span><div><div class="wk-stat-num" style="color:var(--red)">${fmt(n.unpaid)}</div><div class="wk-stat-lbl">未收合计</div></div></div>
-    </div>
     <div class="card" style="margin-top:12px">
       <div class="card-head"><h2>未收清费用台账</h2></div>
       <div style="font-size:12px;color:var(--text-3);margin-bottom:6px">
@@ -163,17 +182,11 @@ export function render(viewEl) {
       </table></div>
     </div>`;
 
-  // 收清合计：跟着时间/来源/费用名称筛选汇总
-  const settledSum = { receivable: sum('receivable', settled), received: sum('received', settled) };
+  // 收清合计：跟着时间/来源/费用名称筛选汇总（已在上方定义 settledSum）
   const settledHtml = `
-    <div class="wk-stat-row" style="grid-template-columns:repeat(3,1fr)">
-      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('money')}</span><div><div class="wk-stat-num">${fmt(settledSum.receivable)}</div><div class="wk-stat-lbl">收清应收</div></div></div>
-      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num">${fmt(settledSum.received)}</div><div class="wk-stat-lbl">收清已收</div></div></div>
-      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--bg-2);color:var(--text-2)">${icon('file')}</span><div><div class="wk-stat-num">${settled.length}<small> 个</small></div><div class="wk-stat-lbl">收清项目</div></div></div>
-    </div>
     <div id="settledList" style="margin-top:12px"></div>`;
 
-  viewEl.innerHTML = `<div class="wk-view">${feeHead + tabs + filterBar + (viewBad ? badCardHtml : (viewSettled ? settledHtml : mainHtml))}</div>`;
+  viewEl.innerHTML = `<div class="wk-view">${feeHead + tabs + statBar + filterBar + (viewBad ? badCardHtml : (viewSettled ? settledHtml : mainHtml))}</div>`;
 
   // ---------- 事件 ----------
   viewEl.querySelectorAll('[data-fview]').forEach((btn) => btn.addEventListener('click', () => {

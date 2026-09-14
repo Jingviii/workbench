@@ -22,7 +22,7 @@ const BTNS = [
   { title: '斜体', label: '<i>I</i>', run: (ed) => exec(ed, 'italic') },
   { title: '小标题', label: 'H', run: (ed) => exec(ed, 'formatBlock', 'h5') },
   { title: '列表', label: '•≡', run: (ed) => exec(ed, 'insertUnorderedList') },
-  { title: '插入待办', label: '☐ 待办', run: (ed) => insertHtml(ed, '<div><input type="checkbox">&nbsp;待办事项</div>') },
+  { title: '插入待办', label: '☐', run: (ed) => insertHtml(ed, '<div><input type="checkbox">&nbsp;待办事项</div>') },
 ];
 
 /**

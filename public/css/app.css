@@ -548,8 +548,10 @@ html[data-mode="dark"] .card { border-color: var(--border); }
   font-family: var(--font-serif);
   font-size: var(--fs-md); font-weight: 700; color: var(--text); letter-spacing: .2px;
 }
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
-.card-head h2 { margin: 0; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: nowrap; margin-bottom: 14px; }
+.card-head h2 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-head > span:first-child { font-weight: 700; font-size: 15px; }
+.card-head .btn { flex-shrink: 0; white-space: nowrap; }
 
 /* ---- 栅格 ---- */
 .grid { display: grid; gap: 16px; }
@@ -1014,7 +1016,7 @@ html[data-mode="dark"] .board-col { border-color: var(--border); }
 .progress { display: flex; gap: 4px; }
 .progress .step {
   flex: 1; height: 7px; border-radius: var(--radius-full);
-  background: var(--secondary);
+  background: var(--bg-2, #e5e7eb);
   position: relative; overflow: hidden;
 }
 .progress .step::after {
@@ -1341,6 +1343,16 @@ html[data-mode="dark"] .dict-btn:hover:not([disabled]) {
   color: var(--primary);
 }
 .dict-btn-del:hover:not([disabled]) { color: var(--red) !important; }
+.dict-locked {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+  color: var(--text-3);
+  cursor: default;
+}
 .dict-empty {
   padding: 20px 10px;
   text-align: center;

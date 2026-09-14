@@ -51,7 +51,13 @@ function completeStageTodo(db, todo, done) {
       const next = db.prepare(`SELECT * FROM stages WHERE project_id=? AND seq > ? AND status <> '已完成' ORDER BY seq LIMIT 1`)
         .get(stage.project_id, stage.seq);
       // 只回写推进阶段指针，不自动改项目状态（状态手动切换，由运行规则校验）
-      if (next) db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(next.id, stage.project_id);
+      if (next) {
+        db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(next.id, stage.project_id);
+      } else {
+        // 全部完成：指向最后一个阶段（避免停在中间阶段）
+        const last = db.prepare(`SELECT id FROM stages WHERE project_id=? ORDER BY seq DESC LIMIT 1`).get(stage.project_id);
+        if (last) db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(last.id, stage.project_id);
+      }
     } else {
       // R2 回退：阶段回到「进行中」，需遵守「不能同时两个进行中」
       db.prepare(`UPDATE stages SET status='未开始', actual_date=NULL

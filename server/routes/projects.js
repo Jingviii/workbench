@@ -100,7 +100,9 @@ const routes = async (app) => {
       SELECT p.*, s.name AS current_stage_name, s.status AS current_stage_status,
         (SELECT COUNT(*) FROM doc_items di
           WHERE di.project_id = p.id AND di.is_required = 1 AND di.received = 0) AS missing_docs,
-        EXISTS(SELECT 1 FROM stages st WHERE st.project_id = p.id AND st.name = '初稿' AND st.status = '已完成') AS stage_done
+        EXISTS(SELECT 1 FROM stages st WHERE st.project_id = p.id AND st.name = '初稿' AND st.status = '已完成') AS stage_done,
+        (SELECT COUNT(*) FROM stages st WHERE st.project_id = p.id AND st.status <> '已完成') = 0 AS all_stages_done,
+        (SELECT MAX(actual_date) FROM stages st WHERE st.project_id = p.id AND st.status = '已完成') AS last_stage_date
       FROM projects p
       LEFT JOIN stages s ON s.id = p.current_stage_id
       WHERE ${whereSql}
@@ -142,11 +144,11 @@ const routes = async (app) => {
     const colNames = [];
     for (const n of leadCols.concat(nonleadCols)) if (!colNames.includes(n)) colNames.push(n);
     const columns = colNames.map((name) => ({ name, projects: [] }));
-    // 终态项目（已完结/已终止）不进入看板；再叠加 状态/类型/年份/来源/缺资料/超期 筛选
+    // 终态/待处理项目不进入看板：待存档/待结算/已完结/已终止；再叠加 状态/类型/年份/来源/缺资料/超期 筛选
     const where = [`p.deleted_at IS NULL`];
     const params = [];
     if (q.status) { where.push(`p.status = ?`); params.push(q.status); }
-    else { where.push(`p.status NOT IN ('已完结','已终止')`); }
+    else { where.push(`p.status NOT IN ('待存档','待结算','已完结','已终止')`); }
     if (q.type) { where.push(`p.project_type = ?`); params.push(q.type); }
     if (q.year) { where.push(`substr(p.entrust_date,1,4) = ?`); params.push(q.year); }
     const cats = [].concat(q.source_cats || []).filter(Boolean);
@@ -168,7 +170,9 @@ const routes = async (app) => {
       SELECT p.*, s.name AS current_stage_name,
         (SELECT COUNT(*) FROM doc_items di
           WHERE di.project_id = p.id AND di.is_required = 1 AND di.received = 0) AS missing_docs,
-        EXISTS(SELECT 1 FROM stages st WHERE st.project_id = p.id AND st.name = '初稿' AND st.status = '已完成') AS stage_done
+        EXISTS(SELECT 1 FROM stages st WHERE st.project_id = p.id AND st.name = '初稿' AND st.status = '已完成') AS stage_done,
+        (SELECT COUNT(*) FROM stages st WHERE st.project_id = p.id AND st.status <> '已完成') = 0 AS all_stages_done,
+        (SELECT MAX(actual_date) FROM stages st WHERE st.project_id = p.id AND st.status = '已完成') AS last_stage_date
       FROM projects p LEFT JOIN stages s ON s.id = p.current_stage_id
       WHERE ${where.join(' AND ')}
       ORDER BY p.updated_at DESC`).all(...params);
@@ -469,9 +473,25 @@ const routes = async (app) => {
     if (!p) return reply.code(404).send({ error: '项目不存在' });
     const ids = [].concat((req.body || {}).ids || []).map(Number);
     if (!ids.length) return reply.code(400).send({ error: '参数不完整' });
-    const valid = new Set(app.db.prepare(`SELECT id FROM stages WHERE project_id=?`).all(id).map((s) => s.id));
+    const stages = app.db.prepare(`SELECT id, status FROM stages WHERE project_id=?`).all(id);
+    const valid = new Set(stages.map((s) => s.id));
     const ok = ids.filter((i) => valid.has(i));
     if (ok.length !== ids.length) return reply.code(400).send({ error: '包含不存在的阶段' });
+
+    // 规则：移动后顺序必须满足「已完成 → 进行中 → 未开始」，不允许交叉。
+    // 即：未开始/进行中 不能放到已完成前面；未开始 不能放到进行中前面。
+    const statusMap = new Map(stages.map((s) => [s.id, s.status]));
+    const order = ok.map((sid) => statusMap.get(sid));
+    const rank = { '已完成': 0, '进行中': 1, '未开始': 2 };
+    let maxRank = -1;
+    for (const st of order) {
+      const r = rank[st] ?? 0;
+      if (r < maxRank) {
+        return reply.code(400).send({ error: '阶段顺序不合法：已完成阶段必须在前，进行中次之，未开始在后' });
+      }
+      maxRank = r;
+    }
+
     const upd = app.db.prepare(`UPDATE stages SET seq=? WHERE id=?`);
     app.db.transaction(() => { ok.forEach((sid, i) => upd.run(i + 1, sid)); })();
     return { ok: true };
