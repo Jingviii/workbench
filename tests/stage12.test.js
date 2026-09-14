@@ -58,7 +58,7 @@ test('缺资料项目数：只统计未删除项目，回收站里的不算', as
 });
 
 // ---------- Bug4：阶段完成后不自动改状态 ----------
-test('阶段推进到最后一列：项目状态不自动变已完成', async () => {
+test('阶段推进到最后一列：项目状态不自动变终态', async () => {
   const { app, cookie } = await setup();
   const id = await mkProject(app, cookie, { name: '阶段推进项目' });
   const det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: H(cookie) });
@@ -66,7 +66,7 @@ test('阶段推进到最后一列：项目状态不自动变已完成', async ()
   const r = await app.inject({ method: 'POST', url: `/api/projects/${id}/stage`, headers: H(cookie), payload: { stage_id: last.id } });
   assert.strictEqual(r.statusCode, 200, JSON.stringify(r.json()));
   const after = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: H(cookie) });
-  assert.notStrictEqual(after.json().project.status, '已完成', '拖到最后一列不再自动「已完成」');
+  assert.notStrictEqual(after.json().project.status, '已完结', '拖到最后一列不再自动改终态');
   await app.close();
 });
 
@@ -75,10 +75,10 @@ test('运行规则：默认拦截未完结/未收齐切换终态，坏账豁免�
   const { app, cookie } = await setup();
   const id = await mkProject(app, cookie, { name: '规则校验项目' });
 
-  // 默认规则：阶段未完成 → 阻止切「已完成」
-  let r = await app.inject({ method: 'PATCH', url: `/api/projects/${id}`, headers: H(cookie), payload: { status: '已完成' } });
-  assert.strictEqual(r.statusCode, 400, '未完成阶段时不能切换已完成');
-  assert.ok(String(r.json().error || '').includes('进度节点'), r.json().error);
+  // 默认规则：阶段未完成 → 阻止切「待存档」
+  let r = await app.inject({ method: 'PATCH', url: `/api/projects/${id}`, headers: H(cookie), payload: { status: '待存档' } });
+  assert.strictEqual(r.statusCode, 400, '未完成阶段时不能切换待存档');
+  assert.ok(String(r.json().error || '').includes('进度阶段'), r.json().error);
 
   // 坏账豁免：标记坏账后可切换
   await app.inject({ method: 'PATCH', url: `/api/projects/${id}/bad-debt`, headers: H(cookie), payload: { is_bad_debt: true } });
@@ -88,7 +88,7 @@ test('运行规则：默认拦截未完结/未收齐切换终态，坏账豁免�
   // 关闭 stage_gate/fee_gate 后，另一个未完成阶段的项目可直接切换
   const id2 = await mkProject(app, cookie, { name: '规则关闭项目' });
   await app.inject({ method: 'POST', url: '/api/settings/rules', headers: H(cookie), payload: { stage_gate: false, fee_gate: false, bad_debt_exempt: true } });
-  r = await app.inject({ method: 'PATCH', url: `/api/projects/${id2}`, headers: H(cookie), payload: { status: '已完成' } });
+  r = await app.inject({ method: 'PATCH', url: `/api/projects/${id2}`, headers: H(cookie), payload: { status: '待存档' } });
   assert.strictEqual(r.statusCode, 200, '规则关闭后不再拦截');
 
   // 关闭坏账豁免：坏账项目也被拦截
@@ -228,7 +228,7 @@ test('费用台账：返回最新一笔收款流水时间', async () => {
   assert.strictEqual(row.last_pay_date, '2026-09-05', '返回最新一笔收款时间');
   await app.close();
 });
-test('款项未收齐：阶段全完成后可切「已完成」，但禁止「已完结/已终止」', async () => {
+test('款项未收齐：阶段全完成后可切「待存档」，但禁止「已完结/已终止」', async () => {
   const { app, cookie } = await setup();
   const id = await mkProject(app, cookie, { name: '款项未收齐项目' });
   // 直接把所有阶段标记完成，只剩款项未收齐这一条会触发的条件
@@ -236,8 +236,8 @@ test('款项未收齐：阶段全完成后可切「已完成」，但禁止「�
   // 一笔未收费用（1000 元 = 100000 分）
   app.db.prepare(`INSERT INTO fees(project_id,fee_name,calc_mode,fee_cents) VALUES(?,?,?,?)`).run(id, '咨询费', 'fixed', 100000);
 
-  let r = await app.inject({ method: 'PATCH', url: `/api/projects/${id}`, headers: H(cookie), payload: { status: '已完成' } });
-  assert.strictEqual(r.statusCode, 200, '阶段完成且款项未收齐：允许切「已完成」');
+  let r = await app.inject({ method: 'PATCH', url: `/api/projects/${id}`, headers: H(cookie), payload: { status: '待存档' } });
+  assert.strictEqual(r.statusCode, 200, '阶段完成且款项未收齐：允许切「待存档」');
 
   r = await app.inject({ method: 'PATCH', url: `/api/projects/${id}`, headers: H(cookie), payload: { status: '已完结' } });
   assert.strictEqual(r.statusCode, 400, '款项未收齐：禁止切「已完结」');

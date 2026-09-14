@@ -46,9 +46,9 @@ test('AC-8.1/8.2 字典新增项目类型/调整阶段权重', async () => {
   const dict = await app.inject({ method: 'GET', url: '/api/settings/dict', headers: H(cookie) });
   assert.ok(dict.json().dict.project_type.some((x) => x.value === '全过程咨询'));
 
-  // 阶段模板：接收/进行中/初稿/调整稿/报告/归档/完成 共 7 步
+  // 阶段模板：接收/进行中/初稿/调整稿/完成 共 5 步
   const stages = dict.json().dict.stage_tpl;
-  assert.strictEqual(stages.length, 7);
+  assert.strictEqual(stages.length, 5);
   await app.close();
 });
 
@@ -126,7 +126,7 @@ test('AC-10.1 模板仅「填写说明 + 项目」两张表，且含新增字段
   assert.ok(heads.includes('来源名称'), '应有「来源名称」列');
   assert.ok(!heads.includes('费用名称'), '不应再有「费用名称」列（经手人废除）');
   assert.ok(heads.includes('接收完成日期'), '应有「接收完成日期」列');
-  assert.ok(heads.includes('归档完成日期'), '应有「归档完成日期」列');
+  assert.ok(heads.includes('完成完成日期'), '应有「完成完成日期」列');
   await app.close();
 });
 
@@ -234,9 +234,9 @@ test('AC-10.2/10.3/10.4/10.5 导入 3 行：自动排期、费用自动算、已
   const paid = app.db.prepare(`SELECT SUM(amount_cents) s FROM payments WHERE fee_id=?`).get(fees[0].id).s;
   assert.strictEqual(paid, 100000, '已收 1000 元自动生成流水');
 
-  // 阶段自动生成（7 阶段）
+  // 阶段自动生成（自定义类别 5 阶段）
   const stages = app.db.prepare(`SELECT COUNT(*) c FROM stages WHERE project_id=?`).get(p1.id).c;
-  assert.strictEqual(stages, 7);
+  assert.strictEqual(stages, 5);
   await app.close();
 });
 

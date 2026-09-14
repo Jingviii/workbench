@@ -767,8 +767,6 @@ async function handleSchClick(e) {
     view.viewDate = gd.dataset.schGoto;
     renderToday();
     renderFuture();
-    const tp = document.getElementById('sch-todayPanel');
-    if (tp) tp.scrollIntoView({ behavior: 'smooth', block: 'start' });
     return;
   }
   // 归档年份折叠
@@ -831,8 +829,6 @@ function bindEvents(viewEl) {
       view.viewDate = jd.value;
       renderToday();
       renderFuture();
-      const tp = document.getElementById('sch-todayPanel');
-      if (tp) tp.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   }
 
@@ -842,8 +838,6 @@ function bindEvents(viewEl) {
     view.viewDate = state.today;
     renderToday();
     renderFuture();
-    const tp = document.getElementById('sch-todayPanel');
-    if (tp) tp.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   // 搜索

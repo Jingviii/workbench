@@ -51,10 +51,10 @@ const routes = async (app) => {
     }
 
     // ---------- 工作：项目子表 ----------
-    // 进度节点备注
+    // 进度阶段备注
     for (const r of app.db.prepare(`SELECT s.*, p.name AS pname FROM stages s JOIN projects p ON p.id=s.project_id
       WHERE p.deleted_at IS NULL AND s.remark LIKE ?`).all(like)) {
-      push('工作', `节点备注 · ${r.pname}`, r.remark, `#/projects/${r.project_id}/stages`);
+      push('工作', `阶段备注 · ${r.pname}`, r.remark, `#/projects/${r.project_id}/stages`);
     }
     // 资料清单
     for (const r of app.db.prepare(`SELECT d.*, p.name AS pname FROM doc_items d JOIN projects p ON p.id=d.project_id

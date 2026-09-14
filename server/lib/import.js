@@ -372,7 +372,7 @@ function doImport(db, { rows, subSheets, duplicateStrategy = 'skip', addNewDicts
           if (st) db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(st.id, pid);
         }
       } else {
-        const stages = svc.generateStages(db, pid, b.entrust_date, b.deadline_days, b.project_type);
+        const stages = svc.generateStages(db, pid, b.entrust_date, b.deadline_days, b.project_type, b.is_lead ? 1 : 0);
         if (stages.length) db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(stages[0].id, pid);
         if (b.current_stage) {
           const st = stages.find((s) => s.name === b.current_stage);
@@ -385,6 +385,18 @@ function doImport(db, { rows, subSheets, duplicateStrategy = 'skip', addNewDicts
         db.prepare(`UPDATE stages SET status='已完成', actual_date=COALESCE(actual_date,?) WHERE project_id=?`).run(d.today(), pid);
         const last = db.prepare(`SELECT id FROM stages WHERE project_id=? ORDER BY seq DESC LIMIT 1`).get(pid);
         if (last) db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(last.id, pid);
+      }
+
+      // 自动完成前置阶段：已完成阶段或当前阶段之前的未完成阶段统一标记为已完成（actual_date 留空）
+      // 避免出现"当前阶段在初稿之后但初稿未完成 → 误判超期"的情况
+      const doneStages = db.prepare(`SELECT seq FROM stages WHERE project_id=? AND status='已完成'`).all(pid);
+      const curStage = db.prepare(`SELECT seq FROM stages WHERE id=(SELECT current_stage_id FROM projects WHERE id=?)`).get(pid);
+      const cutoffSeq = Math.max(
+        ...doneStages.map((s) => s.seq),
+        curStage ? curStage.seq : 0
+      );
+      if (cutoffSeq > 0) {
+        db.prepare(`UPDATE stages SET status='已完成' WHERE project_id=? AND seq < ? AND status <> '已完成'`).run(pid, cutoffSeq);
       }
 
       // 资料：子表提供否则套模板

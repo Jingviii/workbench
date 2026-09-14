@@ -16,6 +16,7 @@ import { getTimeSlots, getTodoTypeOptions } from './plan.js';
 import { mountWysiwyg } from '../components/wysiwyg.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
+const reloadAndRefresh = () => window.__zj && window.__zj.reloadAndRefresh && window.__zj.reloadAndRefresh();
 
 // 每个项目常驻的「本人收费」（后端自动建，金额默认 0；经手人字段已废除）
 const SELF_FEE_NAME = '本人收费';
@@ -48,7 +49,7 @@ export function refreshIfOpen() {
   return Promise.resolve();
 }
 
-// 进度节点"加入计划"：选日期 + 时间段 + 类型（与新建日程模板同步）
+// 进度阶段"加入计划"：选日期 + 时间段 + 类型（与新建日程模板同步）
 function isoDate(n) {
   const d = new Date(); d.setDate(d.getDate() + n);
   const p = (x) => String(x).padStart(2, '0');
@@ -100,7 +101,7 @@ function openJoinPlanModal(stageId) {
         const time = selSlot === '指定时间' ? (document.getElementById('joinTime')?.value || '09:00') : selSlot;
         try {
           const r = await api('/api/todos/from-stage', { method: 'POST', body: { stage_id: stageId, plan_date: plan, time, type: selType } });
-          c(); toast(r.duplicated ? '该节点已在计划中' : `已加入 ${plan} 计划`);
+          c(); toast(r.duplicated ? '该阶段已在计划中' : `已加入 ${plan} 计划`);
         } catch (e) { err(e.message); }
       } },
     ],
@@ -159,7 +160,7 @@ export function openDetailModal(id) {
     },
     // 宿主标记统一在 onClose 清：不管点「关闭」、✕、遮罩，还是被 closeAllModals 收掉，
     // 都不会留下指向已消失浮层的 selfHost（否则下次改数据会画到空气里）
-    onClose: () => { selfHost = null; },
+    onClose: () => { selfHost = null; reloadAndRefresh(); },
     footer: [{ text: '关闭', class: 'btn-primary', onClick: (close) => close() }],
   });
 }
@@ -191,7 +192,7 @@ export function render(viewEl, params) {
         </div>
       </div>
       <div class="detail-tabs">
-        ${[['overview', '概览'], ['stages', '进度节点'], ['docs', '资料与往来'], ['ops', '经办与费用']]
+        ${[['overview', '概览'], ['stages', '进度阶段'], ['docs', '资料与往来'], ['ops', '经办与费用']]
           .map(([k, label]) => `<a class="detail-tab${tab === k ? ' active' : ''}" data-tab="${k}" href="#/projects/${p.id}/${k}">${label}</a>`).join('')}
       </div>
     </div>
@@ -252,7 +253,7 @@ function progressBar(p, stages) {
   const current = stages.find((s) => s.id === p.current_stage_id);
   const labels = stages.map((s) => `<span class="${s.status === '已完成' ? 'done' : (s.id === p.current_stage_id ? 'current' : '')}">${esc(s.name)}</span>`).join('');
   const bars = stages.map((s) => `<div class="step ${s.status === '已完成' ? 'done' : (s.id === p.current_stage_id ? 'current' : '')}"></div>`).join('');
-  const curText = current ? ` · 当前节点：<b style="color:var(--primary-dark)">${esc(current.name)}</b>` : '';
+  const curText = current ? ` · 当前阶段：<b style="color:var(--primary-dark)">${esc(current.name)}</b>` : '';
   return `<div class="progress">${bars}</div><div class="progress-labels">${labels}</div><div style="color:var(--text-3);font-size:12px;margin-top:6px">已完成 ${done}/${stages.length} 阶段${curText}</div>`;
 }
 
@@ -345,7 +346,12 @@ function renderOverview(el, p, d) {
 function renderStages(el, p, d) {
   // 实际完成日期：可直接编辑，并显示完整年份（YYYY-MM-DD，不省略年）
   const DATE_STYLE = 'min-height:30px;font-size:13px;padding:2px 6px;width:132px';
-  const rows = d.stages.map((s) => `
+  const rows = d.stages.map((s, idx) => {
+    // 「开始」按钮：仅当前置阶段全部已完成时可用
+    const prevAllDone = idx === 0 || d.stages.slice(0, idx).every((x) => x.status === '已完成');
+    const canStart = s.status === '未开始' ? prevAllDone : true;
+    const btnLabel = s.status === '已完成' ? '撤销' : (s.status === '进行中' ? '完成' : '开始');
+    return `
     <tr>
       <td>${esc(s.name)}</td>
       <td>${esc(s.plan_date || '—')}</td>
@@ -356,21 +362,22 @@ function renderStages(el, p, d) {
         <input class="input" style="min-height:30px;font-size:13px;padding:2px 8px;min-width:140px"
                data-remark="${s.id}" value="${esc(s.remark || '')}" placeholder="随手记录…">
       </td>
-      <td><span class="badge ${s.status === '已完成' ? 'green' : (s.id === p.current_stage_id ? 'orange' : '')}">${esc(s.status)}</span></td>
+      <td><span class="badge ${s.status === '已完成' ? 'green' : (s.status === '进行中' ? 'blue' : '')}">${esc(s.status)}</span></td>
       <td style="white-space:nowrap;text-align:right">
-        <button class="btn btn-sm" data-moveup="${s.id}" title="上移" ${d.stages.indexOf(s) === 0 ? 'disabled' : ''}>↑</button>
-        <button class="btn btn-sm" data-movedown="${s.id}" title="下移" ${d.stages.indexOf(s) === d.stages.length - 1 ? 'disabled' : ''}>↓</button>
-        <button class="btn btn-sm" data-done="${s.id}" data-status="${s.status}">${s.status === '已完成' ? '撤销' : '完成'}</button>
+        <button class="btn btn-sm" data-moveup="${s.id}" title="上移" ${idx === 0 ? 'disabled' : ''}>↑</button>
+        <button class="btn btn-sm" data-movedown="${s.id}" title="下移" ${idx === d.stages.length - 1 ? 'disabled' : ''}>↓</button>
+        <button class="btn btn-sm" data-stage-toggle="${s.id}" data-status="${s.status}" ${canStart ? '' : 'disabled title="前置阶段未完成"'}>${btnLabel}</button>
         <button class="btn btn-sm" data-join="${s.id}">加入计划</button>
         <button class="btn btn-sm" data-editstage="${s.id}">修改</button>
         <button class="btn btn-sm btn-danger" data-delstage="${s.id}">删除</button>
       </td>
-    </tr>`).join('');
+    </tr>`;
+  }).join('');
   el.innerHTML = `<div class="card">
-    <div class="card-head"><h2>进度节点</h2><button class="btn btn-sm" data-add>+ 节点</button></div>
-    <div style="font-size:12px;color:var(--text-3);margin-bottom:6px">可点 ↑ / ↓ 调整本项目节点顺序；看板列顺序仍以字典设置为准。</div>
+    <div class="card-head"><h2>进度阶段</h2><button class="btn btn-sm" data-add>+ 阶段</button></div>
+    <div style="font-size:12px;color:var(--text-3);margin-bottom:6px">可点 ↑ / ↓ 调整本项目阶段顺序；看板列顺序仍以字典设置为准。</div>
     <div class="table-wrap"><table class="table"><thead><tr>
-      <th>节点</th><th>计划日期</th><th>实际完成（可编辑）</th><th>备注</th><th>状态</th><th style="text-align:right">操作</th>
+      <th>阶段</th><th>计划日期</th><th>实际完成（可编辑）</th><th>备注</th><th>状态</th><th style="text-align:right">操作</th>
     </tr></thead><tbody>${rows}</tbody></table></div>
   </div>`;
 
@@ -380,7 +387,7 @@ function renderStages(el, p, d) {
     toast('备注已保存'); reload(p.id);
   }));
 
-  // 阶段节点上下移动（2j：仅本项目顺序，不影响看板）
+  // 阶段阶段上下移动（2j：仅本项目顺序，不影响看板）
   const reorder = async (dir, id) => {
     const arr = d.stages.slice();
     const i = arr.findIndex((s) => s.id === Number(id));
@@ -409,10 +416,19 @@ function renderStages(el, p, d) {
     });
   });
 
-  el.querySelectorAll('[data-done]').forEach((b) => b.addEventListener('click', async () => {
-    const done = b.dataset.status !== '已完成';
-    await api(`/api/stages/${b.dataset.done}`, { method: 'PATCH', body: { status: done ? '已完成' : '进行中' } });
-    reload(p.id);
+  // 阶段三态切换：未开始 → 进行中 → 已完成 → 未开始（按钮：开始/完成/撤销）
+  el.querySelectorAll('[data-stage-toggle]').forEach((b) => b.addEventListener('click', async () => {
+    const cur = b.dataset.status;
+    let next;
+    if (cur === '已完成') next = '未开始';        // 撤销
+    else if (cur === '进行中') next = '已完成';     // 完成
+    else next = '进行中';                           // 开始
+    try {
+      await api(`/api/stages/${b.dataset.stageToggle}`, { method: 'PATCH', body: { status: next } });
+      reload(p.id);
+    } catch (e) {
+      toast(e.message || '操作失败');
+    }
   }));
   el.querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => {
     openJoinPlanModal(Number(b.dataset.join));
@@ -421,7 +437,7 @@ function renderStages(el, p, d) {
     stageModal();
   });
 
-  // 节点修改 / 删除（2f：修改+删除放行尾，与其他操作分开）
+  // 阶段修改 / 删除（2f：修改+删除放行尾，与其他操作分开）
   el.querySelectorAll('[data-editstage]').forEach((b) => b.addEventListener('click', () => {
     const s = d.stages.find((x) => x.id === Number(b.dataset.editstage));
     if (s) stageModal(s);
@@ -430,7 +446,7 @@ function renderStages(el, p, d) {
     const s = d.stages.find((x) => x.id === Number(b.dataset.delstage));
     const ok = await confirmDialog({
       title: '确认删除？',
-      message: `将删除节点「${s ? s.name : ''}」，删除后不可恢复。`,
+      message: `将删除阶段「${s ? s.name : ''}」，删除后不可恢复。`,
       okText: '删除',
     });
     if (!ok) return;
@@ -440,13 +456,13 @@ function renderStages(el, p, d) {
 
   function stageModal(s) {
     openModal({
-      title: s ? '修改节点' : '新增节点',
+      title: s ? '修改阶段' : '新增阶段',
       onMount: (bodyEl) => { toPicker(bodyEl.querySelector('#s_date')); },
-      body: `<div class="form-row"><label>节点名称 <span class="req">*</span></label><input id="s_name" class="input" value="${esc(s ? s.name : '')}"></div>
+      body: `<div class="form-row"><label>阶段名称 <span class="req">*</span></label><input id="s_name" class="input" value="${esc(s ? s.name : '')}"></div>
              <div class="form-row"><label>计划日期</label><input id="s_date" class="input datepicker" type="text" readonly value="${esc(s ? (s.plan_date || '') : '')}"></div>`,
       footer: [{ text: '取消', class: '' }, { text: s ? '保存' : '添加', class: 'btn-primary', onClick: async (close) => {
         const name = document.getElementById('s_name').value.trim();
-        if (!name) { err('节点名称必填'); return; }
+        if (!name) { err('阶段名称必填'); return; }
         try {
           if (s) await api(`/api/stages/${s.id}`, { method: 'PATCH', body: { name, plan_date: document.getElementById('s_date').value } });
           else await api(`/api/projects/${p.id}/stages`, { method: 'POST', body: { name, plan_date: document.getElementById('s_date').value } });

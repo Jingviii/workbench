@@ -33,8 +33,8 @@ export async function load() {
 // 首页自定义数据卡片：添加/编辑/删除
 function openCustomCardModal(card) {
   const isEdit = !!card;
-  const FIELD_LABELS = { project_type: '项目类型', status: '项目状态', source: '项目来源', region: '项目区域', stage: '进度节点' };
-  const STAGE_NODES = ['接收', '进行中', '初稿', '调整稿', '报告', '归档', '完成'];
+  const FIELD_LABELS = { project_type: '项目类型', status: '项目状态', source: '项目来源', region: '项目区域', stage: '进度阶段' };
+  const STAGE_NODES = ['接收', '进行中', '初稿', '调整稿', '完成'];
   const opts = Object.entries(FIELD_LABELS)
     .map(([v, l]) => `<option value="${v}"${isEdit && card.field === v ? ' selected' : ''}>${l}</option>`).join('');
   const footer = [
@@ -61,7 +61,7 @@ function openCustomCardModal(card) {
       <div class="form-row"><label style="width:88px">统计字段</label><select id="ccField" class="input">${opts}</select></div>
       <div class="form-row"><label>匹配值</label><input id="ccValue" class="input" maxlength="40" list="ccStages" value="${esc(card ? card.value : '')}" placeholder="需与字段值完全一致"></div>
       <datalist id="ccStages">${STAGE_NODES.map((n) => `<option value="${n}">`).join('')}</datalist>
-      <div style="font-size:12px;color:var(--text-3)">卡片数字 = 该字段等于「匹配值」（且未坏账）的项目个数。选「进度节点」时填节点名（如：报告），统计当前停留在该节点的项目数。</div>`,
+      <div style="font-size:12px;color:var(--text-3)">卡片数字 = 该字段等于「匹配值」（且未坏账）的项目个数。选「进度阶段」时填阶段名（如：报告），统计当前停留在该阶段的项目数。</div>`,
     footer,
   });
 }
@@ -79,8 +79,8 @@ export function render(viewEl) {
       <div class="stat-label">超期预警项目<div class="stat-sub">7天及7天内</div></div></div>
     <div class="stat-card" data-goto="projects?missing=1"><div class="stat-num">${s.missing_docs}</div><div class="stat-label">缺资料项目</div></div>
     <div class="stat-card" data-goto="projects?status=待结算"><div class="stat-num">${s.pending_settle || 0}</div><div class="stat-label">待结算项目</div></div>
-    <div class="stat-card" data-goto="projects?status=待对数"><div class="stat-num">${s.pending_log || 0}</div><div class="stat-label">待对数项目</div></div>
-    <div class="stat-card" data-goto="projects?toarchive=1"><div class="stat-num">${s.to_archive || 0}</div><div class="stat-label">待归档项目</div></div>
+    <div class="stat-card" data-goto="projects?status=暂停中"><div class="stat-num">${s.pending_pause || 0}</div><div class="stat-label">暂停中项目</div></div>
+    <div class="stat-card" data-goto="projects?toarchive=1"><div class="stat-num">${s.to_archive || 0}</div><div class="stat-label">待存档项目</div></div>
     <div class="stat-card" data-goto="fees?unpaid=1"><div class="stat-num red">${fmtWan(s.total_unpaid)}<span style="font-size:13px">万</span></div><div class="stat-label">未收合计</div></div>
     ${(h.customCards || []).map((c) => `
       <div class="stat-card" data-ccedit="${c.id}" title="编辑/删除" style="position:relative">

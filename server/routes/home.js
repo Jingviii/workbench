@@ -29,7 +29,7 @@ function cardCount(app, c) {
     // 进度节点：统计当前停留在该节点（current_stage）且未完成的项目
     return app.db.prepare(`SELECT COUNT(*) c FROM projects p
       LEFT JOIN stages s ON s.id = p.current_stage_id
-      WHERE p.deleted_at IS NULL AND p.is_bad_debt=0 AND p.status<>'已完成' AND s.name=?`).get(c.value).c;
+      WHERE p.deleted_at IS NULL AND p.is_bad_debt=0 AND p.status NOT IN ('已完结','已终止') AND s.name=?`).get(c.value).c;
   }
   const col = CARD_FIELDS.includes(c.field) ? c.field : 'status';
   return app.db.prepare(`SELECT COUNT(*) c FROM projects
@@ -89,12 +89,11 @@ const routes = async (app) => {
       .get(today, alertBound).c;
     const pendingSettle = app.db.prepare(
       `SELECT COUNT(*) c FROM projects p WHERE p.deleted_at IS NULL AND p.is_bad_debt=0 AND p.status='待结算'`).get().c;
-    const pendingLog = app.db.prepare(
-      `SELECT COUNT(*) c FROM projects p WHERE p.deleted_at IS NULL AND p.is_bad_debt=0 AND p.status='待对数'`).get().c;
-    // 待归档：当前停留在"归档"节点且尚未完成的项目
+    const pendingPause = app.db.prepare(
+      `SELECT COUNT(*) c FROM projects p WHERE p.deleted_at IS NULL AND p.is_bad_debt=0 AND p.status='暂停中'`).get().c;
+    // 待存档：项目状态为「待存档」
     const toArchive = app.db.prepare(
-      `SELECT COUNT(*) c FROM projects p LEFT JOIN stages cs ON cs.id = p.current_stage_id
-       WHERE p.deleted_at IS NULL AND p.is_bad_debt=0 AND cs.name='归档' AND p.status<>'已完成'`).get().c;
+      `SELECT COUNT(*) c FROM projects p WHERE p.deleted_at IS NULL AND p.is_bad_debt=0 AND p.status='待存档'`).get().c;
 
     // 即将到来的生活事件（超级日历，未来 30 天内最多 5 条）
     const lifeRows = app.db.prepare(
@@ -122,8 +121,8 @@ const routes = async (app) => {
         alert_overdue: alertOverdue,              // 已超期项目数
         alert_due7: alertDue7,                    // 到期 7 天及7天内项目数
         pending_settle: pendingSettle,            // 待结算项目数
-        pending_log: pendingLog,                  // 待对数项目数
-        to_archive: toArchive,                    // 待归档项目数
+        pending_pause: pendingPause,              // 暂停中项目数
+        to_archive: toArchive,                    // 待存档项目数
       },
       customCards: listCards(app),                // 首页自定义数据卡片
       recent: activity.recent(app.db),

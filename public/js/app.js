@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 
 // 前端入口：路由 + 统一刷新入口 refreshAll()（开发计划 5.2 单向架构）
 // 调用方向：事件 → 改数据 → state.reload() → refreshAll() → 当前视图渲染
@@ -100,8 +100,18 @@ export function refreshAll() {
   // （否则删一条记录页面就弹回顶部）；回到顶部的动作统一放在 navigate()（切换页面时）。
 }
 
+/** 带数据重载的刷新：先调当前视图的 load() 拉取最新数据，再渲染（关闭弹窗等场景用） */
+export async function reloadAndRefresh() {
+  state.route = parseHash();
+  const view = views[state.route.name];
+  if (view && typeof view.load === 'function') {
+    try { await view.load(state.route.params); } catch (e) { console.error(e); }
+  }
+  refreshAll();
+}
+
 // 暴露给视图事件回调使用（避免 app<->view 循环 import）
-window.__zj = { refreshAll, refreshShell: renderShell };
+window.__zj = { refreshAll, reloadAndRefresh, refreshShell: renderShell };
 
 // ---------- 主题切换 + 明暗模式 ----------
 // 每个主题对应的明/暗主题色（用于 PWA 顶栏色 + 浏览器 UI）

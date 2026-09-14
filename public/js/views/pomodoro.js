@@ -32,9 +32,19 @@ const PRIORITY = {
 // 持久化字段：settings, dailyGoal, totalFocus, totalFocusMinutes, completeRounds, todayCount, tasks
 let S = {};
 let timer = null;
+let phaseStartTs = 0;   // 当前阶段开始计时的时间戳（用于切窗口后校准剩余时间）
+let phaseStartRemain = 0; // 开始计时时的剩余秒数
 
 /* ============ 状态管理（后端持久化） ============ */
 export async function load() {
+  // 保留运行时状态（running/remain/mode/round），避免切页面回来后计时器被重置
+  const keep = {
+    mode: S.mode || 'focus',
+    remain: typeof S.remain === 'number' ? S.remain : null,
+    running: !!S.running,
+    round: S.round || 1,
+    activeTaskId: S.activeTaskId || null,
+  };
   try {
     const data = await api('/api/pomodoro');
     S = {
@@ -46,12 +56,12 @@ export async function load() {
       todayCount: data.todayCount,
       todayDate: data.todayDate,
       tasks: data.tasks || [],
-      // 前端运行时字段
-      mode: 'focus',
-      remain: (data.settings?.focus || 25) * 60,
-      running: false,
-      round: 1,
-      activeTaskId: null,
+      // 前端运行时字段：保留已有状态，仅在首次加载时用默认值
+      mode: keep.mode,
+      remain: keep.remain != null ? keep.remain : (data.settings?.focus || 25) * 60,
+      running: keep.running,
+      round: keep.round,
+      activeTaskId: keep.activeTaskId,
     };
   } catch (e) {
     // API 失败时用默认值兜底
@@ -59,8 +69,12 @@ export async function load() {
       settings: { focus: 25, short: 5, long: 15 },
       dailyGoal: 8, totalFocus: 0, totalFocusMinutes: 0,
       completeRounds: 0, todayCount: 0, todayDate: '',
-      tasks: [], mode: 'focus', remain: 25 * 60,
-      running: false, round: 1, activeTaskId: null,
+      tasks: [],
+      mode: keep.mode,
+      remain: keep.remain != null ? keep.remain : 25 * 60,
+      running: keep.running,
+      round: keep.round,
+      activeTaskId: keep.activeTaskId,
     };
   }
 }
@@ -109,9 +123,10 @@ function weekdayZh(offset = 0) {
 
 /* ============ 计时器逻辑 ============ */
 function tick() {
-  S.remain--;
+  // 用时间戳校准：避免切窗口时 setInterval 被节流导致时间错乱
+  const elapsed = Math.floor((Date.now() - phaseStartTs) / 1000);
+  S.remain = Math.max(0, phaseStartRemain - elapsed);
   if (S.remain <= 0) {
-    S.remain = 0;
     S.running = false;
     clearInterval(timer); timer = null;
     onPhaseComplete();
@@ -527,7 +542,10 @@ export async function render() {
   renderTaskList();
   renderStatsChart(7);
   renderTaskRanking();
-  if (S.running && !timer) timer = setInterval(tick, 1000);
+  if (S.running && !timer) {
+    if (!phaseStartTs) { phaseStartTs = Date.now(); phaseStartRemain = S.remain; }
+    timer = setInterval(tick, 1000);
+  }
 }
 
 /* ============ 事件绑定 ============ */
@@ -549,8 +567,13 @@ function bind() {
   const tog = view.querySelector('[data-pomo-toggle]');
   if (tog) tog.addEventListener('click', () => {
     S.running = !S.running;
-    if (S.running) timer = setInterval(tick, 1000);
-    else if (timer) { clearInterval(timer); timer = null; }
+    if (S.running) {
+      // 开始前先清理旧 timer，避免多个定时器同时跑导致时间闪烁
+      if (timer) clearInterval(timer);
+      phaseStartTs = Date.now();
+      phaseStartRemain = S.remain;
+      timer = setInterval(tick, 1000);
+    } else if (timer) { clearInterval(timer); timer = null; }
     updateTimerUI();
     saveState();
   });

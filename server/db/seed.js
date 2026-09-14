@@ -10,14 +10,12 @@ const DEFAULT_DICT = [
   ['project_type', '预算审核'],
   ['project_type', '结算编制'],
   ['project_type', '结算审核'],
-  // 项目状态（终态已完结/已终止为完结台账关键字段；待接收为新建默认）
+  // 项目状态（待存档/待结算/已完结/已终止 不可删除；待接收为新建默认）
   ['project_status', '待接收'],
-  ['project_status', '已接收'],
   ['project_status', '进行中'],
-  ['project_status', '待对数'],
-  ['project_status', '已完成'],
+  ['project_status', '暂停中'],
+  ['project_status', '待存档'],
   ['project_status', '待结算'],
-  ['project_status', '已结算'],
   ['project_status', '已完结'],
   ['project_status', '已终止'],
   // 专业类别（Q6）
@@ -32,37 +30,41 @@ const DEFAULT_DICT = [
   ['source_category', '公司'],
   ['source_category', '个人'],
   ['source_category', '其他'],
-  // 统一阶段模板（通用，Excel 导入模板 & 兜底用）
+  // 统一阶段模板（通用兜底）
   ['stage_tpl', '接收', 5],
   ['stage_tpl', '进行中', 30],
   ['stage_tpl', '初稿', 25],
-  ['stage_tpl', '调整稿', 15],
-  ['stage_tpl', '报告', 10],
-  ['stage_tpl', '归档', 10],
-  ['stage_tpl', '完成', 5],
-  // 阶段模板按项目类别分三套（含工期权重 C3；与 stageCategory() 对应）：
-  //   编制阶段（去掉调整稿）/ 审核阶段（含调整稿 / 其他 自定义
+  ['stage_tpl', '调整稿', 20],
+  ['stage_tpl', '完成', 20],
+  // 阶段模板按项目类别分套，且区分主办 / 非主办（主办末节点为「报告」，非主办末节点为「完成」）
   ['stage_tpl_compile', '接收', 5],
   ['stage_tpl_compile', '进行中', 35],
   ['stage_tpl_compile', '初稿', 25],
+  ['stage_tpl_compile', '调整稿', 20],
   ['stage_tpl_compile', '报告', 15],
-  ['stage_tpl_compile', '归档', 10],
-  ['stage_tpl_compile', '完成', 10],
+  ['stage_tpl_compile_nonlead', '接收', 5],
+  ['stage_tpl_compile_nonlead', '进行中', 35],
+  ['stage_tpl_compile_nonlead', '初稿', 25],
+  ['stage_tpl_compile_nonlead', '调整稿', 20],
+  ['stage_tpl_compile_nonlead', '完成', 15],
   ['stage_tpl_audit', '接收', 5],
-  ['stage_tpl_audit', '进行中', 30],
-  ['stage_tpl_audit', '初稿', 25],
-  ['stage_tpl_audit', '调整稿', 15],
-  ['stage_tpl_audit', '报告', 10],
-  ['stage_tpl_audit', '归档', 10],
-  ['stage_tpl_audit', '完成', 5],
-  // 其他/自定义 类别阶段（默认通用 7 节点，与历史一致；可在字典里自由增删）
+  ['stage_tpl_audit', '进行中', 25],
+  ['stage_tpl_audit', '初稿', 20],
+  ['stage_tpl_audit', '看现场', 15],
+  ['stage_tpl_audit', '调整稿', 20],
+  ['stage_tpl_audit', '报告', 15],
+  ['stage_tpl_audit_nonlead', '接收', 5],
+  ['stage_tpl_audit_nonlead', '进行中', 25],
+  ['stage_tpl_audit_nonlead', '初稿', 20],
+  ['stage_tpl_audit_nonlead', '看现场', 15],
+  ['stage_tpl_audit_nonlead', '调整稿', 20],
+  ['stage_tpl_audit_nonlead', '完成', 15],
+  // 自定义阶段（不分主办/非主办）
   ['stage_tpl_custom', '接收', 5],
   ['stage_tpl_custom', '进行中', 30],
   ['stage_tpl_custom', '初稿', 25],
-  ['stage_tpl_custom', '调整稿', 15],
-  ['stage_tpl_custom', '报告', 10],
-  ['stage_tpl_custom', '归档', 10],
-  ['stage_tpl_custom', '完成', 5],
+  ['stage_tpl_custom', '调整稿', 20],
+  ['stage_tpl_custom', '完成', 20],
   // 默认资料模板（按类型关键字匹配：含"预算"用 budget，含"结算"用 settle，其余不放）
   ['doc_tpl_budget', '施工图'],
   ['doc_tpl_settle', '施工图'],
@@ -113,8 +115,11 @@ const DEFAULT_DICT = [
  * 在 DICT_OVERRIDE[版本号] 里登记该大类，升级时清空该大类并重导默认；
  * 未登记的大类一律不改小类（保持用户已维护的值）。
  */
-const DICT_VERSION = 2;
-const DICT_OVERRIDE = { 2: ['project_status'] };   // 本关键版本：重排项目状态（去「暂停」，加「待接收/已接收」）
+const DICT_VERSION = 3;
+const DICT_OVERRIDE = {
+  2: ['project_status'],
+  3: ['project_status', 'stage_tpl', 'stage_tpl_compile', 'stage_tpl_compile_nonlead', 'stage_tpl_audit', 'stage_tpl_audit_nonlead', 'stage_tpl_custom'],
+};
 
 function seedDict(db) {
   const ins = db.prepare(`INSERT INTO dict_items(category,value,weight,sort_order,created_at)
@@ -194,35 +199,35 @@ function seedDemo(db) {
     { n: '桥梁维修结算审核', t: '结算审核', r: '经开区', c: '桥梁管理处', sc: '其他', s: '桥梁管理处', e: '2023-09-10', days: 35, sub: 2300, aud: 2210, area: 2000, st: '已完结', lead: 1, selfFee: 11.05, selfPays: [{ d: '2023-12-15', amt: 11.05, method: '对公转账' }] },
 
     // —— 2024 年（12 条）——
-    { n: '人民医院综合楼结算审核', t: '结算审核', r: '高新区', c: '市人民医院', sc: '公司', s: '市人民医院基建科', e: '2024-01-15', days: 40, sub: 9800, aud: 9120, area: 45000, st: '已结算', lead: 1, selfFee: 45.6, selfPays: [{ d: '2024-04-20', amt: 45.6, method: '对公转账' }], notes: NOTE_TABLE, contacts: [{ name: '张科长', unit: '市人民医院', role: '甲方对接', phone: '13800000001', wechat: 'zhangke' }] },
-    { n: '市政管网改造预算编制', t: '预算编制', r: '城西片区', c: '水务集团', sc: '其他', s: '水务集团', e: '2024-02-20', days: 18, sub: 2100, aud: 2080, area: 0, st: '已完成', lead: 1, selfFee: 10.4, selfPays: [{ d: '2024-04-01', amt: 10.4, method: '对公转账' }] },
-    { n: '学校教学楼预算审核', t: '预算审核', r: '城东片区', c: '教育局', sc: '其他', s: '教育局', e: '2024-03-05', days: 20, sub: 4000, aud: 3750, area: 15000, st: '已完成', lead: 0, selfFee: 18.75, selfPays: [{ d: '2024-05-01', amt: 18.75, method: '对公转账' }] },
-    { n: '机械厂厂房结算编制', t: '结算编制', r: '经开区', c: '机械厂', sc: '公司', s: '机械厂', e: '2024-03-25', days: 30, sub: 2400, aud: 2350, area: 18000, st: '已结算', lead: 1, selfFee: 11.75, selfPays: [{ d: '2024-05-10', amt: 8, method: '对公转账', remark: '进度款' }, { d: '2024-07-01', amt: 3.75, method: '对公转账', remark: '尾款' }], fees: [{ name: '外聘专家咨询（刘工）', mode: 'rate', rate: 0.5, amt: 1.175, remark: '按结算额 0.5%' }], contacts: [{ name: '周厂长', unit: '机械厂', role: '负责人', phone: '13800000005' }] },
-    { n: '商业街区结算审核', t: '结算审核', r: '城西片区', c: '王总', sc: '个人', s: '王总', e: '2024-04-12', days: 35, sub: 7200, aud: 6800, area: 38000, st: '已结算', lead: 1, selfFee: 34, selfPays: [{ d: '2024-07-01', amt: 34, method: '对公转账' }] },
-    { n: '安置房预算编制', t: '预算编制', r: '经开区', c: '安置房建设办', sc: '公司', s: '安置房建设办', e: '2024-05-06', days: 25, sub: 4600, aud: 4550, area: 30000, st: '已完成', lead: 1, selfFee: 22.75, selfPays: [{ d: '2024-07-15', amt: 22.75, method: '对公转账' }] },
+    { n: '人民医院综合楼结算审核', t: '结算审核', r: '高新区', c: '市人民医院', sc: '公司', s: '市人民医院基建科', e: '2024-01-15', days: 40, sub: 9800, aud: 9120, area: 45000, st: '待结算', lead: 1, selfFee: 45.6, selfPays: [{ d: '2024-04-20', amt: 45.6, method: '对公转账' }], notes: NOTE_TABLE, contacts: [{ name: '张科长', unit: '市人民医院', role: '甲方对接', phone: '13800000001', wechat: 'zhangke' }] },
+    { n: '市政管网改造预算编制', t: '预算编制', r: '城西片区', c: '水务集团', sc: '其他', s: '水务集团', e: '2024-02-20', days: 18, sub: 2100, aud: 2080, area: 0, st: '待存档', lead: 1, selfFee: 10.4, selfPays: [{ d: '2024-04-01', amt: 10.4, method: '对公转账' }] },
+    { n: '学校教学楼预算审核', t: '预算审核', r: '城东片区', c: '教育局', sc: '其他', s: '教育局', e: '2024-03-05', days: 20, sub: 4000, aud: 3750, area: 15000, st: '待存档', lead: 0, selfFee: 18.75, selfPays: [{ d: '2024-05-01', amt: 18.75, method: '对公转账' }] },
+    { n: '机械厂厂房结算编制', t: '结算编制', r: '经开区', c: '机械厂', sc: '公司', s: '机械厂', e: '2024-03-25', days: 30, sub: 2400, aud: 2350, area: 18000, st: '待结算', lead: 1, selfFee: 11.75, selfPays: [{ d: '2024-05-10', amt: 8, method: '对公转账', remark: '进度款' }, { d: '2024-07-01', amt: 3.75, method: '对公转账', remark: '尾款' }], fees: [{ name: '外聘专家咨询（刘工）', mode: 'rate', rate: 0.5, amt: 1.175, remark: '按结算额 0.5%' }], contacts: [{ name: '周厂长', unit: '机械厂', role: '负责人', phone: '13800000005' }] },
+    { n: '商业街区结算审核', t: '结算审核', r: '城西片区', c: '王总', sc: '个人', s: '王总', e: '2024-04-12', days: 35, sub: 7200, aud: 6800, area: 38000, st: '待结算', lead: 1, selfFee: 34, selfPays: [{ d: '2024-07-01', amt: 34, method: '对公转账' }] },
+    { n: '安置房预算编制', t: '预算编制', r: '经开区', c: '安置房建设办', sc: '公司', s: '安置房建设办', e: '2024-05-06', days: 25, sub: 4600, aud: 4550, area: 30000, st: '待存档', lead: 1, selfFee: 22.75, selfPays: [{ d: '2024-07-15', amt: 22.75, method: '对公转账' }] },
     { n: '政务中心办公大楼结算审核', t: '结算审核', r: '高新区', c: '机关事务局', sc: '公司', s: '机关事务局', e: '2024-05-20', days: 45, sub: 9500, aud: 8800, area: 46000, st: '已完结', lead: 1, selfFee: 44, selfPays: [{ d: '2024-10-01', amt: 44, method: '对公转账' }] },
-    { n: '滨江公园景观预算编制', t: '预算编制', r: '城东片区', c: '园林局', sc: '其他', s: '园林局', e: '2024-06-10', days: 22, sub: 1800, aud: 1760, area: 25000, st: '已完成', lead: 1, selfFee: 8.8, selfPays: [{ d: '2024-08-01', amt: 8.8, method: '对公转账' }] },
-    { n: '体育馆预算审核', t: '预算审核', r: '城东片区', c: '教育局', sc: '其他', s: '教育局', e: '2024-07-01', days: 18, sub: 3200, aud: 3000, area: 12000, st: '已完成', lead: 0, selfFee: 15, selfPays: [{ d: '2024-08-20', amt: 15, method: '对公转账' }] },
-    { n: '道路桥梁结算编制', t: '结算编制', r: '经开区', c: '路桥公司', sc: '公司', s: '路桥公司', e: '2024-08-15', days: 28, sub: 2600, aud: 2540, area: 4000, st: '已结算', lead: 1, selfFee: 12.7, selfPays: [{ d: '2024-10-10', amt: 12.7, method: '对公转账' }] },
+    { n: '滨江公园景观预算编制', t: '预算编制', r: '城东片区', c: '园林局', sc: '其他', s: '园林局', e: '2024-06-10', days: 22, sub: 1800, aud: 1760, area: 25000, st: '待存档', lead: 1, selfFee: 8.8, selfPays: [{ d: '2024-08-01', amt: 8.8, method: '对公转账' }] },
+    { n: '体育馆预算审核', t: '预算审核', r: '城东片区', c: '教育局', sc: '其他', s: '教育局', e: '2024-07-01', days: 18, sub: 3200, aud: 3000, area: 12000, st: '待存档', lead: 0, selfFee: 15, selfPays: [{ d: '2024-08-20', amt: 15, method: '对公转账' }] },
+    { n: '道路桥梁结算编制', t: '结算编制', r: '经开区', c: '路桥公司', sc: '公司', s: '路桥公司', e: '2024-08-15', days: 28, sub: 2600, aud: 2540, area: 4000, st: '待结算', lead: 1, selfFee: 12.7, selfPays: [{ d: '2024-10-10', amt: 12.7, method: '对公转账' }] },
     { n: '商场装修预算审核', t: '预算审核', r: '高新区', c: '李总', sc: '个人', s: '李总', e: '2024-09-05', days: 20, sub: 1500, aud: 1420, area: 9000, st: '已终止', lead: 1, remark: '商场整体转租，项目取消' },
-    { n: '地铁配套用房结算审核', t: '结算审核', r: '经开区', c: '轨道公司', sc: '公司', s: '轨道公司', e: '2024-10-12', days: 38, sub: 4100, aud: 3900, area: 20000, st: '已结算', lead: 1, selfFee: 19.5, selfPays: [{ d: '2025-01-01', amt: 19.5, method: '对公转账' }], contacts: [{ name: '褚工', unit: '轨道公司', role: '合约部', phone: '13800000008' }] },
+    { n: '地铁配套用房结算审核', t: '结算审核', r: '经开区', c: '轨道公司', sc: '公司', s: '轨道公司', e: '2024-10-12', days: 38, sub: 4100, aud: 3900, area: 20000, st: '待结算', lead: 1, selfFee: 19.5, selfPays: [{ d: '2025-01-01', amt: 19.5, method: '对公转账' }], contacts: [{ name: '褚工', unit: '轨道公司', role: '合约部', phone: '13800000008' }] },
 
     // —— 2025 年（15 条）——
-    { n: '高新产业园厂房结算审核', t: '结算审核', r: '高新区', c: '产业园投资公司', sc: '公司', s: '产业园投资公司', e: '2025-01-10', days: 40, sub: 8800, aud: 7920, area: 50000, st: '待对数', lead: 1, selfFee: 39.6, selfPays: [{ d: '2025-03-01', amt: 20, method: '对公转账', remark: '首款' }], handlers: [{ major: '土建', name: '赵工', amt: 1.2 }, { major: '市政', name: '钱工', amt: 0.9, remark: '室外配套' }], contacts: [{ name: '孙经理', unit: '产业园投资公司', role: '成本总监', phone: '13800000004', wechat: 'sunm' }], corr: [{ d: '2025-02-15', dir: '收文', ch: '现场', cp: '孙经理', sum: '对数会议纪要', reply: 0 }, { d: '2025-03-20', dir: '发文', ch: '微信', cp: '孙经理', sum: '发初稿对数版', reply: 1 }], notes: NOTE_TABLE },
+    { n: '高新产业园厂房结算审核', t: '结算审核', r: '高新区', c: '产业园投资公司', sc: '公司', s: '产业园投资公司', e: '2025-01-10', days: 40, sub: 8800, aud: 7920, area: 50000, st: '暂停中', lead: 1, selfFee: 39.6, selfPays: [{ d: '2025-03-01', amt: 20, method: '对公转账', remark: '首款' }], handlers: [{ major: '土建', name: '赵工', amt: 1.2 }, { major: '市政', name: '钱工', amt: 0.9, remark: '室外配套' }], contacts: [{ name: '孙经理', unit: '产业园投资公司', role: '成本总监', phone: '13800000004', wechat: 'sunm' }], corr: [{ d: '2025-02-15', dir: '收文', ch: '现场', cp: '孙经理', sum: '对数会议纪要', reply: 0 }, { d: '2025-03-20', dir: '发文', ch: '微信', cp: '孙经理', sum: '发初稿对数版', reply: 1 }], notes: NOTE_TABLE },
     { n: '安置房项目结算审核', t: '结算审核', r: '经开区', c: '安置房建设办', sc: '其他', s: '安置房建设办', e: '2025-02-08', days: 35, sub: 6600, aud: 6100, area: 42000, st: '待结算', lead: 0, selfFee: 30.5, selfPays: [{ d: '2025-04-01', amt: 15, method: '对公转账' }] },
-    { n: '机械厂二期结算编制', t: '结算编制', r: '经开区', c: '机械厂', sc: '公司', s: '机械厂', e: '2025-02-20', days: 30, sub: 2800, aud: 2740, area: 20000, st: '已结算', lead: 1, selfFee: 13.7, selfPays: [{ d: '2025-05-01', amt: 13.7, method: '对公转账' }] },
-    { n: '老旧小区改造概算审核', t: '预算审核', r: '城西片区', c: '住建局', sc: '其他', s: '住建局', e: '2025-03-05', days: 15, sub: 3000, aud: 2860, area: 22000, st: '已完成', lead: 0, selfFee: 14.3, selfPays: [{ d: '2025-04-10', amt: 14.3, method: '对公转账' }] },
-    { n: '环城路改造预算编制', t: '预算编制', r: '经开区', c: '交通局', sc: '其他', s: '交通局', e: '2025-03-18', days: 20, sub: 3500, aud: 3450, area: 8000, st: '已完成', lead: 1, selfFee: 17.25, selfPays: [{ d: '2025-05-01', amt: 17.25, method: '对公转账' }] },
+    { n: '机械厂二期结算编制', t: '结算编制', r: '经开区', c: '机械厂', sc: '公司', s: '机械厂', e: '2025-02-20', days: 30, sub: 2800, aud: 2740, area: 20000, st: '待结算', lead: 1, selfFee: 13.7, selfPays: [{ d: '2025-05-01', amt: 13.7, method: '对公转账' }] },
+    { n: '老旧小区改造概算审核', t: '预算审核', r: '城西片区', c: '住建局', sc: '其他', s: '住建局', e: '2025-03-05', days: 15, sub: 3000, aud: 2860, area: 22000, st: '待存档', lead: 0, selfFee: 14.3, selfPays: [{ d: '2025-04-10', amt: 14.3, method: '对公转账' }] },
+    { n: '环城路改造预算编制', t: '预算编制', r: '经开区', c: '交通局', sc: '其他', s: '交通局', e: '2025-03-18', days: 20, sub: 3500, aud: 3450, area: 8000, st: '待存档', lead: 1, selfFee: 17.25, selfPays: [{ d: '2025-05-01', amt: 17.25, method: '对公转账' }] },
     { n: '政务二期结算审核', t: '结算审核', r: '高新区', c: '机关事务局', sc: '公司', s: '机关事务局', e: '2025-04-01', days: 45, sub: 6800, aud: 6350, area: 38000, st: '已完结', lead: 1, selfFee: 31.75, selfPays: [{ d: '2025-08-01', amt: 31.75, method: '对公转账' }] },
-    { n: '滨江公园二期预算编制', t: '预算编制', r: '城东片区', c: '园林局', sc: '其他', s: '园林局', e: '2025-04-15', days: 22, sub: 2000, aud: null, area: 28000, st: '已接收', lead: 1, remark: '设计方案调整，暂缓推进' },
+    { n: '滨江公园二期预算编制', t: '预算编制', r: '城东片区', c: '园林局', sc: '其他', s: '园林局', e: '2025-04-15', days: 22, sub: 2000, aud: null, area: 28000, st: '进行中', lead: 1, remark: '设计方案调整，暂缓推进' },
     { n: '老街商业街区结算审核', t: '结算审核', r: '城西片区', c: '文旅集团', sc: '个人', s: '文旅集团吴总', e: '2025-05-06', days: 30, sub: 7200, aud: 6800, area: 38000, st: '进行中', lead: 1, selfFee: 34, selfPays: [{ d: '2025-06-20', amt: 15, method: '对公转账', remark: '进度款' }], attachments: [{ file: '老街结算初稿.pdf', cat: '报告' }, { file: '古建图纸.zip', cat: '图纸' }, { file: '施工合同.pdf', cat: '合同' }], contacts: [{ name: '吴总', unit: '文旅集团', role: '分管副总', phone: '13800000006' }], corr: [{ d: '2025-06-10', dir: '收文', ch: '邮件', cp: '吴总', sum: '发来结算对账电子版', reply: 0 }], notes: NOTE_TABLE },
     { n: '学校体育馆预算审核', t: '预算审核', r: '城东片区', c: '教育局', sc: '其他', s: '教育局', e: '2025-06-01', days: 18, sub: 4000, aud: 3750, area: 12000, st: '进行中', lead: 0, selfFee: 18.75 },
-    { n: '印刷厂厂房改造结算编制', t: '结算编制', r: '经开区', c: '印刷厂', sc: '公司', s: '印刷厂', e: '2025-06-20', days: 28, sub: 1500, aud: 1470, area: 9000, st: '已完成', lead: 1, selfFee: 7.35, selfPays: [{ d: '2025-08-01', amt: 7.35, method: '对公转账' }] },
-    { n: '住宅小区预算编制', t: '预算编制', r: '高新区', c: '某开发商', sc: '公司', s: '某开发商', e: '2025-07-08', days: 20, sub: 5200, aud: 5150, area: 34000, st: '已完成', lead: 0, selfFee: 25.75, selfPays: [{ d: '2025-08-20', amt: 25.75, method: '对公转账' }] },
+    { n: '印刷厂厂房改造结算编制', t: '结算编制', r: '经开区', c: '印刷厂', sc: '公司', s: '印刷厂', e: '2025-06-20', days: 28, sub: 1500, aud: 1470, area: 9000, st: '待存档', lead: 1, selfFee: 7.35, selfPays: [{ d: '2025-08-01', amt: 7.35, method: '对公转账' }] },
+    { n: '住宅小区预算编制', t: '预算编制', r: '高新区', c: '某开发商', sc: '公司', s: '某开发商', e: '2025-07-08', days: 20, sub: 5200, aud: 5150, area: 34000, st: '待存档', lead: 0, selfFee: 25.75, selfPays: [{ d: '2025-08-20', amt: 25.75, method: '对公转账' }] },
     { n: '跨江大桥加固结算编制', t: '结算编制', r: '经开区', c: '桥梁管理处', sc: '其他', s: '桥梁管理处', e: '2025-08-01', days: 26, sub: 3000, aud: null, area: 6000, st: '进行中', lead: 1, selfFee: 15, handlers: [{ major: '市政', name: '冯工', amt: 1, remark: '桥梁加固专项' }] },
-    { n: '烂尾商业广场结算审核（坏账）', t: '结算审核', r: '高新区', c: '某地产公司', sc: '公司', s: '某地产公司', e: '2025-08-20', days: 60, sub: 15000, aud: 13500, area: 80000, st: '待对数', lead: 1, bad: 1, remark: '对方长期不配合对数，已提坏账', selfFee: 67.5 },
+    { n: '烂尾商业广场结算审核（坏账）', t: '结算审核', r: '高新区', c: '某地产公司', sc: '公司', s: '某地产公司', e: '2025-08-20', days: 60, sub: 15000, aud: 13500, area: 80000, st: '暂停中', lead: 1, bad: 1, remark: '对方长期不配合对数，已提坏账', selfFee: 67.5 },
     { n: '酒店装修预算审核', t: '预算审核', r: '高新区', c: '陈老板', sc: '个人', s: '陈老板', e: '2025-09-10', days: 25, sub: 2800, aud: 2600, area: 16000, st: '已终止', lead: 1, remark: '酒店转让，项目终止' },
-    { n: '地铁二期配套结算审核', t: '结算审核', r: '经开区', c: '轨道公司', sc: '公司', s: '轨道公司', e: '2025-10-15', days: 38, sub: 4600, aud: 4350, area: 22000, st: '已结算', lead: 1, selfFee: 21.75, selfPays: [{ d: '2025-12-20', amt: 21.75, method: '对公转账' }] },
+    { n: '地铁二期配套结算审核', t: '结算审核', r: '经开区', c: '轨道公司', sc: '公司', s: '轨道公司', e: '2025-10-15', days: 38, sub: 4600, aud: 4350, area: 22000, st: '待结算', lead: 1, selfFee: 21.75, selfPays: [{ d: '2025-12-20', amt: 21.75, method: '对公转账' }] },
 
     // —— 2026 年（15 条，进行中/超期/临期/缺资料）——
     { n: '人民医院综合楼结算审核', t: '结算审核', r: '高新区', c: '市人民医院', sc: '公司', s: '市人民医院基建科', e: '2026-01-08', days: 30, sub: 5800, aud: 5120, area: 32000, st: '进行中', lead: 1, remark: '超期项目，催办中', notes: NOTE_FULL, selfFee: 25.6, selfPays: [{ d: '2026-02-01', amt: 25.6, method: '对公转账', remark: '全额结清' }], fees: [{ name: '外聘专家咨询（王工）', mode: 'fixed', amt: 3, due: '2026-03-01', remark: '结算疑难问题咨询', pays: [{ d: '2026-02-15', amt: 1.5, method: '微信', remark: '预付一半' }] }], handlers: [{ major: '土建', name: '李工', amt: 0.8, remark: '主体部分' }, { major: '安装', name: '陈工', amt: 0.6, remark: '机电部分' }], contacts: [{ name: '张科长', unit: '市人民医院', role: '甲方对接', phone: '13800000001', wechat: 'zhangke', email: 'zk@yy.com' }], corr: [{ d: '2026-02-10', dir: '收文', ch: '微信', cp: '张科长', sum: '送来变更签证扫描件', reply: 1 }, { d: '2026-02-20', dir: '发文', ch: '邮件', cp: '张科长', sum: '初稿已发出，请审核', reply: 0 }], attachments: [{ file: '结算书.pdf', cat: '报告' }, { file: '施工图-建筑.zip', cat: '图纸' }], docReceived: { '施工图': 1, '竣工图': 1, '合同': 1, '结算书': 1 }, stageRemarks: { '初稿': '核减额偏大，需再核实土方量' } },
@@ -232,7 +237,7 @@ function seedDemo(db) {
     { n: '高新区厂房结算审核', t: '结算审核', r: '高新区', c: '产业园投资公司', sc: '公司', s: '产业园投资公司', e: '2026-03-22', days: 35, sub: 6200, aud: 5800, area: 35000, st: '进行中', lead: 1, selfFee: 29 },
     { n: '市政管网改造预算编制', t: '预算编制', r: '城西片区', c: '水务集团', sc: '其他', s: '水务集团', e: '2026-04-01', days: 15, sub: null, aud: null, area: null, st: '进行中', lead: 1, remark: '管网图纸待提供', notes: NOTE_SIMPLE, docReceived: {}, contacts: [{ name: '郑工', unit: '水务集团', role: '技术负责', phone: '13800000007' }] },
     { n: '学校体育馆预算审核', t: '预算审核', r: '城东片区', c: '教育局', sc: '其他', s: '教育局', e: '2026-04-10', days: 18, sub: 4000, aud: 3750, area: 12000, st: '进行中', lead: 0, selfFee: 18.75 },
-    { n: '安置房结算审核', t: '结算审核', r: '经开区', c: '安置房建设办', sc: '公司', s: '安置房建设办', e: '2026-04-20', days: 30, sub: 5600, aud: 5200, area: 36000, st: '待对数', lead: 1, selfFee: 26, selfPays: [{ d: '2026-05-15', amt: 13, method: '对公转账' }] },
+    { n: '安置房结算审核', t: '结算审核', r: '经开区', c: '安置房建设办', sc: '公司', s: '安置房建设办', e: '2026-04-20', days: 30, sub: 5600, aud: 5200, area: 36000, st: '暂停中', lead: 1, selfFee: 26, selfPays: [{ d: '2026-05-15', amt: 13, method: '对公转账' }] },
     { n: '道路改造预算编制', t: '预算编制', r: '经开区', c: '交通局', sc: '公司', s: '交通局', e: '2026-05-01', days: 20, sub: 3000, aud: null, area: 7000, st: '待接收', lead: 1 },
     { n: '厂房结算编制', t: '结算编制', r: '经开区', c: '赵老板', sc: '个人', s: '赵老板', e: '2026-05-10', days: 28, sub: 1600, aud: null, area: 10000, st: '进行中', lead: 1 },
     { n: '桥梁加固结算编制', t: '结算编制', r: '经开区', c: '桥梁管理处', sc: '其他', s: '桥梁管理处', e: '2026-05-18', days: 26, sub: 2200, aud: null, area: 4000, st: '进行中', lead: 1, notes: NOTE_SIMPLE, handlers: [{ major: '市政', name: '冯工', amt: 1, remark: '桥梁加固专项' }] },
@@ -262,9 +267,9 @@ function seedDemo(db) {
   function applyProgress(pid, stages, status, remarks) {
     const total = stages.length;
     let done = 0;
-    if (status === '待对数' || status === '待结算') done = Math.max(0, total - 1);
-    else if (status === '已完成' || status === '已结算' || status === '已完结') done = total;
-    // 待接收：阶段全部「未开始」；已接收/进行中/已终止：0 完成，第一阶段「进行中」
+    if (status === '待存档' || status === '待结算') done = Math.max(0, total - 1);
+    else if (status === '已完结' || status === '已终止') done = total;
+    // 待接收：阶段全部「未开始」；进行中/暂停中：0 完成，第一阶段「进行中」
     const isNew = status === '待接收';
     let currentId = stages[0] ? stages[0].id : null;
     stages.forEach((s, i) => {
@@ -290,8 +295,8 @@ function seedDemo(db) {
         s.sc || null, s.s || null, s.remark || null, s.notes || null, DEMO_BATCH, nowStr(), nowStr());
       const pid = Number(r.lastInsertRowid);
 
-      // 阶段生成 + 按状态推进 + 备注
-      const stages = svc.generateStages(db, pid, entrust, s.days, s.t);
+      // 阶段生成 + 按状态推进 + 备注（区分主办/非主办）
+      const stages = svc.generateStages(db, pid, entrust, s.days, s.t, s.lead ? 1 : 0);
       const curId = applyProgress(pid, stages, s.st, s.stageRemarks);
       if (curId) db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(curId, pid);
 

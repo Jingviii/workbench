@@ -53,7 +53,9 @@ function completeStageTodo(db, todo, done) {
       // 只回写推进阶段指针，不自动改项目状态（状态手动切换，由运行规则校验）
       if (next) db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(next.id, stage.project_id);
     } else {
-      // R2 回退
+      // R2 回退：阶段回到「进行中」，需遵守「不能同时两个进行中」
+      db.prepare(`UPDATE stages SET status='未开始', actual_date=NULL
+                  WHERE project_id=? AND id <> ? AND status='进行中'`).run(stage.project_id, stage.id);
       db.prepare(`UPDATE stages SET status='进行中', actual_date=NULL WHERE id=?`).run(stage.id);
       db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(stage.id, stage.project_id);
     }
@@ -122,7 +124,7 @@ const routes = async (app) => {
   app.post('/api/todos/from-stage', async (req, reply) => {
     const b = req.body || {};
     const stage = app.db.prepare(`SELECT * FROM stages WHERE id=?`).get(Number(b.stage_id));
-    if (!stage) return reply.code(404).send({ error: '节点不存在' });
+    if (!stage) return reply.code(404).send({ error: '阶段不存在' });
     const plan = b.plan_date || d.today();
     const dup = app.db.prepare(`SELECT id FROM todos WHERE source_type='stage' AND source_id=?`).get(stage.id);
     if (dup) return { id: dup.id, duplicated: true };

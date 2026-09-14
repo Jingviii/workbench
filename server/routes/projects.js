@@ -80,11 +80,11 @@ const routes = async (app) => {
         params.push(d.today());
       }
     }
-    // 待归档：当前停在"归档"节点且未完成（用子查询，避免依赖计数查询里没有的 join 别名）
+    // 待存档：项目状态为「待存档」
     if (q.toarchive === '1') {
-      where.push(`p.status<>'已完成' AND EXISTS(SELECT 1 FROM stages st WHERE st.id=p.current_stage_id AND st.name='归档')`);
+      where.push(`p.status='待存档'`);
     }
-    // 已完结台账：只归"已完结/已终止"；主列表默认不含这两者（已完成/已结算仍在主列表）
+    // 已完结台账：只归"已完结/已终止"；主列表默认不含这两者
     const TERMINAL = ['已完结', '已终止'];
     if (q.archived === '1') {
       where.push(`p.status IN ('${TERMINAL.join("','")}')`);
@@ -97,7 +97,7 @@ const routes = async (app) => {
     const total = app.db.prepare(`SELECT COUNT(*) c FROM projects p WHERE ${whereSql}`).get(...params).c;
 
     const rows = app.db.prepare(`
-      SELECT p.*, s.name AS current_stage_name,
+      SELECT p.*, s.name AS current_stage_name, s.status AS current_stage_status,
         (SELECT COUNT(*) FROM doc_items di
           WHERE di.project_id = p.id AND di.is_required = 1 AND di.received = 0) AS missing_docs,
         EXISTS(SELECT 1 FROM stages st WHERE st.project_id = p.id AND st.name = '初稿' AND st.status = '已完成') AS stage_done
@@ -133,16 +133,20 @@ const routes = async (app) => {
   // ---------- 看板（FR-PRJ-02 / AC-4.5）；支持按项目类别切换 + 年份/来源/缺资料筛选；隐藏终态项目 ----------
   app.get('/api/projects/board', async (req) => {
     const q = req.query;
-    // 类别 key：compile | audit | custom，对应 svc.STAGE_CATEGORIES
+    // 类别 key：compile | audit | custom
     const catKeys = Object.keys(svc.STAGE_CATEGORIES);
     const cat = q.cat && catKeys.includes(q.cat) ? q.cat : 'audit';
-    const category = svc.STAGE_CATEGORIES[cat];
-    const columns = svc.stageTemplate(app.db, category).map((t) => ({ name: t.value, projects: [] }));
-    // 终态项目（已完成/已终止/已完结/已结算）不进入看板；再叠加 状态/类型/年份/来源/缺资料/超期 筛选
+    // 看板列取主办 + 非主办模板的并集（主办末节点「报告」、非主办末节点「完成」都要显示）
+    const leadCols = svc.stageTemplate(app.db, svc.STAGE_CATEGORIES[cat]).map((t) => t.value);
+    const nonleadCols = svc.stageTemplate(app.db, svc.STAGE_CATEGORIES_NONLEAD[cat]).map((t) => t.value);
+    const colNames = [];
+    for (const n of leadCols.concat(nonleadCols)) if (!colNames.includes(n)) colNames.push(n);
+    const columns = colNames.map((name) => ({ name, projects: [] }));
+    // 终态项目（已完结/已终止）不进入看板；再叠加 状态/类型/年份/来源/缺资料/超期 筛选
     const where = [`p.deleted_at IS NULL`];
     const params = [];
     if (q.status) { where.push(`p.status = ?`); params.push(q.status); }
-    else { where.push(`p.status NOT IN ('已完成','已终止','已完结','已结算')`); }
+    else { where.push(`p.status NOT IN ('已完结','已终止')`); }
     if (q.type) { where.push(`p.project_type = ?`); params.push(q.type); }
     if (q.year) { where.push(`substr(p.entrust_date,1,4) = ?`); params.push(q.year); }
     const cats = [].concat(q.source_cats || []).filter(Boolean);
@@ -170,8 +174,10 @@ const routes = async (app) => {
       ORDER BY p.updated_at DESC`).all(...params);
     const nameIdx = new Map(columns.map((c, i) => [c.name, i]));
     for (const r of rows) {
-      // 只统计归属当前类别的项目
-      if (svc.stageCategory(r.project_type) !== category) continue;
+      // 只统计归属当前大类的项目（编制/审核/自定义，不区分主办/非主办）
+      const projCat = svc.stageCategory(r.project_type, true).replace(/_nonlead$/, '');
+      const wantCat = svc.STAGE_CATEGORIES[cat];
+      if (projCat !== wantCat) continue;
       const der = svc.derived(r, d.today());
       const item = { ...r, remaining_days: der.remaining_days, is_bad_debt: r.is_bad_debt === 1 };
       const i = nameIdx.get(r.current_stage_name);
@@ -289,8 +295,8 @@ const routes = async (app) => {
         tpl.forEach((t, i) => insDoc.run(Number(r.lastInsertRowid), t.value, i));
       }
       const pid = Number(r.lastInsertRowid);
-      // 按项目类别自动生成阶段并排期
-      const stages = svc.generateStages(app.db, pid, b.entrust_date || null, days, b.project_type);
+      // 按项目类别自动生成阶段并排期（区分主办/非主办）
+      const stages = svc.generateStages(app.db, pid, b.entrust_date || null, days, b.project_type, b.is_lead ? 1 : 0);
       if (stages.length) {
         app.db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(stages[0].id, pid);
       }
@@ -349,9 +355,9 @@ const routes = async (app) => {
     }
     // 运行规则校验（设置 → 运行规则，可配置）：
     // 状态发生切换且目标为终态时，按规则拦截；坏账项目默认豁免（bad_debt_exempt）。
-    // stage_gate（阶段未完结）：拦「已完成 / 已完结 / 已终止」
-    // fee_gate（款项未收齐）：只拦「已完结 / 已终止」，不拦「已完成」。
-    const FINAL_ALL = ['已完成', '已完结', '已终止'];
+    // stage_gate（阶段未完结）：拦「待存档 / 待结算 / 已完结 / 已终止」
+    // fee_gate（款项未收齐）：只拦「已完结 / 已终止」，不拦「待存档 / 待结算」。
+    const FINAL_ALL = ['待存档', '待结算', '已完结', '已终止'];
     const FINAL_SETTLE = ['已完结', '已终止'];
     if (next.status !== cur.status && FINAL_ALL.includes(next.status)) {
       const rules = require('../lib/rules.js').get(app.db);
@@ -360,9 +366,9 @@ const routes = async (app) => {
         const reasons = [];
         if (rules.stage_gate) {
           const unfinished = app.db.prepare(`SELECT COUNT(*) c FROM stages WHERE project_id=? AND status<>'已完成'`).get(id).c;
-          if (unfinished > 0) reasons.push('还有进度节点未完成');
+          if (unfinished > 0) reasons.push('还有进度阶段未完成');
         }
-        // 款项未收齐仅拦已完结/已终止，切到「已完成」不受此限
+        // 款项未收齐仅拦已完结/已终止，切到「待存档 / 待结算」不受此限
         if (rules.fee_gate && FINAL_SETTLE.includes(next.status)) {
           const sums = app.db.prepare(`
             SELECT COALESCE((SELECT SUM(fee_cents) FROM fees WHERE project_id=?),0) AS recv,
@@ -424,23 +430,34 @@ const routes = async (app) => {
     if (!target) return reply.code(400).send({ error: '目标阶段不存在' });
 
     const rules = require('../lib/rules.js').get(app.db);
-    app.db.transaction(() => {
-      const tseq = target.seq;
-      if (rules.stage_auto_advance) {
-        // C3：目标之前的未完成阶段一并标记完成；目标本身进行中；其后未开始
-        app.db.prepare(`UPDATE stages SET status='已完成', actual_date=?
-                        WHERE project_id=? AND seq < ? AND status <> '已完成'`).run(d.today(), id, tseq);
-        app.db.prepare(`UPDATE stages SET status='进行中', actual_date=NULL WHERE id=?`).run(targetId);
-        app.db.prepare(`UPDATE stages SET status='未开始', actual_date=NULL
-                        WHERE project_id=? AND seq > ?`).run(id, tseq);
-      } else {
-        // 关闭自动推进：只把目标节点设为进行中，不联动其他节点
-        app.db.prepare(`UPDATE stages SET status='进行中', actual_date=NULL WHERE id=?`).run(targetId);
-      }
-      app.db.prepare(`UPDATE projects SET current_stage_id=?, updated_at=? WHERE id=?`).run(targetId, d.nowStr(), id);
-      // 注意：不再自动改项目状态（拖到最后一列不再自动「已完成」）——状态一律手动切换，
-      // 由 PATCH /api/projects 里的运行规则校验（阶段未完结/款项未收齐时拦截）。
-    })();
+    try {
+      app.db.transaction(() => {
+        const tseq = target.seq;
+        if (rules.stage_auto_advance) {
+          // C3：目标之前的未完成阶段一并标记完成；目标本身进行中；其后未开始
+          app.db.prepare(`UPDATE stages SET status='已完成', actual_date=?
+                          WHERE project_id=? AND seq < ? AND status <> '已完成'`).run(d.today(), id, tseq);
+          app.db.prepare(`UPDATE stages SET status='进行中', actual_date=NULL WHERE id=?`).run(targetId);
+          app.db.prepare(`UPDATE stages SET status='未开始', actual_date=NULL
+                          WHERE project_id=? AND seq > ?`).run(id, tseq);
+        } else {
+          // 关闭自动推进：仍需遵守「前置未完成不能开始下一阶段」
+          const unfinishedPrev = app.db.prepare(
+            `SELECT COUNT(*) c FROM stages WHERE project_id=? AND seq < ? AND status <> '已完成'`
+          ).get(id, tseq).c;
+          if (unfinishedPrev > 0) {
+            throw new Error('前置阶段尚未完成，不能推进到本阶段');
+          }
+          app.db.prepare(`UPDATE stages SET status='进行中', actual_date=NULL WHERE id=?`).run(targetId);
+          // 同一项目不能同时有两个「进行中」
+          app.db.prepare(`UPDATE stages SET status='未开始', actual_date=NULL
+                          WHERE project_id=? AND id <> ? AND status='进行中'`).run(id, targetId);
+        }
+        app.db.prepare(`UPDATE projects SET current_stage_id=?, updated_at=? WHERE id=?`).run(targetId, d.nowStr(), id);
+      })();
+    } catch (e) {
+      return reply.code(400).send({ error: e.message });
+    }
     activity.log(app.db, id, 'stage', `推进到「${target.name}」`);
     return { ok: true };
   });

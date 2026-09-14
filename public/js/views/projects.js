@@ -72,7 +72,7 @@ export function render(viewEl) {
   const overdue = items.filter((p) => !p.stage_done && p.remaining_days != null && p.remaining_days < 0).length;
   const yearDone = items.filter((p) => {
     const d = String(p.deadline_date || p.updated_at || '').slice(0, 4);
-    return (p.stage_done || p.status === '已完成') && d === yNow;
+    return (p.stage_done || TERMINAL.includes(p.status)) && d === yNow;
   }).length;
 
   // 统计卡：主视图 4 卡 / 完结台账 2 卡（横向：图标 + 数字 + 标签）
@@ -104,7 +104,7 @@ export function render(viewEl) {
       ? projYears.map((y) => `<option value="${y}"${q.year === y ? ' selected' : ''}>${y} 年</option>`)
       : []).join('');
 
-  // 筛选栏：年份 → 来源 → 类型 → 状态 → 超期 → 缺资料 → 待归档 → 清除筛选 → 计数
+  // 筛选栏：年份 → 来源 → 类型 → 状态 → 超期 → 缺资料 → 待存档 → 清除筛选 → 计数
   const filterCard = `
     <div class="card" style="margin-bottom:12px">
       <div class="ledger-filters" style="margin-bottom:0">
@@ -118,7 +118,7 @@ export function render(viewEl) {
           <option value="overdue"${q.alert === 'overdue' ? ' selected' : ''}>已超期</option>
         </select>`}
         ${isArchived ? '' : `<label class="chk-label"><input type="checkbox" data-filter="missing" ${q.missing ? 'checked' : ''}>缺资料</label>`}
-        ${isArchived ? '' : `<label class="chk-label"><input type="checkbox" data-filter="toarchive" ${q.toarchive ? 'checked' : ''}>待归档</label>`}
+        ${isArchived ? '' : `<label class="chk-label"><input type="checkbox" data-filter="toarchive" ${q.toarchive ? 'checked' : ''}>待存档</label>`}
         <button class="btn btn-sm" id="clearFilter">清除筛选</button>
         <span style="margin-left:auto;font-size:12px;color:var(--text-3);white-space:nowrap">共 ${state.projects.items.length} 个项目</span>
       </div>
@@ -252,7 +252,7 @@ function renderList(container) {
       </td>
       <td class="col-ctr" style="width:92px"><span class="badge" style="background:var(--bg-2);color:var(--text-2)">${esc(dash(p.project_type))}</span></td>
       <td style="width:17%;font-size:12px;color:var(--text-2)">${esc(dash(p.source_category))}${p.source ? (p.source_category ? '·' : '') + esc(p.source) : ''}</td>
-      <td class="col-ctr"><span class="badge ${p.stage_done ? 'green' : 'orange'}">${esc(dash(p.current_stage_name))}</span></td>
+      <td class="col-ctr"><span class="badge ${p.current_stage_status === '已完成' ? 'green' : (p.current_stage_status === '进行中' ? 'blue' : '')}">${esc(dash(p.current_stage_name))}</span></td>
       <td style="width:128px;white-space:nowrap">${deadlineHtml(p)}</td>
       <td class="num" style="width:160px">${amountHtml(p)}</td>
       <td class="col-ctr" style="width:104px">${statusBadge(p)}
@@ -387,9 +387,13 @@ function renderBoard(container) {
           const det = await api(`/api/projects/${dragId}`);
           const stage = det.stages.find((s) => s.name === stageName);
           if (!stage) return;
-          await api(`/api/projects/${dragId}/stage`, { method: 'POST', body: { stage_id: stage.id } });
-          toast('已推进阶段');
-          reload();
+          try {
+            await api(`/api/projects/${dragId}/stage`, { method: 'POST', body: { stage_id: stage.id } });
+            toast('已推进阶段');
+            reload();
+          } catch (e) {
+            toast(e.message || '推进失败');
+          }
         });
       });
     }).catch((e) => { container.innerHTML = `<div class="empty">看板加载失败：${e.message}</div>`; });

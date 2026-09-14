@@ -28,17 +28,23 @@ function stageTemplate(db, category) {
                      WHERE category=? ORDER BY sort_order`).all(category || 'stage_tpl');
 }
 
-/** 按项目类型归属到对应阶段类别字典（编制/审核/自定义） */
+/** 按项目类型归属到对应阶段类别字典（编制/审核/自定义），区分主办/非主办 */
 const STAGE_CATEGORIES = {
   audit:    'stage_tpl_audit',
   compile:  'stage_tpl_compile',
   custom:   'stage_tpl_custom',
 };
-function stageCategory(projectType) {
+const STAGE_CATEGORIES_NONLEAD = {
+  audit:    'stage_tpl_audit_nonlead',
+  compile:  'stage_tpl_compile_nonlead',
+  custom:   'stage_tpl_custom',   // 自定义不分主办/非主办
+};
+function stageCategory(projectType, isLead) {
   const t = String(projectType || '');
-  if (t.includes('审核')) return STAGE_CATEGORIES.audit;
-  if (t.includes('编制')) return STAGE_CATEGORIES.compile;
-  return STAGE_CATEGORIES.custom;
+  const map = isLead ? STAGE_CATEGORIES : STAGE_CATEGORIES_NONLEAD;
+  if (t.includes('审核')) return map.audit;
+  if (t.includes('编制')) return map.compile;
+  return map.custom;
 }
 
 /** 项目类型对应的资料模板 */
@@ -50,10 +56,10 @@ function docTemplate(db, projectType) {
 /**
  * 按项目类别阶段模板生成阶段并排期（PRD 5.2 / 附录 A，AC-3.3 关联）
  * 委托时间 + 时限 -> 按权重分配 plan_date；缺任一则 plan_date 为空
- * projectType 决定用哪套阶段字典（编制/审核/自定义）
+ * projectType + isLead 决定用哪套阶段字典（主办末节点「报告」、非主办末节点「完成」）
  */
-function generateStages(db, projectId, entrustDate, deadlineDays, projectType) {
-  const tpl = stageTemplate(db, stageCategory(projectType));
+function generateStages(db, projectId, entrustDate, deadlineDays, projectType, isLead) {
+  const tpl = stageTemplate(db, stageCategory(projectType, !!isLead));
   if (tpl.length === 0) return [];
   const total = tpl.reduce((a, s) => a + (s.weight || 0), 0);
   const hasRange = d.isValidDate(entrustDate) && Number.isFinite(Number(deadlineDays));
@@ -126,6 +132,7 @@ module.exports = {
   nextCode,
   stageTemplate,
   STAGE_CATEGORIES,
+  STAGE_CATEGORIES_NONLEAD,
   stageCategory,
   docTemplate,
   generateStages,

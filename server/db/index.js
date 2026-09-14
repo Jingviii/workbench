@@ -12,7 +12,7 @@ let checkpointTimer = null;
 
 // 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
 // 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
-const LATEST_VERSION = 19;
+const LATEST_VERSION = 20;
 
 function dbPath() {
   return path.join(config.dataDir(), 'app.db');
@@ -167,14 +167,14 @@ const MIGRATIONS = {
   5: [
     (db) => addColumnIfMissing(db, 'projects', 'notes', 'notes TEXT'),
     (db) => {
-      // 阶段模板改为「接收/进行中/初稿/调整稿/报告/归档/完成」后，
-      // 老库升级时把旧默认阶段从字典里清掉（归档新旧同名，保留）。
+      // 阶段模板改为「接收/进行中/初稿/调整稿/完成」后，
+      // 老库升级时把旧默认阶段从字典里清掉。
       // 只动字典，不动各项目已有的阶段行，避免破坏真实数据。
-      db.prepare(`DELETE FROM dict_items WHERE category='stage_tpl' AND value IN (?,?,?,?,?)`)
-        .run('委托', '收资', '编制', '复核', '出具');
+      db.prepare(`DELETE FROM dict_items WHERE category='stage_tpl' AND value IN (?,?,?,?,?,?)`)
+        .run('委托', '收资', '编制', '复核', '出具', '归档');
 
-      // 若剩余阶段恰好就是新 7 阶段（顺序可能乱），按规范顺序重排
-      const CANON = ['接收', '进行中', '初稿', '调整稿', '报告', '归档', '完成'];
+      // 若剩余阶段恰好就是新 5 阶段（顺序可能乱），按规范顺序重排
+      const CANON = ['接收', '进行中', '初稿', '调整稿', '完成'];
       const cur = db.prepare(`SELECT id,value FROM dict_items WHERE category='stage_tpl' ORDER BY sort_order,id`).all();
       const vals = cur.map((x) => x.value).sort().join('|');
       if (vals === [...CANON].sort().join('|')) {
@@ -439,6 +439,109 @@ const MIGRATIONS = {
       ended_at    TEXT NOT NULL
     )`),
     (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_pomo_hist_date ON pomodoro_history(ended_at)`),
+  ],
+  // v19 -> v20：阶段模板升级——把用旧默认模板的项目统一迁到新模板，用户自定义节点保留
+  20: [
+    // 兼容极旧库：确保后续查询用到的列都存在（这些列在 schema.sql 里有，但老库升级可能缺）
+    (db) => addColumnIfMissing(db, 'projects', 'deleted_at', 'deleted_at TEXT'),
+    (db) => addColumnIfMissing(db, 'projects', 'is_lead', 'is_lead INTEGER NOT NULL DEFAULT 0'),
+    (db) => addColumnIfMissing(db, 'projects', 'current_stage_id', 'current_stage_id INTEGER'),
+    (db) => addColumnIfMissing(db, 'stages', 'remark', 'remark TEXT'),
+    (db) => {
+      // 旧默认模板的全部阶段名（用于判断某阶段是不是「旧模板自带的」）
+      // 包括更旧的「委托/收资/编制/复核/出具」和上一版 7 阶段「接收/进行中/初稿/调整稿/报告/归档/完成」
+      const OLD_TEMPLATE = new Set([
+        '委托', '收资', '编制', '复核', '出具',
+        '接收', '进行中', '初稿', '调整稿', '报告', '归档', '完成',
+      ]);
+      // 这些是旧模板特有、新模板肯定不用的，用于快速判断项目是否需要迁移
+      const OBSOLETE = new Set(['委托', '收资', '编制', '复核', '出具', '归档']);
+
+      // 新模板硬编码兜底（与 seed.js DEFAULT_DICT 保持一致）
+      // 迁移在 seedDict 之前执行，字典里可能还没有这些分类，必须用兜底避免跳过
+      const DEFAULT_TEMPLATES = {
+        'stage_tpl_compile':         ['接收', '进行中', '初稿', '调整稿', '报告'],
+        'stage_tpl_compile_nonlead': ['接收', '进行中', '初稿', '调整稿', '完成'],
+        'stage_tpl_audit':           ['接收', '进行中', '初稿', '看现场', '调整稿', '报告'],
+        'stage_tpl_audit_nonlead':   ['接收', '进行中', '初稿', '看现场', '调整稿', '完成'],
+        'stage_tpl_custom':          ['接收', '进行中', '初稿', '调整稿', '完成'],
+      };
+
+      // 按项目类型 + 主办标识取新模板阶段名（与 projectService.stageCategory 对齐）
+      // 优先读字典（尊重用户自定义），字典为空时用硬编码兜底
+      function newTemplate(projectType, isLead) {
+        const t = String(projectType || '');
+        let cat;
+        if (t.includes('审核')) cat = isLead ? 'stage_tpl_audit' : 'stage_tpl_audit_nonlead';
+        else if (t.includes('编制')) cat = isLead ? 'stage_tpl_compile' : 'stage_tpl_compile_nonlead';
+        else cat = 'stage_tpl_custom';
+        const fromDict = db.prepare(`SELECT value FROM dict_items WHERE category=? ORDER BY sort_order`).all(cat).map((r) => r.value);
+        return fromDict.length > 0 ? fromDict : DEFAULT_TEMPLATES[cat];
+      }
+
+      const projects = db.prepare(`SELECT id, project_type, is_lead, current_stage_id FROM projects WHERE deleted_at IS NULL`).all();
+      const stageList = db.prepare(`SELECT id, name, seq, status, actual_date, remark FROM stages WHERE project_id=? ORDER BY seq`);
+      const delStage = db.prepare(`DELETE FROM stages WHERE id=?`);
+      const addStage = db.prepare(`INSERT INTO stages(project_id,name,seq,plan_date,status,is_key,remark) VALUES(?,?,?,?,?,?,?)`);
+      const updSeq = db.prepare(`UPDATE stages SET seq=? WHERE id=?`);
+      const updCurrent = db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`);
+
+      for (const p of projects) {
+        const stages = stageList.all(p.id);
+        if (stages.length === 0) continue;
+        // 只有包含废弃阶段的项目才需要迁移
+        const hasObsolete = stages.some((s) => OBSOLETE.has(s.name));
+        if (!hasObsolete) continue;
+
+        const tpl = newTemplate(p.project_type, p.is_lead);
+        if (tpl.length === 0) continue;
+        const tplSet = new Set(tpl);
+
+        // 1) 删掉「旧模板自带但新模板不用」的阶段；用户自定义阶段（不在旧模板里）一律保留
+        const kept = [];
+        for (const s of stages) {
+          const isOldBuiltin = OLD_TEMPLATE.has(s.name);
+          const inNewTpl = tplSet.has(s.name);
+          if (isOldBuiltin && !inNewTpl) {
+            delStage.run(s.id);
+          } else {
+            kept.push(s);
+          }
+        }
+
+        // 2) 补上新模板里缺失的阶段
+        const keptNames = new Set(kept.map((s) => s.name));
+        for (const name of tpl) {
+          if (!keptNames.has(name)) {
+            const r = addStage.run(p.id, name, 0, null, '未开始', 1, null);
+            kept.push({ id: Number(r.lastInsertRowid), name, seq: 0, status: '未开始' });
+            keptNames.add(name);
+          }
+        }
+
+        // 3) 重新排序：新模板阶段按模板顺序在前，用户自定义阶段接在后面（保持原有相对顺序）
+        const customStages = kept.filter((s) => !tplSet.has(s.name));
+        const ordered = [];
+        for (const name of tpl) {
+          const hit = kept.find((s) => s.name === name);
+          if (hit) ordered.push(hit);
+        }
+        ordered.push(...customStages);
+
+        ordered.forEach((s, i) => {
+          const newSeq = i + 1;
+          if (s.seq !== newSeq) updSeq.run(newSeq, s.id);
+        });
+
+        // 4) 修正 current_stage_id：若原当前阶段被删或已完成，指向第一个未完成阶段；都完成则指最后一个
+        const cur = ordered.find((s) => s.id === p.current_stage_id);
+        if (!cur || cur.status === '已完成') {
+          const firstNotDone = ordered.find((s) => s.status !== '已完成');
+          const target = firstNotDone || ordered[ordered.length - 1];
+          if (target) updCurrent.run(target.id, p.id);
+        }
+      }
+    },
   ],
 };
 

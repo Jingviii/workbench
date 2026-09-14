@@ -39,18 +39,18 @@ async function createProject(app, cookie, body) {
   return res.json().id;
 }
 
-test('AC-4.1 委托 2026-09-01 + 时限 15 天 -> 应完成日期 2026-09-16，且自动生成七阶段', async () => {
+test('AC-4.1 委托 2026-09-01 + 时限 15 天 -> 应完成日期 2026-09-16，且自动生成阶段', async () => {
   const { app, cookie } = await setup();
   const id = await createProject(app, cookie, { name: '测试项目A', entrust_date: '2026-09-01', deadline_days: 15 });
   const det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
   const p = det.json().project;
   assert.strictEqual(p.deadline_date, '2026-09-16');
-  assert.strictEqual(det.json().stages.length, 7, '按新阶段模板自动生成七阶段');
+  assert.strictEqual(det.json().stages.length, 5, '自定义类别默认五阶段');
   assert.strictEqual(det.json().stages[0].name, '接收', '首节点为接收');
   const y = new Date().getFullYear();
   assert.ok(new RegExp('^' + y + '-001$').test(p.code), `编号规则 年份-001，实际 ${p.code}`);
   // 阶段已按权重排期
-  const last = det.json().stages[6];
+  const last = det.json().stages[4];
   assert.strictEqual(last.plan_date, '2026-09-16', '最后阶段与应完成日对齐');
   await app.close();
 });
@@ -139,7 +139,7 @@ test('AC-4.8/4.19 软删除→回收站→还原（级联数据与经办顺序�
   const det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
   assert.strictEqual(det.json().handlers.length, 2, '经办两行恢复');
   assert.deepStrictEqual(det.json().handlers.map((h) => h.handler_name), ['李工', '王工'], '顺序不变');
-  assert.strictEqual(det.json().stages.length, 7, '阶段级联恢复');
+  assert.strictEqual(det.json().stages.length, 5, '阶段级联恢复');
   await app.close();
 });
 
