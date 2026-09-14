@@ -129,7 +129,19 @@ const routes = async (app) => {
     }
     // 接收年份选项（时间筛选下拉用）；只取 4 位数字年份，排除空/异常日期
     const years = app.db.prepare(`SELECT DISTINCT substr(entrust_date,1,4) y FROM projects WHERE deleted_at IS NULL AND entrust_date IS NOT NULL AND substr(entrust_date,1,4) GLOB '[0-9][0-9][0-9][0-9]' ORDER BY y DESC`).all().map((r) => r.y);
-    return { items: rows.map((r) => mapProject(r, handlersMap)), total, sourceCats, sourceNames, sourceCatMap, years };
+    const result = { items: rows.map((r) => mapProject(r, handlersMap)), total, sourceCats, sourceNames, sourceCatMap, years };
+    // 完结台账统计：基于全量完结项目（不受列表筛选影响），其中本年完结按年份筛选计取
+    if (q.archived === '1') {
+      const allArchived = app.db.prepare(`
+        SELECT entrust_date FROM projects
+        WHERE deleted_at IS NULL AND is_bad_debt=0 AND status IN ('已完结','已终止')
+      `).all();
+      // 本年完结：有年份筛选时按筛选年份，否则取当前年份
+      const yNow = q.year || String(new Date().getFullYear());
+      result.yearArchived = allArchived.filter((r) => String(r.entrust_date || '').slice(0, 4) === yNow).length;
+      result.historyArchived = allArchived.length;
+    }
+    return result;
   });
 
   // ---------- 看板（FR-PRJ-02 / AC-4.5）；支持按项目类别切换 + 年份/来源/缺资料筛选；隐藏终态项目 ----------

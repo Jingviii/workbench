@@ -56,6 +56,7 @@ export async function load(params) {
   if (q.alert) usp.set('alert', q.alert);
   if (q.year) usp.set('year', q.year);
   if (q.toarchive) usp.set('toarchive', q.toarchive);
+  if (state.projectView === 'archived') usp.set('archived', '1');
   usp.set('sort', q.sort); usp.set('dir', q.dir);
   state.projects = await api(`/api/projects?${usp}`);
   // 来源筛选项：从后端取已用到的类别与名称
@@ -89,10 +90,13 @@ export function render(viewEl) {
   }).length;
 
   // 统计卡：主视图 4 卡 / 完结台账 2 卡（横向：图标 + 数字 + 标签）
+  // 完结台账统计由后端返回，不受列表筛选影响
+  const yearArchived = state.projects.yearArchived || 0;
+  const historyArchived = state.projects.historyArchived || 0;
   const statBar = isArchived ? `
     <div class="wk-stat-row" style="margin-bottom:12px">
-      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num" style="color:var(--green)">${items.filter((p) => String(p.entrust_date || p.deadline_date || '').slice(0, 4) === yNow).length}<small> 个</small></div><div class="wk-stat-lbl">本年完结项目</div></div></div>
-      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--bg-2);color:var(--text-2)">${icon('file')}</span><div><div class="wk-stat-num">${items.length}<small> 个</small></div><div class="wk-stat-lbl">历史完结项目</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num" style="color:var(--green)">${yearArchived}<small> 个</small></div><div class="wk-stat-lbl">本年完结项目</div></div></div>
+      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--bg-2);color:var(--text-2)">${icon('file')}</span><div><div class="wk-stat-num">${historyArchived}<small> 个</small></div><div class="wk-stat-lbl">历史完结项目</div></div></div>
     </div>` : `
     <div class="wk-stat-row" style="margin-bottom:12px">
       <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('doc')}</span><div><div class="wk-stat-num" style="color:var(--primary-dark)">${activeCount}<small> 个</small></div><div class="wk-stat-lbl">在办项目</div></div></div>
@@ -172,7 +176,7 @@ export function render(viewEl) {
     const v = b.dataset.pv;
     if (v === 'archive') { state.projectView = 'archived'; q.view = 'list'; }
     else { state.projectView = 'main'; q.view = v; }
-    refresh();
+    reload();
   }));
   // 刷新按钮：复位筛选并重载
   const rfBtn = viewEl.querySelector('[data-prj-refresh]');
