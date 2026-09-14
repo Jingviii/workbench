@@ -12,7 +12,7 @@ let checkpointTimer = null;
 
 // 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
 // 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
-const LATEST_VERSION = 24;
+const LATEST_VERSION = 25;
 
 function dbPath() {
   return path.join(config.dataDir(), 'app.db');
