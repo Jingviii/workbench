@@ -47,12 +47,6 @@ function stageCategory(projectType, isLead) {
   return map.custom;
 }
 
-/** 项目类型对应的资料模板 */
-function docTemplate(db, projectType) {
-  return db.prepare(`SELECT value FROM dict_items
-                     WHERE category='doc_tpl' AND parent=? ORDER BY sort_order`).all(projectType);
-}
-
 /**
  * 按项目类别阶段模板生成阶段并排期（PRD 5.2 / 附录 A，AC-3.3 关联）
  * 委托时间 + 时限 -> 按权重分配 plan_date；缺任一则 plan_date 为空
@@ -78,17 +72,6 @@ function generateStages(db, projectId, entrustDate, deadlineDays, projectType, i
     out.push({ id: Number(r.lastInsertRowid), name: s.value, seq: i + 1, plan_date: plan });
   });
   return out;
-}
-
-/** 套用资料模板（FR-DOC-03 / AC-5.1） */
-function applyDocTemplate(db, projectId, projectType) {
-  const tpl = docTemplate(db, projectType);
-  if (tpl.length === 0) return 0;
-  const ins = db.prepare(`INSERT INTO doc_items(project_id,name,is_required,sort_order)
-                          VALUES(?,?,1,?)`);
-  const tx = db.transaction(() => tpl.forEach((t, i) => ins.run(projectId, t.value, i)));
-  tx();
-  return tpl.length;
 }
 
 /** 派生字段（PRD 5.1）：核减额/核减率/单方造价/剩余天数 */
@@ -134,9 +117,7 @@ module.exports = {
   STAGE_CATEGORIES,
   STAGE_CATEGORIES_NONLEAD,
   stageCategory,
-  docTemplate,
   generateStages,
-  applyDocTemplate,
   derived,
   handlerSummary,
   stageName,

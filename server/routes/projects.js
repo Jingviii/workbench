@@ -301,15 +301,6 @@ const routes = async (app) => {
         b.status || '待接收', b.is_lead ? 1 : 0, b.is_bad_debt ? 1 : 0,
         b.source_category || null, (b.source || '').trim() || null, b.remark || null, now, now);
 
-      // 按项目类型套默认资料清单（2d：预算类→doc_tpl_budget，结算类→doc_tpl_settle，其余不放）
-      const tname = String(b.project_type || '');
-      const tplCat = tname.includes('预算') ? 'doc_tpl_budget'
-        : (tname.includes('结算') ? 'doc_tpl_settle' : null);
-      if (tplCat) {
-        const tpl = app.db.prepare(`SELECT value FROM dict_items WHERE category=? ORDER BY sort_order`).all(tplCat);
-        const insDoc = app.db.prepare(`INSERT INTO doc_items(project_id,name,is_required,received,sort_order) VALUES(?,?,1,0,?)`);
-        tpl.forEach((t, i) => insDoc.run(Number(r.lastInsertRowid), t.value, i));
-      }
       const pid = Number(r.lastInsertRowid);
       // 按项目类别自动生成阶段并排期（区分主办/非主办）
       const stages = svc.generateStages(app.db, pid, b.entrust_date || null, days, b.project_type, b.is_lead ? 1 : 0);
@@ -323,8 +314,6 @@ const routes = async (app) => {
         app.db.prepare(`UPDATE stages SET status='已完成', actual_date=COALESCE(actual_date,?) WHERE project_id=?`).run(d.today(), pid);
         app.db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(stages[stages.length - 1].id, pid);
       }
-      // 可选套用资料模板
-      if (b.apply_doc_template) svc.applyDocTemplate(app.db, pid, b.project_type);
       activity.log(app.db, pid, 'create', '新建项目');
       return pid;
     })();

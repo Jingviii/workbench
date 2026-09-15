@@ -5,7 +5,6 @@
 
 const d = require('../lib/date.js');
 const m = require('../lib/money.js');
-const svc = require('../lib/projectService.js');
 const filesLib = require('../lib/files.js');
 const activity = require('../lib/activity.js');
 
@@ -48,15 +47,6 @@ const routes = async (app) => {
     const id = Number(req.params.id);
     app.db.prepare(`DELETE FROM doc_items WHERE id=?`).run(id);
     return { ok: true };
-  });
-
-  // 套用资料模板（FR-DOC-03 / AC-5.1）
-  app.post('/api/projects/:id/docs/apply-template', async (req, reply) => {
-    const id = Number(req.params.id);
-    const p = app.db.prepare(`SELECT * FROM projects WHERE id=?`).get(id);
-    if (!p || p.deleted_at) return reply.code(404).send({ error: '项目不存在' });
-    const n = svc.applyDocTemplate(app.db, id, p.project_type);
-    return { ok: true, applied: n };
   });
 
   // 缺件汇总（FR-DOC-05）

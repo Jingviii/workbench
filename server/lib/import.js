@@ -412,13 +412,11 @@ function doImport(db, { rows, subSheets, duplicateStrategy = 'skip', addNewDicts
         db.prepare(`UPDATE stages SET status='已完成' WHERE project_id=? AND seq < ? AND status <> '已完成'`).run(pid, cutoffSeq);
       }
 
-      // 资料：子表提供否则套模板
+      // 资料：子表提供则导入，否则不自动生成
       const docRows = (subSheets.docs || []).filter((s) => matches(s, b));
       if (docRows.length) {
         const insD = db.prepare(`INSERT INTO doc_items(project_id,name,is_required,sort_order) VALUES(?,?,?,?)`);
         docRows.forEach((s, i) => insD.run(pid, s['资料名称'], (s['必需'] === '否' || s['必需'] === '0') ? 0 : 1, i));
-      } else if (b.project_type) {
-        svc.applyDocTemplate(db, pid, b.project_type);
       }
 
       // 联系人 / 经办

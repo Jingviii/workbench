@@ -213,29 +213,26 @@ test('AC-6.16/R14 标记坏账：项目自身金额不变，列表可筛', async
   await app.close();
 });
 
-test('AC-5.1 套用资料模板 + 新建自动放入默认资料（2d）', async () => {
+test('新建项目不自动放入资料，由用户自行添加', async () => {
   const { app, cookie } = await setup();
-  // 新建结算审核项目：自动按 doc_tpl_settle 放入 11 项默认资料
+  // 新建结算审核项目：不再自动放入默认资料
   const id = await createProject(app, cookie, { name: '结算项目', project_type: '结算审核' });
   let det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
-  assert.strictEqual(det.json().docItems.length, 11, '结算类自动放入 11 项默认资料');
-  assert.ok(det.json().docItems.some((d) => d.name === '结算送审光盘'), '含结算送审光盘');
+  assert.strictEqual(det.json().docItems.length, 0, '新建项目资料清单为空');
 
-  // 套用 doc_tpl 模板继续追加
-  app.db.prepare(`INSERT INTO dict_items(category,value,parent,sort_order,created_at) VALUES('doc_tpl','送审结算书','结算审核',0,'2026-09-01 00:00:00')`).run();
-  app.db.prepare(`INSERT INTO dict_items(category,value,parent,sort_order,created_at) VALUES('doc_tpl','竣工图纸','结算审核',1,'2026-09-01 00:00:00')`).run();
-  const r = await app.inject({ method: 'POST', url: `/api/projects/${id}/docs/apply-template`, headers: { cookie } });
-  assert.strictEqual(r.json().applied, 2);
+  // 手动添加资料
+  await app.inject({ method: 'POST', url: `/api/projects/${id}/docs`, headers: { cookie }, payload: { name: '施工图', is_required: true } });
   det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
-  assert.strictEqual(det.json().docItems.length, 13, '追加后共 13 项');
+  assert.strictEqual(det.json().docItems.length, 1, '手动添加后有 1 项');
+  assert.strictEqual(det.json().docItems[0].name, '施工图');
 
-  // 预算类只自动放施工图 1 项；其他类型留空
+  // 预算类、其他类型也都不自动放资料
   const b = await createProject(app, cookie, { name: '预算项目', project_type: '预算编制' });
   const detB = await app.inject({ method: 'GET', url: `/api/projects/${b}`, headers: { cookie } });
-  assert.strictEqual(detB.json().docItems.length, 1, '预算类默认只有施工图');
+  assert.strictEqual(detB.json().docItems.length, 0, '预算类不自动放资料');
   const o = await createProject(app, cookie, { name: '其他类型项目', project_type: '全过程咨询' });
   const detO = await app.inject({ method: 'GET', url: `/api/projects/${o}`, headers: { cookie } });
-  assert.strictEqual(detO.json().docItems.length, 0, '其他类型默认不放资料');
+  assert.strictEqual(detO.json().docItems.length, 0, '其他类型不自动放资料');
   await app.close();
 });
 

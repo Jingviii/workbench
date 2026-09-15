@@ -65,19 +65,6 @@ const DEFAULT_DICT = [
   ['stage_tpl_custom', '初稿', 25],
   ['stage_tpl_custom', '调整稿', 20],
   ['stage_tpl_custom', '完成', 20],
-  // 默认资料模板（按类型关键字匹配：含"预算"用 budget，含"结算"用 settle，其余不放）
-  ['doc_tpl_budget', '施工图'],
-  ['doc_tpl_settle', '施工图'],
-  ['doc_tpl_settle', '竣工图'],
-  ['doc_tpl_settle', '合同'],
-  ['doc_tpl_settle', '变更签证'],
-  ['doc_tpl_settle', '开竣工报告'],
-  ['doc_tpl_settle', '运距卡'],
-  ['doc_tpl_settle', '会议纪要'],
-  ['doc_tpl_settle', '结算书'],
-  ['doc_tpl_settle', '计算式'],
-  ['doc_tpl_settle', '计价文件'],
-  ['doc_tpl_settle', '结算送审光盘'],
   // 资料「快速添加」常用字段（资料清单页勾选快捷添加，可在字典里自定义增减）
   ['doc_quick', '施工图'],
   ['doc_quick', '竣工图'],
@@ -231,7 +218,7 @@ function seedDemo(db) {
 
     // —— 2026 年（15 条，进行中/超期/临期/缺资料）——
     { n: '人民医院综合楼结算审核', t: '结算审核', r: '高新区', c: '市人民医院', sc: '公司', s: '市人民医院基建科', e: '2026-01-08', days: 30, sub: 5800, aud: 5120, area: 32000, st: '进行中', lead: 1, remark: '超期项目，催办中', notes: NOTE_FULL, selfFee: 25.6, selfPays: [{ d: '2026-02-01', amt: 25.6, method: '对公转账', remark: '全额结清' }], fees: [{ name: '外聘专家咨询（王工）', mode: 'fixed', amt: 3, due: '2026-03-01', remark: '结算疑难问题咨询', pays: [{ d: '2026-02-15', amt: 1.5, method: '微信', remark: '预付一半' }] }], handlers: [{ major: '土建', name: '李工', amt: 0.8, remark: '主体部分' }, { major: '安装', name: '陈工', amt: 0.6, remark: '机电部分' }], contacts: [{ name: '张科长', unit: '市人民医院', role: '甲方对接', phone: '13800000001', wechat: 'zhangke', email: 'zk@yy.com' }], corr: [{ d: '2026-02-10', dir: '收文', ch: '微信', cp: '张科长', sum: '送来变更签证扫描件', reply: 1 }, { d: '2026-02-20', dir: '发文', ch: '邮件', cp: '张科长', sum: '初稿已发出，请审核', reply: 0 }], attachments: [{ file: '结算书.pdf', cat: '报告' }, { file: '施工图-建筑.zip', cat: '图纸' }], docReceived: { '施工图': 1, '竣工图': 1, '合同': 1, '结算书': 1 }, stageRemarks: { '初稿': '核减额偏大，需再核实土方量' } },
-    { n: '市政道路工程预算编制', t: '预算编制', r: '经开区', c: '城投集团', sc: '其他', s: '城投集团工程部', e: '2026-03-01', days: 6, sub: null, aud: null, area: null, st: '进行中', lead: 1, remark: '临期，资料未齐', notes: NOTE_SIMPLE, contacts: [{ name: '王主任', unit: '城投集团', role: '甲方对接', phone: '13800000002' }], docReceived: { '施工图': 1 } },
+    { n: '市政道路工程预算编制', t: '预算编制', r: '经开区', c: '城投集团', sc: '其他', s: '城投集团工程部', e: '2026-03-01', days: 6, sub: null, aud: null, area: null, st: '进行中', lead: 1, remark: '临期，资料未齐', notes: NOTE_SIMPLE, contacts: [{ name: '王主任', unit: '城投集团', role: '甲方对接', phone: '13800000002' }], docReceived: { '施工图': 1, '合同': 0 } },
     { n: '学校教学楼结算编制', t: '结算编制', r: '城东片区', c: '教育局', sc: '其他', s: '教育局基建办', e: '2026-03-10', days: 25, sub: 4500, aud: 4380, area: 15000, st: '进行中', lead: 1, notes: NOTE_SIMPLE, selfFee: 21.9, contacts: [{ name: '刘老师', unit: '教育局', role: '经办人', phone: '13800000003' }] },
     { n: '商业综合体预算审核', t: '预算审核', r: '高新区', c: '某置业公司', sc: '公司', s: '某置业公司成本部', e: '2026-03-15', days: 30, sub: 12000, aud: 10800, area: 60000, st: '进行中', lead: 1, selfFee: 54, selfPays: [{ d: '2026-04-01', amt: 30, method: '对公转账', remark: '首款' }] },
     { n: '高新区厂房结算审核', t: '结算审核', r: '高新区', c: '产业园投资公司', sc: '公司', s: '产业园投资公司', e: '2026-03-22', days: 35, sub: 6200, aud: 5800, area: 35000, st: '进行中', lead: 1, selfFee: 29 },
@@ -300,18 +287,12 @@ function seedDemo(db) {
       const curId = applyProgress(pid, stages, s.st, s.stageRemarks);
       if (curId) db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(curId, pid);
 
-      // 资料清单：按类型套默认模板，再按 docReceived 标记已收/缺资料
-      const tname = String(s.t || '');
-      const tplCat = tname.includes('预算') ? 'doc_tpl_budget' : (tname.includes('结算') ? 'doc_tpl_settle' : null);
-      if (tplCat) {
-        const tpl = db.prepare(`SELECT value FROM dict_items WHERE category=? ORDER BY sort_order`).all(tplCat);
-        tpl.forEach((t, i) => insDoc.run(pid, t.value, i));
-        const docRows = db.prepare(`SELECT id,name FROM doc_items WHERE project_id=?`).all(pid);
-        const got = s.docReceived || {};
-        docRows.forEach((dr) => {
-          if (got[dr.name]) updDoc.run(entrust, s.c, dr.id);
-        });
-      }
+      // 资料清单：按示例数据 docReceived 直接生成（key=资料名，value=1已收/0缺资料）
+      const got = s.docReceived || {};
+      Object.entries(got).forEach(([name, received], i) => {
+        const r = insDoc.run(pid, name, i);
+        if (received) updDoc.run(entrust, s.c, Number(r.lastInsertRowid));
+      });
 
       // 本人收费（万元） + 其收款流水
       const selfId = svc.ensureSelfFee(db, pid);
