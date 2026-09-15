@@ -959,20 +959,35 @@
 .link-folder-del{background:none;border:none;cursor:pointer;opacity:0;font-size:16px;color:var(--red);padding:0 4px;flex-shrink:0;transition:opacity .12s}
 .link-folder:hover .link-folder-del{opacity:1}
 
-.link-main{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;min-height:560px}
-.link-main-head{margin-bottom:14px}
-.link-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
-.link-card{border:1px solid var(--border-hair);border-radius:12px;padding:14px;background:var(--card-2);display:flex;flex-direction:column;gap:10px;transition:all .12s}
-.link-card:hover{border-color:var(--primary);transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.05)}
-.link-card-main{display:flex;align-items:center;gap:11px;text-decoration:none;color:inherit}
-.link-ic{width:40px;height:40px;border-radius:11px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:800;flex-shrink:0;font-size:16px}
-.link-card-body{flex:1;min-width:0}
-.link-name{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.link-url{font-size:12px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
-.link-actions{display:flex;gap:6px;justify-content:flex-end;padding-top:8px;border-top:1px dashed var(--border-hair)}
+.link-main{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:8px;min-height:560px}
+.link-main-head{padding:10px 12px 8px}
+.link-grid{display:flex;flex-direction:column}
+.link-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;transition:background .12s;border-bottom:1px solid var(--border-hair)}
+.link-row:last-child{border-bottom:none}
+.link-row:hover{background:var(--card-hover)}
+.link-row.selected{background:var(--primary-soft)}
+.link-check{flex-shrink:0;display:flex;align-items:center;cursor:pointer;padding:2px}
+.link-check input{width:16px;height:16px;cursor:pointer;accent-color:var(--primary)}
+.link-batch-bar{display:flex;align-items:center;gap:12px;padding:8px 12px;border-bottom:1px solid var(--border-hair);margin:0 4px}
+.link-check-all{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:600;color:var(--text-2)}
+.link-check-all input{width:16px;height:16px;cursor:pointer;accent-color:var(--primary)}
+.link-batch-actions{display:none;align-items:center;gap:10px;margin-left:auto}
+.link-batch-actions.show{display:flex}
+.link-batch-count{font-size:12px;color:var(--text-3);white-space:nowrap}
+.link-move-select{height:28px;padding:0 8px;font-size:12px;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer}
+.link-row-main{display:flex;align-items:center;gap:11px;text-decoration:none;color:inherit;flex:1;min-width:0}
+.link-ic{width:34px;height:34px;border-radius:9px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:800;flex-shrink:0;font-size:14px;overflow:hidden}
+.link-ic img{width:100%;height:100%;object-fit:cover;border-radius:9px}
+.link-ic span{display:none}
+.link-row-body{flex:1;min-width:0}
+.link-name{font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.link-url{font-size:11.5px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.link-folder-tag{flex-shrink:0;font-size:11px;color:var(--text-3);background:var(--gray-bg);padding:2px 8px;border-radius:6px;white-space:nowrap}
+.link-actions{display:flex;gap:6px;flex-shrink:0;opacity:.5;transition:opacity .12s}
+.link-row:hover .link-actions{opacity:1}
 .link-form{display:flex;flex-direction:column;gap:10px}
 .link-form label{font-size:13px;font-weight:600}
-@media(max-width:900px){.link-layout{grid-template-columns:1fr}.link-folders-col{position:static;max-height:none;flex-direction:row;flex-wrap:wrap}}
+@media(max-width:900px){.link-layout{grid-template-columns:1fr}.link-folders-col{position:static;max-height:none;flex-direction:row;flex-wrap:wrap}.link-actions{opacity:1}}
 
 /* =========================================================================
    冲突消解区（必须放在最后）

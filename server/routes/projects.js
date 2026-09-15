@@ -69,9 +69,14 @@ const routes = async (app) => {
     if (q.missing === '1') {
       where.push(`p.id IN (SELECT project_id FROM doc_items WHERE is_required=1 AND received=0)`);
     }
-    // 超期预警下拉（全部/7天及7天内/已超期）；尊重"初稿已完成"业务规则
+    // 超期预警：
+    // - 有初稿节点：初稿已完成 → 不算超期；初稿未完成且过了应完成日 → 超期
+    // - 无初稿节点：所有阶段完成 → 不算超期；有未完成阶段且过了应完成日 → 超期
     if (q.alert === '7d' || q.alert === 'overdue') {
-      const notDone = `NOT EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.name='初稿' AND st.status='已完成')`;
+      const hasChugao = `EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.name='初稿')`;
+      const chugaoDone = `EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.name='初稿' AND st.status='已完成')`;
+      const hasUnfinished = `EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.status != '已完成')`;
+      const notDone = `((${hasChugao} AND NOT ${chugaoDone}) OR (NOT ${hasChugao} AND ${hasUnfinished}))`;
       if (q.alert === '7d') {
         where.push(`p.deadline_date IS NOT NULL AND p.deadline_date >= ? AND p.deadline_date <= ? AND ${notDone}`);
         params.push(d.today(), d.addDays(d.today(), 7));
@@ -169,7 +174,10 @@ const routes = async (app) => {
     if (names.length) { where.push(`p.source IN (${names.map(() => '?').join(',')})`); params.push(...names); }
     if (q.missing === '1') where.push(`p.id IN (SELECT project_id FROM doc_items WHERE is_required=1 AND received=0)`);
     if (q.alert === '7d' || q.alert === 'overdue') {
-      const notDone = `NOT EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.name='初稿' AND st.status='已完成')`;
+      const hasChugao = `EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.name='初稿')`;
+      const chugaoDone = `EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.name='初稿' AND st.status='已完成')`;
+      const hasUnfinished = `EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.status != '已完成')`;
+      const notDone = `((${hasChugao} AND NOT ${chugaoDone}) OR (NOT ${hasChugao} AND ${hasUnfinished}))`;
       if (q.alert === '7d') {
         where.push(`p.deadline_date IS NOT NULL AND p.deadline_date >= ? AND p.deadline_date <= ? AND ${notDone}`);
         params.push(d.today(), d.addDays(d.today(), 7));
@@ -302,8 +310,8 @@ const routes = async (app) => {
         b.source_category || null, (b.source || '').trim() || null, b.remark || null, now, now);
 
       const pid = Number(r.lastInsertRowid);
-      // 按项目类别自动生成阶段并排期（区分主办/非主办）
-      const stages = svc.generateStages(app.db, pid, b.entrust_date || null, days, b.project_type, b.is_lead ? 1 : 0);
+      // 按项目类别自动生成阶段并排期（区分主办/非主办）；应完成日期 = 初稿计划日期
+      const stages = svc.generateStages(app.db, pid, b.entrust_date || null, days, b.project_type, b.is_lead ? 1 : 0, deadline);
       if (stages.length) {
         app.db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(stages[0].id, pid);
       }
@@ -402,6 +410,11 @@ const routes = async (app) => {
       WHERE id=?`).run(next.code, next.name, next.project_type, next.report_no, next.region, next.client_unit, next.build_unit,
         next.construct_unit, next.entrust_date, next.deadline_days, next.deadline_date, next.submit_cents, next.audit_cents,
         next.area_m2, next.status, next.is_lead, next.source_category, next.source, next.remark, next.notes, now, id);
+    // 应完成日期与初稿计划日期双向同步：改了应完成日期 → 同步初稿的 plan_date
+    if (b.deadline_date !== undefined) {
+      app.db.prepare(`UPDATE stages SET plan_date=? WHERE project_id=? AND name='初稿'`)
+        .run(next.deadline_date, id);
+    }
     activity.log(app.db, id, 'edit', '编辑项目');
     return { ok: true };
   });

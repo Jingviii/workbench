@@ -232,17 +232,32 @@ test('超期预警：7天内与已超期筛选及首页计数（初稿已完成�
   await mkProject(app, cookie, { name: '超期项目', project_type: '结算审核', deadline_date: d.addDays(today, -2), status: '进行中' });
   await mkProject(app, cookie, { name: '近到期项目', project_type: '结算审核', deadline_date: d.addDays(today, 3), status: '进行中' });
   await mkProject(app, cookie, { name: '远期项目', project_type: '结算审核', deadline_date: d.addDays(today, 10), status: '进行中' });
-  // 超期但初稿已完成 → 不算预警
-  const doneId = await mkProject(app, cookie, { name: '超期但初稿done', project_type: '结算审核', deadline_date: d.addDays(today, -2), status: '进行中' });
+  // 超期但初稿已完成 → 不算预警（即使完成日晚于应完成日也不算）
+  const doneId = await mkProject(app, cookie, { name: '超期但初稿已完成', project_type: '结算审核', deadline_date: d.addDays(today, -2), status: '进行中' });
   const det = await app.inject({ method: 'GET', url: `/api/projects/${doneId}`, headers: H(cookie) });
   const chugao = det.json().stages.find((s) => s.name === '初稿');
-  await app.inject({ method: 'PATCH', url: `/api/stages/${chugao.id}`, headers: H(cookie), payload: { status: '已完成' } });
+  await app.inject({ method: 'PATCH', url: `/api/stages/${chugao.id}`, headers: H(cookie), payload: { status: '已完成', actual_date: today } });
+
+  // 无初稿节点、过了应完成日、但所有阶段已完成 → 不算超期
+  const noChugaoId = await mkProject(app, cookie, { name: '无初稿但全完成', project_type: '结算审核', deadline_date: d.addDays(today, -2), status: '进行中' });
+  const noChugaoDet = await app.inject({ method: 'GET', url: `/api/projects/${noChugaoId}`, headers: H(cookie) });
+  const noChugaoStages = noChugaoDet.json().stages;
+  const noChugao = noChugaoStages.find((s) => s.name === '初稿');
+  // 先把所有非初稿阶段标记完成
+  for (const s of noChugaoStages) {
+    if (s.name !== '初稿') {
+      await app.inject({ method: 'PATCH', url: `/api/stages/${s.id}`, headers: H(cookie), payload: { status: '已完成', actual_date: d.addDays(today, -3) } });
+    }
+  }
+  // 再删除初稿节点
+  await app.inject({ method: 'DELETE', url: `/api/stages/${noChugao.id}`, headers: H(cookie) });
 
   const overdue = await app.inject({ method: 'GET', url: '/api/projects?alert=overdue', headers: H(cookie) });
   const onames = overdue.json().items.map((x) => x.name);
   assert.ok(onames.includes('超期项目'), '已超期筛选应含超期项目');
   assert.ok(!onames.includes('近到期项目'), '已超期不含近到期');
-  assert.ok(!onames.includes('超期但初稿done'), '初稿已完成的超期项目不算已超期');
+  assert.ok(!onames.includes('超期但初稿已完成'), '初稿已完成的不算已超期');
+  assert.ok(!onames.includes('无初稿但全完成'), '无初稿但全部阶段完成不算已超期');
 
   const due7 = await app.inject({ method: 'GET', url: '/api/projects?alert=7d', headers: H(cookie) });
   const dnames = due7.json().items.map((x) => x.name);
@@ -251,7 +266,7 @@ test('超期预警：7天内与已超期筛选及首页计数（初稿已完成�
 
   const summary = await app.inject({ method: 'GET', url: '/api/home/summary', headers: H(cookie) });
   const st = summary.json().stats;
-  assert.strictEqual(st.alert_overdue, 1, '已超期=1（exclude初稿done）');
+  assert.strictEqual(st.alert_overdue, 1, '已超期=1（exclude初稿已完成、无初稿全完成）');
   assert.strictEqual(st.alert_due7, 1, '7天内=1');
   await app.close();
 });

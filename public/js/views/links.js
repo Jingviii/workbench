@@ -12,6 +12,7 @@ const refresh = () => window.__zj && window.__zj.refreshAll();
 
 let linkFolder = 'all'; // 'all' 或 文件夹 id
 let linkQ = '';
+let selectedLinks = new Set();
 
 export async function load() {
   const [f, l] = await Promise.all([
@@ -40,20 +41,31 @@ function gridHtml(filtered) {
     const curFolder = linkFolder === 'all' ? null : (state.linkFolders || []).find((f) => f.id === Number(linkFolder));
     return `<div class="lif-empty"><b>暂无书签</b>${curFolder ? '此文件夹为空' : '点击「新增书签」开始'}</div>`;
   }
-  return filtered.map((l) => `
-    <div class="link-card" data-link-id="${l.id}">
-      <a class="link-card-main" href="${esc(l.url)}" target="_blank">
-        <div class="link-ic">${esc((l.icon || l.name || '?').slice(0, 1).toUpperCase())}</div>
-        <div class="link-card-body">
+  const folders = state.linkFolders || [];
+  return filtered.map((l) => {
+    const f = folders.find((x) => x.id === l.folder_id);
+    const host = (() => { try { return new URL(l.url).hostname.replace(/^www\./, ''); } catch { return l.url; } })();
+    const favicon = `https://favicon.im/${encodeURIComponent(host)}`;
+    const checked = selectedLinks.has(l.id) ? 'checked' : '';
+    return `
+    <div class="link-row ${selectedLinks.has(l.id) ? 'selected' : ''}" data-link-id="${l.id}">
+      <label class="link-check" onclick="event.stopPropagation()">
+        <input type="checkbox" data-link-check="${l.id}" ${checked}>
+      </label>
+      <a class="link-row-main" href="${esc(l.url)}" target="_blank" rel="noopener">
+        <div class="link-ic"><img src="${favicon}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><span>${esc((l.icon || l.name || '?').slice(0, 1).toUpperCase())}</span></div>
+        <div class="link-row-body">
           <div class="link-name">${esc(l.name || '未命名')}</div>
-          <div class="link-url">${esc(l.url || '')}</div>
+          <div class="link-url">${esc(host)}</div>
         </div>
+        ${f ? `<span class="link-folder-tag">${esc(f.name)}</span>` : ''}
       </a>
       <div class="link-actions">
-        <button class="btn btn-xs" data-edit-link="${l.id}">编辑</button>
-        <button class="btn btn-xs btn-danger" data-del-link="${l.id}">删除</button>
+        <button class="btn btn-xs" data-edit-link="${l.id}" title="编辑">编辑</button>
+        <button class="btn btn-xs btn-danger" data-del-link="${l.id}" title="删除">删除</button>
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 
 function render() {
@@ -62,6 +74,8 @@ function render() {
   const folders = state.linkFolders || [];
   const links = state.links || [];
   const filtered = getFiltered();
+  const allChecked = filtered.length > 0 && filtered.every((l) => selectedLinks.has(l.id));
+  const selCount = selectedLinks.size;
 
   viewEl.innerHTML = `
     <div class="kb-head">
@@ -103,6 +117,22 @@ function render() {
             ${linkQ ? `<button class="kb-search-clear" id="linkSearchClear" title="清空">×</button>` : ''}
           </div>
         </div>
+        ${filtered.length ? `
+        <div class="link-batch-bar">
+          <label class="link-check-all">
+            <input type="checkbox" id="linkCheckAll" ${allChecked ? 'checked' : ''}>
+            <span>全选</span>
+          </label>
+          <div class="link-batch-actions ${selCount ? 'show' : ''}">
+            <span class="link-batch-count">已选 ${selCount} 项</span>
+            <select class="input link-move-select" id="linkMoveSelect" style="width:auto">
+              <option value="">移动到…</option>
+              <option value="none">未分类</option>
+              ${folders.map((f) => `<option value="${f.id}">${esc(f.name)}</option>`).join('')}
+            </select>
+            <button class="btn btn-xs btn-danger" id="linkBatchDel">批量删除</button>
+          </div>
+        </div>` : ''}
         <div class="link-grid">
           ${gridHtml(filtered)}
         </div>
@@ -127,7 +157,33 @@ function renderGrid() {
       box.appendChild(b);
     }
   }
-  // 重新绑定书签操作
+  updateBatchBar();
+  bindLinkActions();
+}
+
+function updateBatchBar() {
+  const filtered = getFiltered();
+  const allChecked = filtered.length > 0 && filtered.every((l) => selectedLinks.has(l.id));
+  const selCount = selectedLinks.size;
+  const cb = document.getElementById('linkCheckAll');
+  if (cb) cb.checked = allChecked;
+  const actions = document.querySelector('.link-batch-actions');
+  if (actions) actions.classList.toggle('show', selCount > 0);
+  const cnt = document.querySelector('.link-batch-count');
+  if (cnt) cnt.textContent = `已选 ${selCount} 项`;
+}
+
+function bindLinkActions() {
+  const grid = document.querySelector('.link-grid');
+  if (!grid) return;
+  grid.querySelectorAll('[data-link-check]').forEach((cb) => cb.addEventListener('change', (e) => {
+    const id = Number(cb.dataset.linkCheck);
+    if (cb.checked) selectedLinks.add(id);
+    else selectedLinks.delete(id);
+    const row = cb.closest('.link-row');
+    if (row) row.classList.toggle('selected', cb.checked);
+    updateBatchBar();
+  }));
   grid.querySelectorAll('[data-edit-link]').forEach((btn) => btn.addEventListener('click', (e) => {
     e.stopPropagation();
     const id = Number(btn.dataset.editLink);
@@ -139,6 +195,7 @@ function renderGrid() {
     const ok = await confirmDialog({ title: '确认删除？', message: '将删除该书签，删除后不可恢复。', okText: '删除' });
     if (!ok) return;
     await api(`/api/links/${id}`, { method: 'DELETE' });
+    selectedLinks.delete(id);
     await reload();
   }));
 }
@@ -148,7 +205,9 @@ function bind() {
   if (!v) return;
   v.querySelectorAll('[data-folder]').forEach((f) => f.addEventListener('click', (e) => {
     if (e.target.classList.contains('link-folder-del')) return;
-    linkFolder = f.dataset.folder; render();
+    linkFolder = f.dataset.folder;
+    selectedLinks.clear();
+    render();
   }));
   const linkSearchInput = v.querySelector('#linkSearch');
   linkSearchInput?.addEventListener('input', (e) => { linkQ = e.target.value; renderGrid(); });
@@ -156,7 +215,41 @@ function bind() {
     if (linkSearchInput) { linkSearchInput.value = ''; linkQ = ''; renderGrid(); linkSearchInput.focus(); }
   });
   v.querySelector('#linkNew')?.addEventListener('click', () => openLinkModal(null));
-  // 书签编辑/删除绑定在 renderGrid 中处理
+  // 书签编辑/删除
+  bindLinkActions();
+  // 全选
+  v.querySelector('#linkCheckAll')?.addEventListener('change', (e) => {
+    const filtered = getFiltered();
+    if (e.target.checked) filtered.forEach((l) => selectedLinks.add(l.id));
+    else filtered.forEach((l) => selectedLinks.delete(l.id));
+    renderGrid();
+  });
+  // 批量删除
+  v.querySelector('#linkBatchDel')?.addEventListener('click', async () => {
+    if (!selectedLinks.size) return;
+    const ok = await confirmDialog({ title: '确认批量删除？', message: `将删除选中的 ${selectedLinks.size} 条书签，删除后不可恢复。`, okText: '删除' });
+    if (!ok) return;
+    const ids = [...selectedLinks];
+    await Promise.all(ids.map((id) => api(`/api/links/${id}`, { method: 'DELETE' })));
+    selectedLinks.clear();
+    toast(`已删除 ${ids.length} 条`);
+    await reload();
+  });
+  // 批量移动
+  v.querySelector('#linkMoveSelect')?.addEventListener('change', async (e) => {
+    const val = e.target.value;
+    if (!val || !selectedLinks.size) { e.target.value = ''; return; }
+    const folder_id = val === 'none' ? null : Number(val);
+    const folderName = val === 'none' ? '未分类' : ((state.linkFolders || []).find((f) => f.id === folder_id)?.name || '');
+    const ok = await confirmDialog({ title: '确认移动？', message: `将选中的 ${selectedLinks.size} 条书签移动到「${folderName}」。`, okText: '移动' });
+    if (!ok) { e.target.value = ''; return; }
+    const ids = [...selectedLinks];
+    await Promise.all(ids.map((id) => api(`/api/links/${id}`, { method: 'PUT', body: { folder_id } })));
+    selectedLinks.clear();
+    toast(`已移动 ${ids.length} 条到「${folderName}」`);
+    e.target.value = '';
+    await reload();
+  });
   // 文件夹
   v.querySelector('#linkNewFolder')?.addEventListener('click', async () => {
     const name = await promptDialog({ title: '新建文件夹', label: '文件夹名称', placeholder: '如：常用工具' });

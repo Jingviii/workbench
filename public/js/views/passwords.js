@@ -67,7 +67,9 @@ function render() {
         <div class="kb-head-tit">密码管理</div>
         <div class="kb-head-sub">集中管理账号密码 · 分类分组 · 一键复制</div>
       </div>
-      <button class="btn btn-primary btn-sm" id="pwNew">${icon('plus', { size: 15, stroke: 2 })}新增密码</button>
+      <div class="kb-head-actions">
+        <button class="btn btn-primary btn-sm" id="pwNew">${icon('plus', { size: 15, stroke: 2 })}新增密码</button>
+      </div>
     </div>
     <div class="kb-catbar">
       ${['全部', ...cats].map((c) => `<span class="kb-chip ${pwCat === c ? 'on' : ''}" data-pw-cat="${esc(c)}">${esc(c)}</span>`).join('')}

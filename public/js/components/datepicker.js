@@ -80,7 +80,10 @@ export function attachDatepicker(input, _opts = {}) {
         <button type="button" class="dp-nav" data-dir="1"></button>
       </div>
       <div class="dp-body"></div>
-      <div class="dp-foot"><button type="button" class="btn btn-sm dp-today"></button></div>`;
+      <div class="dp-foot">
+        <button type="button" class="btn btn-sm dp-clear">清空</button>
+        <button type="button" class="btn btn-sm dp-today"></button>
+      </div>`;
     document.body.appendChild(root);
     active = { input, root };
     root.querySelector('.dp-nav[data-dir="-1"]').textContent = '‹';
@@ -92,6 +95,15 @@ export function attachDatepicker(input, _opts = {}) {
       if (mode !== 'day') { mode = 'day'; }
       else pick(todayLocal());
       render();
+    });
+    const clearBtn = root.querySelector('.dp-clear');
+    if (clearBtn) clearBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      input.value = '';
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      closeActive();
+      try { input.dispatchEvent(new CustomEvent('datechange', { detail: { date: '' }, bubbles: true })); } catch { /* ignore */ }
     });
     root.addEventListener('click', (e) => handleBodyClick(e));
   }

@@ -1749,7 +1749,7 @@ html[data-mode="dark"] .filter-btn { background: var(--secondary); border-color:
 .datepicker-pop .dp-cell.dp-today { font-weight: 800; color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
 .datepicker-pop .dp-cell.dp-selected { background: var(--primary); color: #fff; font-weight: 700; }
 html[data-mode="dark"] .datepicker-pop .dp-cell.dp-selected { color: #fff; }
-.datepicker-pop .dp-foot { margin-top: 10px; display: flex; justify-content: flex-end; }
+.datepicker-pop .dp-foot { margin-top: 10px; display: flex; justify-content: flex-end; gap: 8px; }
 /* 年月快速选择：标题里的年/月为可点按钮 */
 .datepicker-pop .dp-y,
 .datepicker-pop .dp-m {

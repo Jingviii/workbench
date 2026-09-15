@@ -48,26 +48,19 @@ function stageCategory(projectType, isLead) {
 }
 
 /**
- * 按项目类别阶段模板生成阶段并排期（PRD 5.2 / 附录 A，AC-3.3 关联）
- * 委托时间 + 时限 -> 按权重分配 plan_date；缺任一则 plan_date 为空
+ * 按项目类别阶段模板生成阶段并排期
+ * 业务规则：应完成日期 = 「初稿」阶段的计划日期；初稿之后的阶段计划日期留空，由用户自行填写
  * projectType + isLead 决定用哪套阶段字典（主办末节点「报告」、非主办末节点「完成」）
  */
-function generateStages(db, projectId, entrustDate, deadlineDays, projectType, isLead) {
+function generateStages(db, projectId, entrustDate, deadlineDays, projectType, isLead, deadlineDate) {
   const tpl = stageTemplate(db, stageCategory(projectType, !!isLead));
   if (tpl.length === 0) return [];
-  const total = tpl.reduce((a, s) => a + (s.weight || 0), 0);
-  const hasRange = d.isValidDate(entrustDate) && Number.isFinite(Number(deadlineDays));
-  let acc = 0;
   const ins = db.prepare(`INSERT INTO stages(project_id,name,seq,plan_date,status,is_key)
                           VALUES(?,?,?,?,?,?)`);
   const out = [];
   tpl.forEach((s, i) => {
-    acc += s.weight || 0;
-    let plan = null;
-    if (hasRange) {
-      const days = total > 0 ? Math.round(Number(deadlineDays) * acc / total) : 0;
-      plan = d.addDays(entrustDate, days);
-    }
+    // 只有「初稿」阶段设计划日期 = 应完成日期，其余阶段留空（用户自行填写）
+    const plan = s.value === '初稿' && deadlineDate ? deadlineDate : null;
     const r = ins.run(projectId, s.value, i + 1, plan, i === 0 ? '进行中' : '未开始', 1);
     out.push({ id: Number(r.lastInsertRowid), name: s.value, seq: i + 1, plan_date: plan });
   });

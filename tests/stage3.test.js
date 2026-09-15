@@ -49,9 +49,11 @@ test('AC-4.1 委托 2026-09-01 + 时限 15 天 -> 应完成日期 2026-09-16，�
   assert.strictEqual(det.json().stages[0].name, '接收', '首节点为接收');
   const y = new Date().getFullYear();
   assert.ok(new RegExp('^' + y + '-001$').test(p.code), `编号规则 年份-001，实际 ${p.code}`);
-  // 阶段已按权重排期
-  const last = det.json().stages[4];
-  assert.strictEqual(last.plan_date, '2026-09-16', '最后阶段与应完成日对齐');
+  // 阶段排期规则：只有「初稿」的计划日期 = 应完成日期，其余阶段留空
+  const chugao = det.json().stages.find((s) => s.name === '初稿');
+  assert.strictEqual(chugao.plan_date, '2026-09-16', '初稿计划日期与应完成日对齐');
+  const others = det.json().stages.filter((s) => s.name !== '初稿');
+  assert.ok(others.every((s) => s.plan_date === null), '初稿之外的阶段计划日期为空');
   await app.close();
 });
 

@@ -77,15 +77,20 @@ const routes = async (app) => {
       JOIN projects p ON p.id = di.project_id
       WHERE di.is_required=1 AND di.received=0 AND p.deleted_at IS NULL`).get().c;
 
-    // 超期预警（尊重业务规则：初稿已完成不算）与待结算项目
-    const notStageDone = `NOT EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.name='初稿' AND st.status='已完成')`;
+    // 超期预警：
+    // - 有初稿节点：初稿已完成 → 不算超期；初稿未完成且过了应完成日 → 超期
+    // - 无初稿节点：所有阶段完成 → 不算超期；有未完成阶段且过了应完成日 → 超期
+    const hasChugao = `EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.name='初稿')`;
+    const chugaoDone = `EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.name='初稿' AND st.status='已完成')`;
+    const hasUnfinished = `EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.status != '已完成')`;
+    const notDone = `((${hasChugao} AND NOT ${chugaoDone}) OR (NOT ${hasChugao} AND ${hasUnfinished}))`;
     const alertBound = d.addDays(today, 7);
     const alertOverdue = app.db.prepare(
       `SELECT COUNT(*) c FROM projects p WHERE p.deleted_at IS NULL AND p.is_bad_debt=0
-         AND p.deadline_date IS NOT NULL AND p.deadline_date < ? AND ${notStageDone}`).get(today).c;
+         AND p.deadline_date IS NOT NULL AND p.deadline_date < ? AND ${notDone}`).get(today).c;
     const alertDue7 = app.db.prepare(
       `SELECT COUNT(*) c FROM projects p WHERE p.deleted_at IS NULL AND p.is_bad_debt=0
-         AND p.deadline_date IS NOT NULL AND p.deadline_date >= ? AND p.deadline_date <= ? AND ${notStageDone}`)
+         AND p.deadline_date IS NOT NULL AND p.deadline_date >= ? AND p.deadline_date <= ? AND ${notDone}`)
       .get(today, alertBound).c;
     const pendingSettle = app.db.prepare(
       `SELECT COUNT(*) c FROM projects p WHERE p.deleted_at IS NULL AND p.is_bad_debt=0 AND p.status='待结算'`).get().c;

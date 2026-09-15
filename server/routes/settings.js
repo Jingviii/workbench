@@ -96,7 +96,9 @@ const routes = async (app) => {
   // ---------- 字典管理（FR-SET-04，AC-8.1/8.2/8.7/8.8） ----------
   // 锁定的字典项（不可删除）
   const LOCKED_STATUS = ['待存档', '待结算', '已完结', '已终止'];
-  const isLocked = (row) => row.category === 'project_status' && LOCKED_STATUS.includes(row.value);
+  const isLocked = (row) =>
+    (row.category === 'project_status' && LOCKED_STATUS.includes(row.value)) ||
+    (row.category.startsWith('stage_tpl') && row.value === '初稿');
 
   app.get('/api/settings/dict', async () => {
     const rows = app.db.prepare(`SELECT * FROM dict_items ORDER BY category, sort_order, id`).all();
@@ -131,7 +133,10 @@ const routes = async (app) => {
     const row = app.db.prepare(`SELECT * FROM dict_items WHERE id=?`).get(id);
     if (!row) return reply.code(404).send({ error: '字典项不存在' });
     if (isLocked(row)) {
-      return reply.code(400).send({ error: '「待存档」「待结算」「已完结」「已终止」是固定状态，不可删除' });
+      const msg = row.category.startsWith('stage_tpl')
+        ? '「初稿」是固定阶段节点，不可删除'
+        : '「待存档」「待结算」「已完结」「已终止」是固定状态，不可删除';
+      return reply.code(400).send({ error: msg });
     }
     app.db.prepare(`DELETE FROM dict_items WHERE id=?`).run(id);
     return { ok: true };

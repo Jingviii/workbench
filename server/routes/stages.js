@@ -56,6 +56,11 @@ const routes = async (app) => {
     app.db.prepare(`UPDATE stages SET name=?,plan_date=?,status=?,actual_date=?,remark=? WHERE id=?`)
       .run(next.name, next.plan_date, next.status, next.actual_date, next.remark, id);
 
+    // 应完成日期与初稿计划日期双向同步：改了初稿的 plan_date → 同步项目的 deadline_date
+    if (s.name === '初稿' && b.plan_date !== undefined) {
+      app.db.prepare(`UPDATE projects SET deadline_date=? WHERE id=?`).run(next.plan_date, s.project_id);
+    }
+
     // 规则：后置阶段完成联动前置——仅当用户明确填写实际完成日期时触发。
     // 将该阶段之前所有未完成阶段标记为「已完成」，但完成日期留空，需手动补充。
     // （点「完成」按钮不触发此联动，仅正常推进当前阶段）
