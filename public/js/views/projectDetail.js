@@ -6,7 +6,7 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, dash } from '../util/dom.js';
 import { fmt, fmtY } from '../util/money.js';
-import { md } from '../util/date.js';
+import { md, today } from '../util/date.js';
 import { openModal, confirmDialog, closeAllModals } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
 import { ensureDicts, options, dict } from '../dicts.js';
@@ -888,7 +888,7 @@ function renderFeesCore(el, p, d) {
     openModal({
       title: '登记收款',
       body: `<div class="form-row"><label>金额（元）</label><input id="p_amt" class="input" type="number" step="0.01"></div>
-        <div class="form-row"><label>收款日期</label><input id="p_date" class="input datepicker" type="text" readonly value="${d.today()}"></div>
+        <div class="form-row"><label>收款日期</label><input id="p_date" class="input datepicker" type="text" readonly value="${today()}"></div>
         <div class="form-row"><label>方式</label><select id="p_m" class="input">${['转账', '现金', '其他'].map((s) => `<option>${s}</option>`).join('')}</select></div>`,
       onMount: (bodyEl) => { toPicker(bodyEl.querySelector('#p_date')); },
       footer: [{ text: '取消', class: '' }, { text: '登记', class: 'btn-primary', onClick: async (close) => {
