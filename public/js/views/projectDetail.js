@@ -889,13 +889,14 @@ function renderFeesCore(el, p, d) {
       title: '登记收款',
       body: `<div class="form-row"><label>金额（元）</label><input id="p_amt" class="input" type="number" step="0.01"></div>
         <div class="form-row"><label>收款日期</label><input id="p_date" class="input datepicker" type="text" readonly value="${today()}"></div>
-        <div class="form-row"><label>方式</label><select id="p_m" class="input">${['转账', '现金', '其他'].map((s) => `<option>${s}</option>`).join('')}</select></div>`,
+        <div class="form-row"><label>方式</label><select id="p_m" class="input">${['转账', '现金', '其他'].map((s) => `<option>${s}</option>`).join('')}</select></div>
+        <div class="form-row"><label>备注</label><input id="p_remark" class="input"></div>`,
       onMount: (bodyEl) => { toPicker(bodyEl.querySelector('#p_date')); },
       footer: [{ text: '取消', class: '' }, { text: '登记', class: 'btn-primary', onClick: async (close) => {
         const amount = document.getElementById('p_amt').value;
         if (!amount) { err('请填写收款金额'); return; }
         try {
-          await api(`/api/fees/${b.dataset.pay}/payments`, { method: 'POST', body: { amount, pay_date: document.getElementById('p_date').value, method: document.getElementById('p_m').value } });
+          await api(`/api/fees/${b.dataset.pay}/payments`, { method: 'POST', body: { amount, pay_date: document.getElementById('p_date').value, method: document.getElementById('p_m').value, remark: document.getElementById('p_remark').value.trim() } });
           close(); reload(p.id);
         } catch (e) { err(e.message); }
       } }],
@@ -985,10 +986,11 @@ function renderFeesCore(el, p, d) {
     openModal({
       title: '收款流水',
       body: list.length
-        ? `<div class="table-wrap"><table class="table"><thead><tr><th>日期</th><th class="num">金额</th><th>方式</th><th></th></tr></thead><tbody>
+        ? `<div class="table-wrap"><table class="table"><thead><tr><th>日期</th><th class="num">金额</th><th>方式</th><th>备注</th><th></th></tr></thead><tbody>
             ${list.map((pm) => `<tr><td>${esc(pm.pay_date)}</td><td class="num">${fmt(pm.amount_cents)}</td>
               <td>${esc(pm.method || '—')}</td>
-              <td style="white-space:nowrap"><button class="btn btn-sm" data-editpay="${pm.id}">编辑</button> <button class="btn btn-sm btn-danger" data-delpay="${pm.id}">删除</button></td></tr>`).join('')}
+              <td>${esc(pm.remark || '—')}</td>
+              <td style="text-align:right;white-space:nowrap"><button class="btn btn-sm" data-editpay="${pm.id}">编辑</button> <button class="btn btn-sm btn-danger" data-delpay="${pm.id}">删除</button></td></tr>`).join('')}
            </tbody></table></div>`
         : '<div class="empty">还没有收款流水</div>',
       footer: [{ text: '关闭', class: '' }],

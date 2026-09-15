@@ -21,12 +21,9 @@ export async function load() {
 }
 const reload = async () => { await load(); refresh(); };
 
-function render() {
-  const viewEl = document.getElementById('view');
-  if (!viewEl) return;
+function getFiltered() {
   const items = state.passwords || [];
-  const cats = state.pwCats || [];
-  const filtered = items.filter((p) => {
+  return items.filter((p) => {
     if (pwCat !== '全部' && p.category !== pwCat) return false;
     if (pwQ) {
       const kw = pwQ.toLowerCase();
@@ -38,36 +35,83 @@ function render() {
     }
     return true;
   });
-  const sel = pwSelId ? items.find((p) => p.id === pwSelId) : null;
+}
 
-  viewEl.innerHTML = `
-    <div class="lif-page-head">
-      <div class="lif-page-ic">🔐</div>
-      <div><div class="lif-page-tit">密码管理</div><div class="lif-page-desc">集中管理账号密码 · 分类分组 · 一键复制</div></div>
-      <button class="btn btn-primary btn-sm ml-auto" id="pwNew">${icon('plus', { size: 15, stroke: 2 })}新增密码</button>
-    </div>
-    <div class="pw-cats">
-      ${['全部', ...cats].map((c) => `<span class="pw-cat ${pwCat === c ? 'active' : ''}" data-pw-cat="${esc(c)}">${esc(c)}</span>`).join('')}
-    </div>
-    <div class="pw-grid">
-      <div class="pw-list">
-        <input class="input pw-search" id="pwSearch" placeholder="搜索名称/账号…" value="${esc(pwQ)}">
-        <div class="pw-list-body">
-          ${filtered.length ? filtered.map((p) => `
-            <div class="pw-card ${sel && sel.id === p.id ? 'active' : ''}" data-pw-id="${p.id}">
-              <div class="pw-card-ic">${esc(String(p.name || '?').slice(0, 1).toUpperCase())}</div>
-              <div style="flex:1;min-width:0">
-                <div class="pw-card-name">${esc(p.name || '未命名')}</div>
-                <div class="pw-card-sub">${esc(p.category || '')} · ${(Array.isArray(p.accounts) ? p.accounts.length : 0)} 个账号</div>
-              </div>
-            </div>`).join('') : `<div class="lif-empty"><b>暂无密码</b>点击「新增密码」开始</div>`}
+function listCardsHtml(filtered, selId) {
+  if (!filtered.length) return `<div class="lif-empty"><b>暂无密码</b>点击「新增密码」开始</div>`;
+  return filtered.map((p) => `
+    <div class="pw-card ${selId === p.id ? 'active' : ''}" data-pw-id="${p.id}">
+      <div class="pw-card-ic" style="${p.color ? `background:${p.color}` : ''}">${esc(String(p.name || '?').slice(0, 1).toUpperCase())}</div>
+      <div class="pw-card-body">
+        <div class="pw-card-name">${esc(p.name || '未命名')}</div>
+        <div class="pw-card-sub">
+          <span class="pw-card-cat">${esc(p.category || '未分类')}</span>
+          <span class="pw-card-dot">·</span>
+          <span>${(Array.isArray(p.accounts) ? p.accounts.length : 0)} 个账号</span>
         </div>
       </div>
-      <div class="pw-detail">
-        ${sel ? renderDetail(sel) : `<div class="pw-empty"><div class="pw-empty-ic">🔑</div><div>选择左侧账号查看详情</div></div>`}
+    </div>`).join('');
+}
+
+function render() {
+  const viewEl = document.getElementById('view');
+  if (!viewEl) return;
+  const cats = state.pwCats || [];
+  const filtered = getFiltered();
+  const sel = pwSelId ? (state.passwords || []).find((p) => p.id === pwSelId) : null;
+
+  viewEl.innerHTML = `
+    <div class="kb-head">
+      <div class="kb-head-ic">🔐</div>
+      <div class="kb-head-text">
+        <div class="kb-head-tit">密码管理</div>
+        <div class="kb-head-sub">集中管理账号密码 · 分类分组 · 一键复制</div>
       </div>
+      <button class="btn btn-primary btn-sm" id="pwNew">${icon('plus', { size: 15, stroke: 2 })}新增密码</button>
+    </div>
+    <div class="kb-catbar">
+      ${['全部', ...cats].map((c) => `<span class="kb-chip ${pwCat === c ? 'on' : ''}" data-pw-cat="${esc(c)}">${esc(c)}</span>`).join('')}
+    </div>
+    <div class="kb-layout">
+      <aside class="kb-side">
+        <div class="kb-search-box">
+          <span class="kb-search-ic">${icon('search', { size: 15, stroke: 2 })}</span>
+          <input class="kb-search" id="pwSearch" placeholder="搜索名称 / 账号…" value="${esc(pwQ)}">
+          ${pwQ ? `<button class="kb-search-clear" id="pwSearchClear" title="清空">×</button>` : ''}
+        </div>
+        <div class="kb-side-count">${filtered.length} 条记录</div>
+        <div class="pw-list-body">
+          ${listCardsHtml(filtered, pwSelId)}
+        </div>
+      </aside>
+      <section class="kb-main">
+        ${sel ? renderDetail(sel) : `<div class="pw-empty"><div class="pw-empty-ic">🔑</div><div class="nt-empty-tit">还没有选中账号</div><div class="nt-empty-sub">从左侧选择一条记录查看详情</div></div>`}
+      </section>
     </div>`;
   bind();
+}
+
+function renderList() {
+  const body = document.querySelector('.pw-list-body');
+  if (!body) return;
+  const filtered = getFiltered();
+  body.innerHTML = listCardsHtml(filtered, pwSelId);
+  const cnt = document.querySelector('.kb-side-count');
+  if (cnt) cnt.textContent = `${filtered.length} 条记录`;
+  const clear = document.querySelector('#pwSearchClear');
+  if (clear && !pwQ) clear.remove();
+  else if (!clear && pwQ) {
+    const box = document.querySelector('.kb-search-box');
+    if (box) {
+      const b = document.createElement('button');
+      b.className = 'kb-search-clear'; b.id = 'pwSearchClear'; b.title = '清空'; b.textContent = '×';
+      b.addEventListener('click', () => { const i = document.querySelector('#pwSearch'); if (i) { i.value = ''; pwQ = ''; renderList(); i.focus(); } });
+      box.appendChild(b);
+    }
+  }
+  body.querySelectorAll('[data-pw-id]').forEach((c) => c.addEventListener('click', () => {
+    pwSelId = Number(c.dataset.pwId); render();
+  }));
 }
 
 function renderDetail(p) {
@@ -75,33 +119,35 @@ function renderDetail(p) {
   return `
     <div class="pw-d-head">
       <div class="pw-d-ic">${esc(String(p.name || '?').slice(0, 1).toUpperCase())}</div>
-      <div style="flex:1">
+      <div class="pw-d-info">
         <div class="pw-d-name">${esc(p.name || '未命名')}</div>
         ${p.url ? `<div class="pw-d-url"><a href="${esc(p.url)}" target="_blank">${esc(p.url)}</a></div>` : ''}
         <div class="pw-d-meta">${esc(p.category || '未分类')}</div>
       </div>
-      <div style="display:flex;gap:6px">
+      <div class="pw-d-actions">
         <button class="btn btn-sm" id="pwEdit">编辑</button>
         <button class="btn btn-sm btn-danger" id="pwDel">删除</button>
       </div>
     </div>
     ${p.remark ? `<div class="pw-d-remark">${esc(p.remark)}</div>` : ''}
-    <div class="pw-d-title">账号列表</div>
-    <div class="pw-accounts">
-      ${accounts.length ? accounts.map((a, i) => `
-        <div class="pw-acc">
-          <div class="pw-acc-row">
-            <span class="pw-acc-label">账号</span>
-            <span class="pw-acc-val">${esc(a.username || '')}</span>
-            <button class="btn btn-xs" data-copy="${esc(a.username || '')}">复制</button>
-          </div>
-          <div class="pw-acc-row">
-            <span class="pw-acc-label">密码</span>
-            <span class="pw-acc-val pw-acc-pw" data-pw="${esc(a.password || '')}">••••••</span>
-            <button class="btn btn-xs" data-copy="${esc(a.password || '')}">复制</button>
-            <button class="btn btn-xs" data-toggle-pw>显示</button>
-          </div>
-        </div>`).join('') : '<div style="color:var(--text-3)">暂无账号</div>'}
+    <div class="pw-d-section">
+      <div class="pw-d-sec-title">账号列表</div>
+      <div class="pw-accounts">
+        ${accounts.length ? accounts.map((a, i) => `
+          <div class="pw-acc">
+            <div class="pw-acc-row">
+              <span class="pw-acc-label">账号</span>
+              <span class="pw-acc-val">${esc(a.username || '')}</span>
+              <button class="btn btn-xs" data-copy="${esc(a.username || '')}">复制</button>
+            </div>
+            <div class="pw-acc-row">
+              <span class="pw-acc-label">密码</span>
+              <span class="pw-acc-val pw-acc-pw" data-pw="${esc(a.password || '')}">••••••</span>
+              <button class="btn btn-xs" data-copy="${esc(a.password || '')}">复制</button>
+              <button class="btn btn-xs" data-toggle-pw>显示</button>
+            </div>
+          </div>`).join('') : '<div style="color:var(--text-3);padding:12px 0">暂无账号</div>'}
+      </div>
     </div>`;
 }
 
@@ -109,7 +155,11 @@ function bind() {
   const v = document.getElementById('view');
   if (!v) return;
   v.querySelectorAll('[data-pw-cat]').forEach((s) => s.addEventListener('click', () => { pwCat = s.dataset.pwCat; render(); }));
-  v.querySelector('#pwSearch')?.addEventListener('input', (e) => { pwQ = e.target.value; render(); });
+  const pwSearchInput = v.querySelector('#pwSearch');
+  pwSearchInput?.addEventListener('input', (e) => { pwQ = e.target.value; renderList(); });
+  v.querySelector('#pwSearchClear')?.addEventListener('click', () => {
+    if (pwSearchInput) { pwSearchInput.value = ''; pwQ = ''; renderList(); pwSearchInput.focus(); }
+  });
   v.querySelectorAll('[data-pw-id]').forEach((c) => c.addEventListener('click', () => { pwSelId = Number(c.dataset.pwId); render(); }));
   v.querySelector('#pwNew')?.addEventListener('click', () => openPwModal(null));
   v.querySelector('#pwEdit')?.addEventListener('click', () => { if (pwSelId) openPwModal(state.passwords.find((p) => p.id === pwSelId)); });

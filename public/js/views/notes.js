@@ -88,12 +88,9 @@ function insertMd(textarea, prefix, suffix = '') {
 }
 
 // ---------- 渲染 ----------
-function render() {
-  const viewEl = document.getElementById('view');
-  if (!viewEl) return;
+function getFiltered() {
   const notes = state.kbNotes || [];
-  const cats = state.kbCats || [];
-  const filtered = notes.filter((n) => {
+  return notes.filter((n) => {
     if (ntCat !== '全部' && n.category !== ntCat) return false;
     if (ntQ) {
       const kw = ntQ.toLowerCase();
@@ -101,52 +98,101 @@ function render() {
     }
     return true;
   });
+}
 
-  const sel = ntSelId ? notes.find((n) => n.id === ntSelId) : null;
+function listCardsHtml(filtered, selId) {
+  if (!filtered.length) return `<div class="lif-empty"><b>暂无笔记</b>点击「新建笔记」开始</div>`;
+  return filtered.map((n) => `
+    <div class="nt-card ${selId === n.id ? 'active' : ''}" data-nt-id="${n.id}">
+      <div class="nt-card-tit">${esc(n.title || '未命名')}</div>
+      <div class="nt-card-excerpt">${esc((n.content || '').slice(0, 70).replace(/[#*`>\-]/g, '')) || '无内容'}</div>
+      <div class="nt-card-foot">
+        <span class="nt-card-cat">${esc(n.category || '未分类')}</span>
+        <span class="nt-card-date">${String(n.updated_at || '').slice(0, 10)}</span>
+      </div>
+    </div>`).join('');
+}
+
+function render() {
+  const viewEl = document.getElementById('view');
+  if (!viewEl) return;
+  const cats = state.kbCats || [];
+  const filtered = getFiltered();
+  const sel = ntSelId ? (state.kbNotes || []).find((n) => n.id === ntSelId) : null;
 
   viewEl.innerHTML = `
-    <div class="lif-page-head">
-      <div class="lif-page-ic">📚</div>
-      <div><div class="lif-page-tit">个人知识库</div><div class="lif-page-desc">Markdown 笔记 · 分类管理 · 导入导出</div></div>
-      <div style="display:flex;gap:8px;margin-left:auto">
-        <button class="btn btn-sm" id="ntExport">导出 MD</button>
-        <button class="btn btn-sm" id="ntImport">导入 MD</button>
+    <div class="kb-head">
+      <div class="kb-head-ic">📚</div>
+      <div class="kb-head-text">
+        <div class="kb-head-tit">个人知识库</div>
+        <div class="kb-head-sub">Markdown 笔记 · 分类管理 · 导入导出</div>
+      </div>
+      <div class="kb-head-actions">
+        <button class="btn btn-sm btn-ghost" id="ntExport">导出 MD</button>
+        <button class="btn btn-sm btn-ghost" id="ntImport">导入 MD</button>
         <input type="file" id="ntImportFile" accept=".md,text/markdown" style="display:none">
         <button class="btn btn-primary btn-sm" id="ntNew">${icon('plus', { size: 15, stroke: 2 })}新建笔记</button>
       </div>
     </div>
-    <div class="nt-cats">
-      ${['全部', ...cats].map((c) => `<span class="nt-cat ${ntCat === c ? 'active' : ''}" data-nt-cat="${esc(c)}">${esc(c)}</span>`).join('')}
-      <span class="nt-cat-add" id="ntAddCat">＋ 分类</span>
+    <div class="kb-catbar">
+      ${['全部', ...cats].map((c) => `<span class="kb-chip ${ntCat === c ? 'on' : ''}" data-nt-cat="${esc(c)}">${esc(c)}</span>`).join('')}
+      <span class="kb-chip kb-chip-add" id="ntAddCat">＋ 分类</span>
     </div>
-    <div class="nt-layout">
-      <div class="nt-list">
-        <input class="input nt-search" id="ntSearch" placeholder="搜索标题/正文…" value="${esc(ntQ)}">
-        <div class="nt-list-body">
-          ${filtered.length ? filtered.map((n) => `
-            <div class="nt-card ${sel && sel.id === n.id ? 'active' : ''}" data-nt-id="${n.id}">
-              <div class="nt-card-tit">${esc(n.title || '未命名')}</div>
-              <div class="nt-card-excerpt">${esc((n.content || '').slice(0, 60).replace(/[#*`>\-]/g, ''))}</div>
-              <div class="nt-card-meta">${esc(n.category || '未分类')} · ${String(n.updated_at || '').slice(0, 10)}</div>
-            </div>`).join('') : `<div class="lif-empty"><b>暂无笔记</b>点击「新建笔记」开始</div>`}
+    <div class="kb-layout">
+      <aside class="kb-side">
+        <div class="kb-search-box">
+          <span class="kb-search-ic">${icon('search', { size: 15, stroke: 2 })}</span>
+          <input class="kb-search" id="ntSearch" placeholder="搜索标题 / 正文…" value="${esc(ntQ)}">
+          ${ntQ ? `<button class="kb-search-clear" id="ntSearchClear" title="清空">×</button>` : ''}
         </div>
-      </div>
-      <div class="nt-editor">
-        ${sel ? renderEditor(sel) : (ntNew ? renderEditor(null) : `<div class="nt-empty"><div class="nt-empty-ic">📝</div><div>选择笔记查看，或新建笔记</div></div>`)}
-      </div>
+        <div class="kb-side-count">${filtered.length} 篇笔记</div>
+        <div class="nt-list-body">
+          ${listCardsHtml(filtered, ntSelId)}
+        </div>
+      </aside>
+      <section class="kb-main">
+        ${sel ? renderEditor(sel) : (ntNew ? renderEditor(null) : `<div class="nt-empty"><div class="nt-empty-ic">📝</div><div class="nt-empty-tit">还没有选中笔记</div><div class="nt-empty-sub">从左侧选择一篇笔记查看，或点击「新建笔记」开始记录</div></div>`)}
+      </section>
     </div>`;
   bind();
+}
+
+// 只刷新列表（搜索时用，避免重建整个 DOM 导致输入框失焦）
+function renderList() {
+  const body = document.querySelector('.nt-list-body');
+  if (!body) return;
+  const filtered = getFiltered();
+  body.innerHTML = listCardsHtml(filtered, ntSelId);
+  const cnt = document.querySelector('.kb-side-count');
+  if (cnt) cnt.textContent = `${filtered.length} 篇笔记`;
+  const clear = document.querySelector('#ntSearchClear');
+  if (clear && !ntQ) clear.remove();
+  else if (!clear && ntQ) {
+    const box = document.querySelector('.kb-search-box');
+    if (box) {
+      const b = document.createElement('button');
+      b.className = 'kb-search-clear'; b.id = 'ntSearchClear'; b.title = '清空'; b.textContent = '×';
+      b.addEventListener('click', () => { const i = document.querySelector('#ntSearch'); if (i) { i.value = ''; ntQ = ''; renderList(); i.focus(); } });
+      box.appendChild(b);
+    }
+  }
+  // 重新绑定卡片点击
+  body.querySelectorAll('[data-nt-id]').forEach((c) => c.addEventListener('click', () => {
+    ntSelId = Number(c.dataset.ntId); ntEdit = false; ntNew = false; render();
+  }));
 }
 
 function renderEditor(n) {
   if (ntEdit || ntNew) {
     return `
       <div class="nt-edit-head">
-        <input class="input nt-title-input" id="ntTitle" placeholder="笔记标题" value="${esc(n ? n.title : '')}">
-        <div style="display:flex;gap:8px">
-          <input class="input nt-cat-input" id="ntCatInput" placeholder="分类" value="${esc(n ? (n.category || '') : '')}" style="width:100px">
-          <button class="btn btn-primary btn-sm" id="ntSave">保存</button>
+        <input class="nt-title-input" id="ntTitle" placeholder="笔记标题" value="${esc(n ? n.title : '')}">
+      </div>
+      <div class="nt-edit-bar">
+        <input class="nt-cat-input" id="ntCatInput" placeholder="分类（可选）" value="${esc(n ? (n.category || '') : '')}">
+        <div class="nt-edit-actions">
           <button class="btn btn-sm" id="ntCancelEdit">取消</button>
+          <button class="btn btn-primary btn-sm" id="ntSave">保存</button>
         </div>
       </div>
       <div class="nt-toolbar">
@@ -155,22 +201,26 @@ function renderEditor(n) {
         <button data-md-cmd="h1" title="标题">H1</button>
         <button data-md-cmd="h2" title="标题2">H2</button>
         <button data-md-cmd="ul" title="列表">• 列表</button>
-        <button data-md-cmd="todo" title="待办">☐ 待办</button>
+        <button data-md-cmd="todo" title="待办">☐</button>
         <button data-md-cmd="link" title="链接">🔗</button>
         <button data-md-cmd="code" title="代码">{ }</button>
         <button data-md-cmd="quote" title="引用">❝</button>
       </div>
-      <textarea class="input nt-body" id="ntBody" placeholder="用 Markdown 写笔记…">${esc(n ? n.content : '')}</textarea>
+      <textarea class="nt-body" id="ntBody" placeholder="用 Markdown 写点什么…">${esc(n ? n.content : '')}</textarea>
       <div class="nt-edit-hint">支持 Markdown：**加粗** *斜体* # 标题 - 列表 - [ ] 待办</div>`;
   }
   // 只读模式
   return `
     <div class="nt-read-head">
-      <div>
+      <div class="nt-read-tit-block">
         <div class="nt-read-tit">${esc(n.title || '未命名')}</div>
-        <div class="nt-read-meta">${esc(n.category || '未分类')} · 更新于 ${String(n.updated_at || '').slice(0, 10)}</div>
+        <div class="nt-read-meta">
+          <span class="nt-read-cat">${esc(n.category || '未分类')}</span>
+          <span class="nt-read-sep">·</span>
+          <span>更新于 ${String(n.updated_at || '').slice(0, 10)}</span>
+        </div>
       </div>
-      <div style="display:flex;gap:6px">
+      <div class="nt-read-actions">
         <button class="btn btn-sm" id="ntEdit">编辑</button>
         <button class="btn btn-sm btn-danger" id="ntDel">删除</button>
       </div>
@@ -188,8 +238,12 @@ function bind() {
     const name = await promptDialog({ title: '新建分类', label: '分类名称', placeholder: '如：计价依据' });
     if (name) { ntCat = name; render(); }
   });
-  // 搜索
-  v.querySelector('#ntSearch')?.addEventListener('input', (e) => { ntQ = e.target.value; render(); });
+  // 搜索（只刷新列表，保留输入框焦点）
+  const searchInput = v.querySelector('#ntSearch');
+  searchInput?.addEventListener('input', (e) => { ntQ = e.target.value; renderList(); });
+  v.querySelector('#ntSearchClear')?.addEventListener('click', () => {
+    if (searchInput) { searchInput.value = ''; ntQ = ''; renderList(); searchInput.focus(); }
+  });
   // 选中笔记
   v.querySelectorAll('[data-nt-id]').forEach((c) => c.addEventListener('click', () => {
     ntSelId = Number(c.dataset.ntId); ntEdit = false; ntNew = false; render();

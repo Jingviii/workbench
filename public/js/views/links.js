@@ -23,12 +23,9 @@ export async function load() {
 }
 const reload = async () => { await load(); refresh(); };
 
-function render() {
-  const viewEl = document.getElementById('view');
-  if (!viewEl) return;
-  const folders = state.linkFolders || [];
+function getFiltered() {
   const links = state.links || [];
-  const filtered = links.filter((l) => {
+  return links.filter((l) => {
     if (linkFolder !== 'all' && String(l.folder_id) !== String(linkFolder)) return false;
     if (linkQ) {
       const kw = linkQ.toLowerCase();
@@ -36,56 +33,114 @@ function render() {
     }
     return true;
   });
-  const curFolder = linkFolder === 'all' ? null : folders.find((f) => f.id === Number(linkFolder));
+}
+
+function gridHtml(filtered) {
+  if (!filtered.length) {
+    const curFolder = linkFolder === 'all' ? null : (state.linkFolders || []).find((f) => f.id === Number(linkFolder));
+    return `<div class="lif-empty"><b>暂无书签</b>${curFolder ? '此文件夹为空' : '点击「新增书签」开始'}</div>`;
+  }
+  return filtered.map((l) => `
+    <div class="link-card" data-link-id="${l.id}">
+      <a class="link-card-main" href="${esc(l.url)}" target="_blank">
+        <div class="link-ic">${esc((l.icon || l.name || '?').slice(0, 1).toUpperCase())}</div>
+        <div class="link-card-body">
+          <div class="link-name">${esc(l.name || '未命名')}</div>
+          <div class="link-url">${esc(l.url || '')}</div>
+        </div>
+      </a>
+      <div class="link-actions">
+        <button class="btn btn-xs" data-edit-link="${l.id}">编辑</button>
+        <button class="btn btn-xs btn-danger" data-del-link="${l.id}">删除</button>
+      </div>
+    </div>`).join('');
+}
+
+function render() {
+  const viewEl = document.getElementById('view');
+  if (!viewEl) return;
+  const folders = state.linkFolders || [];
+  const links = state.links || [];
+  const filtered = getFiltered();
 
   viewEl.innerHTML = `
-    <div class="lif-page-head">
-      <div class="lif-page-ic">🔗</div>
-      <div><div class="lif-page-tit">书签管理</div><div class="lif-page-desc">文件夹分组 · 快速收藏 · 导入导出</div></div>
-      <div style="display:flex;gap:8px;margin-left:auto">
-        <button class="btn btn-sm" id="linkExport">导出</button>
-        <button class="btn btn-sm" id="linkImport">导入</button>
+    <div class="kb-head">
+      <div class="kb-head-ic">🔗</div>
+      <div class="kb-head-text">
+        <div class="kb-head-tit">书签管理</div>
+        <div class="kb-head-sub">文件夹分组 · 快速收藏 · 导入导出</div>
+      </div>
+      <div class="kb-head-actions">
+        <button class="btn btn-sm btn-ghost" id="linkExport">导出</button>
+        <button class="btn btn-sm btn-ghost" id="linkImport">导入</button>
         <input type="file" id="linkImportFile" accept=".html,text/html,.json" style="display:none">
-        <button class="btn btn-sm" id="linkNewFolder">${icon('plus', { size: 15, stroke: 2 })}文件夹</button>
+        <button class="btn btn-sm btn-ghost" id="linkNewFolder">${icon('plus', { size: 15, stroke: 2 })}文件夹</button>
         <button class="btn btn-primary btn-sm" id="linkNew">${icon('plus', { size: 15, stroke: 2 })}新增书签</button>
       </div>
     </div>
     <div class="link-layout">
-      <div class="link-folders">
+      <aside class="link-folders-col">
         <div class="link-folder ${linkFolder === 'all' ? 'active' : ''}" data-folder="all">
-          <span>📁</span> 全部书签 <span class="link-cnt">${links.length}</span>
+          <span class="link-folder-ic">📁</span>
+          <span class="link-folder-name">全部书签</span>
+          <span class="link-cnt">${links.length}</span>
         </div>
         ${folders.map((f) => {
           const cnt = links.filter((l) => l.folder_id === f.id).length;
           return `<div class="link-folder ${linkFolder === String(f.id) ? 'active' : ''}" data-folder="${f.id}">
-            <span>📂</span> ${esc(f.name)} <span class="link-cnt">${cnt}</span>
+            <span class="link-folder-ic">📂</span>
+            <span class="link-folder-name">${esc(f.name)}</span>
+            <span class="link-cnt">${cnt}</span>
             <button class="link-folder-del" data-del-folder="${f.id}" title="删除文件夹">×</button>
           </div>`;
         }).join('')}
-      </div>
-      <div class="link-main">
+      </aside>
+      <section class="link-main">
         <div class="link-main-head">
-          <input class="input link-search" id="linkSearch" placeholder="搜索书签…" value="${esc(linkQ)}">
+          <div class="kb-search-box">
+            <span class="kb-search-ic">${icon('search', { size: 15, stroke: 2 })}</span>
+            <input class="kb-search" id="linkSearch" placeholder="搜索书签…" value="${esc(linkQ)}">
+            ${linkQ ? `<button class="kb-search-clear" id="linkSearchClear" title="清空">×</button>` : ''}
+          </div>
         </div>
         <div class="link-grid">
-          ${filtered.length ? filtered.map((l) => `
-            <div class="link-card" data-link-id="${l.id}">
-              <a class="link-card-main" href="${esc(l.url)}" target="_blank">
-                <div class="link-ic">${esc((l.icon || l.name || '?').slice(0, 1).toUpperCase())}</div>
-                <div style="flex:1;min-width:0">
-                  <div class="link-name">${esc(l.name || '未命名')}</div>
-                  <div class="link-url">${esc(l.url || '')}</div>
-                </div>
-              </a>
-              <div class="link-actions">
-                <button class="btn btn-xs" data-edit-link="${l.id}">编辑</button>
-                <button class="btn btn-xs btn-danger" data-del-link="${l.id}">删</button>
-              </div>
-            </div>`).join('') : `<div class="lif-empty"><b>暂无书签</b>${curFolder ? '此文件夹为空' : '点击「新增书签」开始'}</div>`}
+          ${gridHtml(filtered)}
         </div>
-      </div>
+      </section>
     </div>`;
   bind();
+}
+
+function renderGrid() {
+  const grid = document.querySelector('.link-grid');
+  if (!grid) return;
+  const filtered = getFiltered();
+  grid.innerHTML = gridHtml(filtered);
+  const clear = document.querySelector('#linkSearchClear');
+  if (clear && !linkQ) clear.remove();
+  else if (!clear && linkQ) {
+    const box = document.querySelector('.kb-search-box');
+    if (box) {
+      const b = document.createElement('button');
+      b.className = 'kb-search-clear'; b.id = 'linkSearchClear'; b.title = '清空'; b.textContent = '×';
+      b.addEventListener('click', () => { const i = document.querySelector('#linkSearch'); if (i) { i.value = ''; linkQ = ''; renderGrid(); i.focus(); } });
+      box.appendChild(b);
+    }
+  }
+  // 重新绑定书签操作
+  grid.querySelectorAll('[data-edit-link]').forEach((btn) => btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const id = Number(btn.dataset.editLink);
+    openLinkModal((state.links || []).find((l) => l.id === id));
+  }));
+  grid.querySelectorAll('[data-del-link]').forEach((btn) => btn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const id = Number(btn.dataset.delLink);
+    const ok = await confirmDialog({ title: '确认删除？', message: '将删除该书签，删除后不可恢复。', okText: '删除' });
+    if (!ok) return;
+    await api(`/api/links/${id}`, { method: 'DELETE' });
+    await reload();
+  }));
 }
 
 function bind() {
@@ -95,21 +150,13 @@ function bind() {
     if (e.target.classList.contains('link-folder-del')) return;
     linkFolder = f.dataset.folder; render();
   }));
-  v.querySelector('#linkSearch')?.addEventListener('input', (e) => { linkQ = e.target.value; render(); });
+  const linkSearchInput = v.querySelector('#linkSearch');
+  linkSearchInput?.addEventListener('input', (e) => { linkQ = e.target.value; renderGrid(); });
+  v.querySelector('#linkSearchClear')?.addEventListener('click', () => {
+    if (linkSearchInput) { linkSearchInput.value = ''; linkQ = ''; renderGrid(); linkSearchInput.focus(); }
+  });
   v.querySelector('#linkNew')?.addEventListener('click', () => openLinkModal(null));
-  v.querySelectorAll('[data-edit-link]').forEach((b) => b.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const id = Number(b.dataset.editLink);
-    openLinkModal(state.links.find((l) => l.id === id));
-  }));
-  v.querySelectorAll('[data-del-link]').forEach((b) => b.addEventListener('click', async (e) => {
-    e.stopPropagation();
-    const id = Number(b.dataset.delLink);
-    const ok = await confirmDialog({ title: '确认删除？', message: '将删除该书签，删除后不可恢复。', okText: '删除' });
-    if (!ok) return;
-    await api(`/api/links/${id}`, { method: 'DELETE' });
-    await reload();
-  }));
+  // 书签编辑/删除绑定在 renderGrid 中处理
   // 文件夹
   v.querySelector('#linkNewFolder')?.addEventListener('click', async () => {
     const name = await promptDialog({ title: '新建文件夹', label: '文件夹名称', placeholder: '如：常用工具' });

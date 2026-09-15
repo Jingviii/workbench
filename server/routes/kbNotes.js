@@ -26,7 +26,7 @@ const routes = async (app) => {
       par.push(like, like);
     }
     const rows = db.prepare(
-      `SELECT id,title,category,tags,created_at,updated_at FROM kb_notes
+      `SELECT id,title,content,category,tags,created_at,updated_at FROM kb_notes
        WHERE ${where.join(' AND ')} ORDER BY updated_at DESC`
     ).all(...par);
     const cats = db.prepare(
