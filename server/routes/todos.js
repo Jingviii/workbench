@@ -131,15 +131,17 @@ const routes = async (app) => {
     const b = req.body || {};
     const stage = app.db.prepare(`SELECT * FROM stages WHERE id=?`).get(Number(b.stage_id));
     if (!stage) return reply.code(404).send({ error: '阶段不存在' });
+    const proj = app.db.prepare(`SELECT name FROM projects WHERE id=?`).get(stage.project_id);
     const plan = b.plan_date || d.today();
     const dup = app.db.prepare(`SELECT id FROM todos WHERE source_type='stage' AND source_id=?`).get(stage.id);
     if (dup) return { id: dup.id, duplicated: true };
     const time = validTime(b.time) ? b.time : '全天';
     const type = sanitizeType(b.type);
     const place = b.place ? String(b.place).trim().slice(0, 40) : null;
+    const title = proj ? `${proj.name} - ${stage.name}` : stage.name;
     const r = app.db.prepare(`INSERT INTO todos(title,plan_date,time,type,place,source_type,source_id,project_id,due_date,sort_order)
                               VALUES(?,?,?,?,?,?,?,?,?,0)`)
-      .run(stage.name, plan, time, type, place, 'stage', stage.id, stage.project_id, stage.plan_date);
+      .run(title, plan, time, type, place, 'stage', stage.id, stage.project_id, stage.plan_date);
     return { id: Number(r.lastInsertRowid), duplicated: false };
   });
 

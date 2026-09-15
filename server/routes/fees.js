@@ -100,6 +100,25 @@ const routes = async (app) => {
     return { ok: true };
   });
 
+  // 编辑收款流水（日期/金额/方式/备注）
+  app.patch('/api/payments/:id', async (req, reply) => {
+    const id = Number(req.params.id);
+    const pm = app.db.prepare(`SELECT * FROM payments WHERE id=?`).get(id);
+    if (!pm) return reply.code(404).send({ error: '收款记录不存在' });
+    const b = req.body || {};
+    const next = {
+      pay_date: b.pay_date !== undefined ? (b.pay_date || null) : pm.pay_date,
+      amount_cents: b.amount !== undefined ? m.parseYuan(b.amount) : pm.amount_cents,
+      method: b.method !== undefined ? (b.method || null) : pm.method,
+      remark: b.remark !== undefined ? (b.remark || null) : pm.remark,
+    };
+    if (next.pay_date && !d.isValidDate(next.pay_date)) return reply.code(400).send({ error: '日期格式不正确' });
+    if (next.amount_cents == null || next.amount_cents <= 0) return reply.code(400).send({ error: '收款金额必须大于 0' });
+    app.db.prepare(`UPDATE payments SET pay_date=?,amount_cents=?,method=?,remark=? WHERE id=?`)
+      .run(next.pay_date, next.amount_cents, next.method, next.remark, id);
+    return { ok: true };
+  });
+
   // 单项目收费视图（FR-FEE-03/04）
   app.get('/api/projects/:id/fees/summary', async (req, reply) => {
     const id = Number(req.params.id);

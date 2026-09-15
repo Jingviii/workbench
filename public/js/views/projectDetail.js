@@ -888,12 +888,14 @@ function renderFeesCore(el, p, d) {
     openModal({
       title: '登记收款',
       body: `<div class="form-row"><label>金额（元）</label><input id="p_amt" class="input" type="number" step="0.01"></div>
+        <div class="form-row"><label>收款日期</label><input id="p_date" class="input datepicker" type="text" readonly value="${d.today()}"></div>
         <div class="form-row"><label>方式</label><select id="p_m" class="input">${['转账', '现金', '其他'].map((s) => `<option>${s}</option>`).join('')}</select></div>`,
+      onMount: (bodyEl) => { toPicker(bodyEl.querySelector('#p_date')); },
       footer: [{ text: '取消', class: '' }, { text: '登记', class: 'btn-primary', onClick: async (close) => {
         const amount = document.getElementById('p_amt').value;
         if (!amount) { err('请填写收款金额'); return; }
         try {
-          await api(`/api/fees/${b.dataset.pay}/payments`, { method: 'POST', body: { amount, method: document.getElementById('p_m').value } });
+          await api(`/api/fees/${b.dataset.pay}/payments`, { method: 'POST', body: { amount, pay_date: document.getElementById('p_date').value, method: document.getElementById('p_m').value } });
           close(); reload(p.id);
         } catch (e) { err(e.message); }
       } }],
@@ -976,7 +978,7 @@ function renderFeesCore(el, p, d) {
     });
   }));
 
-  // 收款流水：可单笔删除（登记错金额不必删整笔费用重来）
+  // 收款流水：可单笔编辑/删除
   el.querySelectorAll('[data-flow]').forEach((b) => b.addEventListener('click', async () => {
     const fid = Number(b.dataset.flow);
     const list = (d.payments || []).filter((x) => x.fee_id === fid);
@@ -986,7 +988,7 @@ function renderFeesCore(el, p, d) {
         ? `<div class="table-wrap"><table class="table"><thead><tr><th>日期</th><th class="num">金额</th><th>方式</th><th></th></tr></thead><tbody>
             ${list.map((pm) => `<tr><td>${esc(pm.pay_date)}</td><td class="num">${fmt(pm.amount_cents)}</td>
               <td>${esc(pm.method || '—')}</td>
-              <td><button class="btn btn-sm btn-danger" data-delpay="${pm.id}">删除</button></td></tr>`).join('')}
+              <td style="white-space:nowrap"><button class="btn btn-sm" data-editpay="${pm.id}">编辑</button> <button class="btn btn-sm btn-danger" data-delpay="${pm.id}">删除</button></td></tr>`).join('')}
            </tbody></table></div>`
         : '<div class="empty">还没有收款流水</div>',
       footer: [{ text: '关闭', class: '' }],
@@ -995,6 +997,26 @@ function renderFeesCore(el, p, d) {
           if (!await confirmDialog({ title: '确认删除？', message: '将删除这笔收款记录，删除后不可恢复。', okText: '删除' })) return;
           await api(`/api/payments/${x.dataset.delpay}`, { method: 'DELETE' });
           close(); toast('已删除'); reload(p.id);
+        }));
+        bodyEl.querySelectorAll('[data-editpay]').forEach((x) => x.addEventListener('click', () => {
+          const pm = list.find((y) => y.id === Number(x.dataset.editpay));
+          if (!pm) return;
+          openModal({
+            title: '编辑收款',
+            body: `<div class="form-row"><label>金额（元）</label><input id="ep_amt" class="input" type="number" step="0.01" value="${(pm.amount_cents / 100).toFixed(2)}"></div>
+              <div class="form-row"><label>收款日期</label><input id="ep_date" class="input datepicker" type="text" readonly value="${esc(pm.pay_date || '')}"></div>
+              <div class="form-row"><label>方式</label><select id="ep_m" class="input">${['转账', '现金', '其他'].map((s) => `<option${pm.method === s ? ' selected' : ''}>${s}</option>`).join('')}</select></div>
+              <div class="form-row"><label>备注</label><input id="ep_remark" class="input" value="${esc(pm.remark || '')}"></div>`,
+            onMount: (bodyEl2) => { toPicker(bodyEl2.querySelector('#ep_date')); },
+            footer: [{ text: '取消', class: '' }, { text: '保存', class: 'btn-primary', onClick: async (close2) => {
+              const amount = document.getElementById('ep_amt').value;
+              if (!amount) { err('请填写收款金额'); return; }
+              try {
+                await api(`/api/payments/${pm.id}`, { method: 'PATCH', body: { amount, pay_date: document.getElementById('ep_date').value, method: document.getElementById('ep_m').value, remark: document.getElementById('ep_remark').value.trim() } });
+                close2(); close(); toast('已保存'); reload(p.id);
+              } catch (e) { err(e.message); }
+            } }],
+          });
         }));
       },
     });

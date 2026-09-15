@@ -66,8 +66,8 @@
 .sch-view .tl-row.done .tl-dot{background:var(--gray);box-shadow:0 0 0 3px var(--surface-sunken)}
 .sch-view .tl-card{background:var(--card-hover);border:1px solid var(--border-hair);border-radius:var(--radius);padding:10px 14px;display:flex;align-items:flex-start;gap:12px;transition:background .2s ease,border-color .2s ease}
 .sch-view .tl-card:hover{border-color:var(--primary);background:var(--surface-sunken)}
-.sch-view .tl-check{flex:none;margin-top:2px;width:22px;height:22px;border-radius:50%;border:2px solid var(--primary);background:transparent;display:flex;align-items:center;justify-content:center;transition:all .18s ease;color:transparent;cursor:pointer}
-.sch-view .tl-check svg{width:14px;height:14px}
+.sch-view .tl-check{flex:none;margin-top:2px;width:28px;height:28px;border-radius:50%;border:2px solid var(--primary);background:transparent;display:flex;align-items:center;justify-content:center;transition:all .18s ease;color:transparent;cursor:pointer}
+.sch-view .tl-check svg{width:18px;height:18px}
 .sch-view .tl-row.done .tl-check{background:var(--primary);border-color:var(--primary);color:#fff}
 .sch-view .tl-row.done .tl-card{opacity:.55;filter:grayscale(.6)}
 .sch-view .tl-row.done .tl-title{color:var(--gray)}
@@ -87,7 +87,7 @@
 .sch-view .side-ring svg{transform:rotate(-90deg)}
 .sch-view .side-ring .ring-bg{fill:none;stroke:var(--border-hair);stroke-width:6}
 .sch-view .side-ring .ring-fg{fill:none;stroke:var(--primary);stroke-width:6;stroke-linecap:round}
-.sch-view .side-ring .ring b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:17px;font-family:var(--serif)}
+.sch-view .side-ring .ring b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;font-family:var(--serif)}
 .sch-view .side-ring .ring-num{font-size:13px;line-height:1.45;color:var(--ink-2)}
 .sch-view .side-ring .ring-num b{display:block;font-size:15px;color:var(--ink);font-family:var(--serif)}
 .sch-view .next-item{display:flex;align-items:center;gap:10px}

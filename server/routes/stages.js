@@ -97,11 +97,17 @@ const routes = async (app) => {
     const s = app.db.prepare(`SELECT * FROM stages WHERE id=?`).get(id);
     if (!s) return reply.code(404).send({ error: '阶段不存在' });
     app.db.prepare(`DELETE FROM stages WHERE id=?`).run(id);
-    // 若删除的是当前阶段，指回第一个未完成阶段
-    const proj = app.db.prepare(`SELECT * FROM projects WHERE id=?`).get(s.project_id);
-    if (proj && proj.current_stage_id === id) {
-      const nxt = app.db.prepare(`SELECT * FROM stages WHERE project_id=? ORDER BY seq LIMIT 1`).get(s.project_id);
-      app.db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(nxt ? nxt.id : null, s.project_id);
+    // 删除后重新定位 current_stage_id：指向第一个未完成阶段；全部完成则指向最后一个阶段
+    const nxt = app.db.prepare(
+      `SELECT id FROM stages WHERE project_id=? AND status <> '已完成' ORDER BY seq LIMIT 1`
+    ).get(s.project_id);
+    if (nxt) {
+      app.db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(nxt.id, s.project_id);
+    } else {
+      const last = app.db.prepare(
+        `SELECT id FROM stages WHERE project_id=? ORDER BY seq DESC LIMIT 1`
+      ).get(s.project_id);
+      app.db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(last ? last.id : null, s.project_id);
     }
     return { ok: true };
   });
