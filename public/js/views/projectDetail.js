@@ -290,7 +290,7 @@ function renderOverview(el, p, d) {
        ${row('审定造价', fmtAmt(p.audit_cents))}
        ${row('被核减额', cut)}
        ${row('被核减率', cutRate)}`;
-  const handlers = d.handlers.length ? d.handlers.map((h) => `${esc(dash(h.major_type))}:${esc(h.handler_name)}`).join('、') : '—';
+  const handlers = d.handlers.length ? d.handlers.filter((h) => h.handler_name !== '本人').map((h) => `${esc(dash(h.major_type))}:${esc(h.handler_name)}`).join('、') : '—';
   el.innerHTML = `<div class="dt-grid">
     <div class="card dt-col">
       <div class="card-head"><h2>基础信息</h2></div>
@@ -301,7 +301,7 @@ function renderOverview(el, p, d) {
         ${row('施工单位', esc(dash(p.construct_unit)))}
         ${row('委托时间', md(p.entrust_date))}
         ${row('应完成日期', md(p.deadline_date))}
-        ${row('其他专业经办', handlers)}
+        ${row('专业经办', handlers)}
       </div>
     </div>
     <div class="card dt-col">
@@ -802,22 +802,28 @@ function renderContacts(el, p, d) {
 }
 
 function renderHandlers(el, p, d) {
-  const handlers = (d.handlers || []).map((h) => `
-    <tr>
-      <td>${esc(h.major_type || '—')}</td><td>${esc(h.handler_name)}</td>
+  const list = d.handlers || [];
+  const totalAmount = list.reduce((s, h) => s + (h.amount_cents || 0), 0);
+  const handlers = list.map((h) => {
+    const isSelf = h.handler_name === '本人';
+    const tip = isSelf ? ' <span style="color:var(--text-3);font-size:12px">(固定行，不可删除)</span>' : '';
+    return `<tr>
+      <td>${esc(h.major_type || '—')}</td><td>${esc(h.handler_name)}${tip}</td>
       <td class="num">${h.amount_cents != null ? fmt(h.amount_cents) : '—'}</td>
       <td>${esc(h.remark || '—')}</td>
       <td style="text-align:right;white-space:nowrap">
         <button class="btn btn-sm" data-edithan="${h.id}">修改</button>
-        <button class="btn btn-sm btn-danger" data-delhan="${h.id}">删除</button>
+        ${isSelf ? '' : `<button class="btn btn-sm btn-danger" data-delhan="${h.id}">删除</button>`}
       </td>
-    </tr>`).join('') || '<tr><td colspan="5"><div class="empty">暂无其他专业经办</div></td></tr>';
+    </tr>`;
+  }).join('') || '<tr><td colspan="5"><div class="empty">暂无专业经办</div></td></tr>';
+  const totalRow = list.length ? `<tr style="font-weight:600;background:var(--border-hair, rgba(0,0,0,.03))"><td colspan="2">合计</td><td class="num">${fmt(totalAmount)}</td><td></td><td></td></tr>` : '';
 
   el.innerHTML = `<div class="card">
-    <div class="card-head"><h2>其他专业经办</h2><button class="btn btn-sm" data-addhan>+ 经办</button></div>
+    <div class="card-head"><h2>专业经办</h2><button class="btn btn-sm" data-addhan>+ 经办</button></div>
     <div class="table-wrap"><table class="table">
       <thead><tr><th>专业类别</th><th>姓名</th><th class="num">涉及金额</th><th>备注</th><th style="text-align:right">操作</th></tr></thead>
-      <tbody>${handlers}</tbody></table></div>
+      <tbody>${handlers}${totalRow}</tbody></table></div>
   </div>`;
 
   el.querySelectorAll('[data-edithan]').forEach((b) => b.addEventListener('click', () => {
@@ -832,7 +838,7 @@ function renderHandlers(el, p, d) {
 
   function handlerHan(h) {
     openModal({
-      title: h ? '修改专业经办' : '新增其他专业经办',
+      title: h ? '修改专业经办' : '新增专业经办',
       body: `<div class="form-row"><label>专业类别</label><select id="hn_major" class="input">${options('major_type', h ? h.major_type : '', '—')}</select></div>
         <div class="form-row"><label>姓名 <span class="req">*</span></label><input id="hn_name" class="input" value="${esc(h ? h.handler_name : '')}"></div>
         <div class="form-row"><label>涉及金额（元）</label><input id="hn_amount" class="input" value="${h && h.amount_cents != null ? (h.amount_cents / 100) : ''}" placeholder="该经办涉及的费用金额，可留空"></div>

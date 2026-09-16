@@ -26,7 +26,9 @@ const routes = async (app) => {
           const kw = String(q).toLowerCase();
           if (String(r.name || '').toLowerCase().includes(kw)) return true;
           if (String(r.url || '').toLowerCase().includes(kw)) return true;
-          return r.accounts.some((a) => String(a.username || a.account || '').toLowerCase().includes(kw));
+          return r.accounts.some((a) => String(a.username || a.account || '').toLowerCase().includes(kw)
+            || String(a.label || '').toLowerCase().includes(kw)
+            || String(a.remark || '').toLowerCase().includes(kw));
         })
       : rows;
     const cats = db.prepare(

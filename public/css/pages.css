@@ -936,7 +936,8 @@
 .pw-acc-row{display:flex;align-items:center;gap:10px;padding:5px 0}
 .pw-acc-row + .pw-acc-row{border-top:1px dashed var(--border-hair);margin-top:5px;padding-top:10px}
 .pw-acc-label{width:54px;font-size:13px;color:var(--text-3);font-weight:600;flex-shrink:0}
-.pw-acc-val{flex:1;font-family:monospace;font-size:14px;word-break:break-all}
+.pw-acc-val{font-family:monospace;font-size:14px;word-break:break-all}
+.pw-acc-row .btn{margin-left:auto}
 .pw-acc-pw{letter-spacing:2px}
 .pw-form{display:flex;flex-direction:column;gap:10px}
 .pw-form label{font-size:13px;font-weight:600}

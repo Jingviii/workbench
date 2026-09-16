@@ -188,7 +188,11 @@ const routes = async (app) => {
   });
 
   app.delete('/api/handlers/:id', async (req, reply) => {
-    app.db.prepare(`DELETE FROM other_handlers WHERE id=?`).run(Number(req.params.id));
+    const id = Number(req.params.id);
+    const h = app.db.prepare(`SELECT * FROM other_handlers WHERE id=?`).get(id);
+    if (!h) return reply.code(404).send({ error: '经办人不存在' });
+    if (h.handler_name === '本人') return reply.code(400).send({ error: '「本人」是固定经办行，不可删除' });
+    app.db.prepare(`DELETE FROM other_handlers WHERE id=?`).run(id);
     return { ok: true };
   });
 };

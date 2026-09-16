@@ -266,9 +266,10 @@ const routes = async (app) => {
     }
     for (const c of correspondences) c.images = imgMap.get(c.id) || [];
     const contacts = app.db.prepare(`SELECT * FROM contacts WHERE project_id=? ORDER BY id`).all(id);
-    const handlers = app.db.prepare(`SELECT * FROM other_handlers WHERE project_id=? ORDER BY sort_order, id`).all(id);
-    // 老项目可能没有「本人收费」（该功能后加的）→ 打开详情时补一条，保证收费区常驻
+    // 老项目可能没有「本人收费」和「本人」专业经办行 → 打开详情时补一条
     svc.ensureSelfFee(app.db, id);
+    svc.ensureSelfHandler(app.db, id, p.submit_cents);
+    const handlers = app.db.prepare(`SELECT * FROM other_handlers WHERE project_id=? ORDER BY sort_order, id`).all(id);
     const fees = app.db.prepare(`SELECT * FROM fees WHERE project_id=? ORDER BY id`).all(id);
     const payments = app.db.prepare(`
       SELECT pm.* FROM payments pm JOIN fees f ON f.id=pm.fee_id WHERE f.project_id=? ORDER BY pm.pay_date DESC`).all(id);
@@ -317,6 +318,8 @@ const routes = async (app) => {
       }
       // 每个项目固定一条「本人收费」（金额 0，可改）——收费区的常驻行
       svc.ensureSelfFee(app.db, pid);
+      // 每个项目固定一条「本人」专业经办行（专业类别留空，金额 = 编制/送审金额）
+      svc.ensureSelfHandler(app.db, pid, m.parseYuan(b.submit_amount));
       // 2h：新建即为已完结/已终止 → 默认完成全部节点（旧数据存档）
       if ((b.status === '已完结' || b.status === '已终止') && stages.length) {
         app.db.prepare(`UPDATE stages SET status='已完成', actual_date=COALESCE(actual_date,?) WHERE project_id=?`).run(d.today(), pid);

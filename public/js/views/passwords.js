@@ -31,7 +31,9 @@ function getFiltered() {
       return String(p.name || '').toLowerCase().includes(kw)
         || String(p.remark || '').toLowerCase().includes(kw)
         || String(p.url || '').toLowerCase().includes(kw)
-        || accounts.some((a) => String(a.username || '').toLowerCase().includes(kw));
+        || accounts.some((a) => String(a.username || '').toLowerCase().includes(kw)
+          || String(a.label || '').toLowerCase().includes(kw)
+          || String(a.remark || '').toLowerCase().includes(kw));
     }
     return true;
   });
@@ -138,8 +140,9 @@ function renderDetail(p) {
         ${accounts.length ? accounts.map((a, i) => `
           <div class="pw-acc">
             <div class="pw-acc-row">
-              <span class="pw-acc-label">账号</span>
+              <span class="pw-acc-label">${esc(a.label || '账号' + (i + 1))}</span>
               <span class="pw-acc-val">${esc(a.username || '')}</span>
+              ${a.remark ? `<span class="pw-acc-remark" style="color:var(--text-3);font-size:12px;margin-left:8px">${esc(a.remark)}</span>` : ''}
               <button class="btn btn-xs" data-copy="${esc(a.username || '')}">复制</button>
             </div>
             <div class="pw-acc-row">
@@ -228,9 +231,10 @@ function openPwModal(p) {
 
 function accRow(a, i) {
   return `<div class="pw-acc-row">
-    <span class="pw-acc-label">账号 ${i + 1}</span>
+    <input class="input pwf-acc-label" value="${esc(a.label || '账号' + (i + 1))}" placeholder="账号标签" style="width:90px">
     <input class="input pwf-acc-u" value="${esc(a.username || '')}" placeholder="用户名/邮箱">
     <input class="input pwf-acc-p" value="${esc(a.password || '')}" placeholder="密码">
+    <input class="input pwf-acc-r" value="${esc(a.remark || '')}" placeholder="备注" style="width:120px">
     <button class="btn btn-xs btn-danger pwf-acc-del">×</button>
   </div>`;
 }
@@ -250,10 +254,12 @@ async function savePw(p) {
   const url = scope?.querySelector('#pwf-url')?.value?.trim() || null;
   const remark = scope?.querySelector('#pwf-remark')?.value?.trim() || null;
   const accs = [];
-  scope?.querySelectorAll('.pw-acc-row').forEach((row) => {
+  scope?.querySelectorAll('.pw-acc-row').forEach((row, i) => {
+    const label = row.querySelector('.pwf-acc-label')?.value?.trim() || `账号${i + 1}`;
     const u = row.querySelector('.pwf-acc-u')?.value?.trim();
     const pwd = row.querySelector('.pwf-acc-p')?.value?.trim();
-    if (u || pwd) accs.push({ username: u || '', password: pwd || '' });
+    const r = row.querySelector('.pwf-acc-r')?.value?.trim();
+    if (u || pwd) accs.push({ label, username: u || '', password: pwd || '', remark: r || '' });
   });
   const payload = { name, category, url, remark, accounts: accs };
   if (p) {

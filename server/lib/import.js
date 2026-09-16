@@ -424,6 +424,8 @@ function doImport(db, { rows, subSheets, duplicateStrategy = 'skip', addNewDicts
       (subSheets.contacts || []).filter((s) => matches(s, b)).forEach((s) => insC.run(pid, s['姓名'], s['单位'] || null, s['角色'] || null, s['电话'] || null));
       const insH = db.prepare(`INSERT INTO other_handlers(project_id,major_type,handler_name,remark,sort_order) VALUES(?,?,?,?,?)`);
       (subSheets.handlers || []).filter((s) => matches(s, b)).forEach((s, i) => insH.run(pid, s['专业类别'] || null, s['姓名'], s['备注'] || null, i));
+      // 保证导入的项目也有「本人」固定经办行
+      svc.ensureSelfHandler(db, pid, b.submit);
 
       // 费用（应收/已收金额统一记入「本人收费」）
       if (b.fee !== null || b.paid !== null) {

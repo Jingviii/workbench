@@ -79,10 +79,12 @@ function derived(p, refDate) {
   };
 }
 
-/** 汇总其他专业经办为摘要（FR-PRJ-01） */
+/** 汇总专业经办为摘要（排除「本人」固定行，FR-PRJ-01） */
 function handlerSummary(handlers) {
   if (!handlers || handlers.length === 0) return null;
-  return handlers.map((h) => `${h.major_type || ''}:${h.handler_name}`.replace(/^:/, '')).join('、');
+  const others = handlers.filter((h) => h.handler_name !== '本人');
+  if (!others.length) return null;
+  return others.map((h) => `${h.major_type || ''}:${h.handler_name}`.replace(/^:/, '')).join('、');
 }
 
 /**
@@ -95,6 +97,24 @@ function ensureSelfFee(db, projectId) {
   if (row) return Number(row.id);
   const r = db.prepare(`INSERT INTO fees(project_id,fee_name,calc_mode,fee_cents) VALUES(?,?,'fixed',0)`)
     .run(projectId, SELF_FEE_NAME);
+  return Number(r.lastInsertRowid);
+}
+
+const SELF_HANDLER_NAME = '本人';
+
+/**
+ * 保证项目有一条「本人」专业经办行（专业类别留空，金额 = 编制/送审金额）
+ * 新建项目 / 导入 / 打开老项目详情时都调它
+ * @param {number} projectId
+ * @param {number|null} submitCents 编制类=编制金额 / 审核类=送审金额
+ * @returns {number} 本人经办行的 id
+ */
+function ensureSelfHandler(db, projectId, submitCents) {
+  const row = db.prepare(`SELECT id FROM other_handlers WHERE project_id=? AND handler_name=?`).get(projectId, SELF_HANDLER_NAME);
+  if (row) return Number(row.id);
+  const max = db.prepare(`SELECT COALESCE(MAX(sort_order),-1) m FROM other_handlers WHERE project_id=?`).get(projectId).m;
+  const r = db.prepare(`INSERT INTO other_handlers(project_id,major_type,handler_name,amount_cents,remark,sort_order)
+                        VALUES(?,?,?,?,?,?)`).run(projectId, null, SELF_HANDLER_NAME, submitCents ?? null, null, max + 1);
   return Number(r.lastInsertRowid);
 }
 
@@ -115,5 +135,7 @@ module.exports = {
   handlerSummary,
   stageName,
   ensureSelfFee,
+  ensureSelfHandler,
+  SELF_HANDLER_NAME,
   SELF_FEE_NAME,
 };
