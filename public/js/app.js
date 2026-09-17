@@ -330,6 +330,12 @@ async function bootstrap() {
   hideAuthOverlay();
   state.planDate = state.planDate || today();
   hydrateIcons();
+  // 导航栏左下角版本号
+  try {
+    const h = await api('/api/health');
+    const el = qs('#verNum');
+    if (el && h.version) el.textContent = h.version;
+  } catch { /* 忽略，版本号保持 — */ }
   await navigate();
   // 打开网页/登录成功 → 无感触发一次自动备份（后端有节流，不会频繁）
   fetch('/api/backups/auto', { method: 'POST', credentials: 'same-origin' }).catch(() => {});

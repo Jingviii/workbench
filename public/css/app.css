@@ -415,6 +415,34 @@ html[data-mode="dark"] #modeToggle .ic-dark  { display: inline-flex; }
 .sidebar-section { display: flex; flex-direction: column; gap: 4px; }
 .sidebar-spacer { flex: 1; min-height: 24px; }
 
+/* ---- 导航栏左下角版本号 ---- */
+.sidebar-version {
+  margin-top: auto;
+  display: flex; align-items: center; gap: 7px;
+  padding: 10px 12px 4px;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  color: var(--text-3);
+  letter-spacing: .04em;
+  user-select: none;
+  transition: color .2s;
+}
+.sidebar-version:hover { color: var(--text-2); }
+.sidebar-version .ver-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--primary, #6b8e5a);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary, #6b8e5a) 22%, transparent);
+  flex-shrink: 0;
+}
+.sidebar-version .ver-label {
+  font-weight: 700;
+  opacity: .6;
+}
+.sidebar-version .ver-num {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---- 分组（日常 / 工作 / 生活 / 系统） ---- */
 .nav-group {
   display: flex; flex-direction: column;
@@ -1630,6 +1658,9 @@ html[data-mode="dark"] .filter-btn { background: var(--secondary); border-color:
   .sidebar .nav-tag { display: none; }
   .sidebar .nav-item-coming { opacity: .5; }
   .sidebar .sidebar-section { align-items: stretch; }
+  .sidebar-version { justify-content: center; padding: 10px 0 4px; }
+  .sidebar-version .ver-label,
+  .sidebar-version .ver-num { display: none; }
 }
 
 /* 大屏：内容区更宽松 */
