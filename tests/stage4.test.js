@@ -185,8 +185,8 @@ test('AC-2.2/2.3/2.1 首页分组：超期红/今天到期黄/手动/顺延', as
   const { app, cookie } = await setup();
   const pid = await mkProject(app, cookie, { name: '超期项目', entrust_date: dt.addDays(dt.today(), -20), deadline_days: 5 });
   const det = await app.inject({ method: 'GET', url: `/api/projects/${pid}`, headers: H(cookie) });
-  const s0 = det.json().stages[0];   // plan_date 已过期
-  await app.inject({ method: 'POST', url: '/api/todos/from-stage', headers: H(cookie), payload: { stage_id: s0.id, plan_date: dt.today() } });
+  const chugao = det.json().stages.find((s) => s.name === '初稿');   // 初稿 plan_date = deadline_date 已过期
+  await app.inject({ method: 'POST', url: '/api/todos/from-stage', headers: H(cookie), payload: { stage_id: chugao.id } });
   await app.inject({ method: 'POST', url: '/api/todos', headers: H(cookie), payload: { title: '手动杂事' } });
 
   const s = await app.inject({ method: 'GET', url: '/api/home/summary', headers: H(cookie) });

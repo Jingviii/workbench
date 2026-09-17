@@ -39,6 +39,17 @@ const STAGE_CATEGORIES_NONLEAD = {
   compile:  'stage_tpl_compile_nonlead',
   custom:   'stage_tpl_custom',   // 自定义不分主办/非主办
 };
+
+/** 系统默认阶段（固定显示在看板，即使无项目）——按阶段模板字典区分 */
+const DEFAULT_STAGES = {
+  stage_tpl_compile:          new Set(['接收', '进行中', '初稿', '调整稿', '报告', '完成']),
+  stage_tpl_compile_nonlead:  new Set(['接收', '进行中', '初稿', '调整稿', '报告', '完成']),
+  stage_tpl_audit:            new Set(['接收', '进行中', '初稿', '看现场', '调整稿', '报告', '完成']),
+  stage_tpl_audit_nonlead:    new Set(['接收', '进行中', '初稿', '看现场', '调整稿', '报告', '完成']),
+  stage_tpl_custom:           new Set(['接收', '进行中', '初稿', '调整稿', '完成']),
+  stage_tpl:                  new Set(['接收', '进行中', '初稿', '调整稿', '报告', '归档', '完成']),
+};
+
 function stageCategory(projectType, isLead) {
   const t = String(projectType || '');
   const map = isLead ? STAGE_CATEGORIES : STAGE_CATEGORIES_NONLEAD;
@@ -138,4 +149,5 @@ module.exports = {
   ensureSelfHandler,
   SELF_HANDLER_NAME,
   SELF_FEE_NAME,
+  DEFAULT_STAGES,
 };

@@ -139,8 +139,9 @@ test('AC-4.8/4.19 软删除→回收站→还原（级联数据与经办顺序�
 
   await app.inject({ method: 'POST', url: `/api/projects/${id}/restore`, headers: { cookie } });
   const det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
-  assert.strictEqual(det.json().handlers.length, 2, '经办两行恢复');
-  assert.deepStrictEqual(det.json().handlers.map((h) => h.handler_name), ['李工', '王工'], '顺序不变');
+  const others = det.json().handlers.filter((h) => h.handler_name !== '本人');
+  assert.strictEqual(others.length, 2, '经办两行恢复（不含本人固定行）');
+  assert.deepStrictEqual(others.map((h) => h.handler_name), ['李工', '王工'], '顺序不变');
   assert.strictEqual(det.json().stages.length, 5, '阶段级联恢复');
   await app.close();
 });
@@ -193,8 +194,10 @@ test('AC-4.18 删除其中一行经办', async () => {
   await app.inject({ method: 'POST', url: `/api/projects/${id}/handlers`, headers: { cookie }, payload: { major_type: '市政', handler_name: '王工' } });
   await app.inject({ method: 'DELETE', url: `/api/handlers/${h1.json().id}`, headers: { cookie } });
   const det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
-  assert.strictEqual(det.json().handlers.length, 1);
-  assert.strictEqual(det.json().handlers[0].handler_name, '王工');
+  // 本人固定行 + 王工 = 2 行
+  const others = det.json().handlers.filter((h) => h.handler_name !== '本人');
+  assert.strictEqual(others.length, 1);
+  assert.strictEqual(others[0].handler_name, '王工');
   await app.close();
 });
 

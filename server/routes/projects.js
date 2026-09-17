@@ -17,6 +17,19 @@ const SORTS = {
   created: 'id',
 };
 
+// 默认排序：状态优先级 → 快到期在前 → 无时间的放后 → 编号大到小
+const DEFAULT_ORDER = `CASE p.status
+    WHEN '待接收' THEN 1
+    WHEN '进行中' THEN 2
+    WHEN '暂停中' THEN 3
+    WHEN '待存档' THEN 4
+    WHEN '待结算' THEN 5
+    ELSE 99
+  END ASC,
+  CASE WHEN p.deadline_date IS NOT NULL THEN 0 ELSE 1 END ASC,
+  p.deadline_date ASC,
+  CAST(SUBSTR(p.code, INSTR(p.code, '-') + 1) AS INTEGER) DESC`;
+
 function mapProject(row, handlersMap) {
   const der = svc.derived(row, d.today());
   return {
@@ -97,8 +110,22 @@ const routes = async (app) => {
       where.push(`p.status NOT IN ('${TERMINAL.join("','")}')`);
     }
     const whereSql = where.join(' AND ');
-    const sortCol = SORTS[q.sort] || 'entrust_date';
-    const dir = q.dir === 'asc' ? 'ASC' : 'DESC';
+    let orderBy;
+    if (!q.sort || q.sort === 'default') {
+      orderBy = DEFAULT_ORDER;
+    } else if (q.sort === 'code') {
+      orderBy = `CAST(SUBSTR(p.code, INSTR(p.code, '-') + 1) AS INTEGER) DESC`;
+    } else if (q.sort === 'entrust') {
+      orderBy = `p.entrust_date DESC, p.id DESC`;
+    } else if (q.sort === 'deadline') {
+      orderBy = `CASE WHEN p.deadline_date IS NOT NULL THEN 0 ELSE 1 END, p.deadline_date ASC, p.id DESC`;
+    } else if (q.sort === 'created') {
+      orderBy = `p.id DESC`;
+    } else {
+      const sc = SORTS[q.sort] || 'entrust_date';
+      const dir = q.dir === 'asc' ? 'ASC' : 'DESC';
+      orderBy = `p.${sc} ${dir}, p.id DESC`;
+    }
     const total = app.db.prepare(`SELECT COUNT(*) c FROM projects p WHERE ${whereSql}`).get(...params).c;
 
     const rows = app.db.prepare(`
@@ -111,7 +138,7 @@ const routes = async (app) => {
       FROM projects p
       LEFT JOIN stages s ON s.id = p.current_stage_id
       WHERE ${whereSql}
-      ORDER BY p.${sortCol} ${dir}, p.id DESC
+      ORDER BY ${orderBy}
     `).all(...params);
 
     const ids = rows.map((r) => r.id);
@@ -149,24 +176,39 @@ const routes = async (app) => {
     return result;
   });
 
-  // ---------- 看板（FR-PRJ-02 / AC-4.5）；支持按项目类别切换 + 年份/来源/缺资料筛选；隐藏终态项目 ----------
+  // ---------- 看板（FR-PRJ-02 / AC-4.5）；按6个阶段模板区分，隐藏终态项目 ----------
+  // 看板 cat → 阶段模板字典 + 项目筛选条件
+  const BOARD_TPLS = {
+    compile_lead:    { tpl: 'stage_tpl_compile',          typeLike: '编制', isLead: 1 },
+    compile_nonlead: { tpl: 'stage_tpl_compile_nonlead',  typeLike: '编制', isLead: 0 },
+    audit_lead:      { tpl: 'stage_tpl_audit',            typeLike: '审核', isLead: 1 },
+    audit_nonlead:   { tpl: 'stage_tpl_audit_nonlead',    typeLike: '审核', isLead: 0 },
+    custom:          { tpl: 'stage_tpl_custom',           typeLike: null,   isLead: 1 },  // 非编制非审核
+    legacy:          { tpl: 'stage_tpl',                  typeLike: null,   isLead: 0 },  // 非编制非审核
+  };
   app.get('/api/projects/board', async (req) => {
     const q = req.query;
-    // 类别 key：compile | audit | custom
-    const catKeys = Object.keys(svc.STAGE_CATEGORIES);
-    const cat = q.cat && catKeys.includes(q.cat) ? q.cat : 'audit';
-    // 看板列取主办 + 非主办模板的并集（主办末节点「报告」、非主办末节点「完成」都要显示）
-    const leadCols = svc.stageTemplate(app.db, svc.STAGE_CATEGORIES[cat]).map((t) => t.value);
-    const nonleadCols = svc.stageTemplate(app.db, svc.STAGE_CATEGORIES_NONLEAD[cat]).map((t) => t.value);
-    const colNames = [];
-    for (const n of leadCols.concat(nonleadCols)) if (!colNames.includes(n)) colNames.push(n);
-    const columns = colNames.map((name) => ({ name, projects: [] }));
-    // 终态/待处理项目不进入看板：待存档/待结算/已完结/已终止；再叠加 状态/类型/年份/来源/缺资料/超期 筛选
+    const cat = BOARD_TPLS[q.cat] ? q.cat : 'audit_lead';
+    const cfg = BOARD_TPLS[cat];
+    // 看板列：默认阶段（字典里的固定阶段）始终显示
+    // 自定义阶段来自该类型所有项目的 stages 表（用户在项目详情里添加的），有项目时才显示
+    const allTplCols = svc.stageTemplate(app.db, cfg.tpl).map((t) => t.value);
+    const defaultSet = svc.DEFAULT_STAGES[cfg.tpl] || new Set();
+    const defaultCols = allTplCols.filter((n) => defaultSet.has(n));
+    // 终态项目不进看板；再叠加 状态/类型/年份/来源/缺资料/超期 筛选
     const where = [`p.deleted_at IS NULL`];
     const params = [];
+    if (cfg.typeLike) {
+      where.push(`p.project_type LIKE ?`);
+      params.push(`%${cfg.typeLike}%`);
+    } else {
+      where.push(`(p.project_type NOT LIKE ? AND p.project_type NOT LIKE ?)`);
+      params.push('%编制%', '%审核%');
+    }
+    where.push(`p.is_lead = ?`);
+    params.push(cfg.isLead);
     if (q.status) { where.push(`p.status = ?`); params.push(q.status); }
     else { where.push(`p.status NOT IN ('待存档','待结算','已完结','已终止')`); }
-    if (q.type) { where.push(`p.project_type = ?`); params.push(q.type); }
     if (q.year) { where.push(`substr(p.entrust_date,1,4) = ?`); params.push(q.year); }
     const cats = [].concat(q.source_cats || []).filter(Boolean);
     if (cats.length) { where.push(`p.source_category IN (${cats.map(() => '?').join(',')})`); params.push(...cats); }
@@ -196,18 +238,40 @@ const routes = async (app) => {
       FROM projects p LEFT JOIN stages s ON s.id = p.current_stage_id
       WHERE ${where.join(' AND ')}
       ORDER BY p.updated_at DESC`).all(...params);
-    const nameIdx = new Map(columns.map((c, i) => [c.name, i]));
+    // 批量查询所有项目的阶段状态，用于处理"当前在自定义阶段"的项目归属
+    const projIds = rows.map((r) => r.id);
+    const stageMap = new Map(); // project_id -> [{name, status, seq}]
+    if (projIds.length) {
+      const placeholders = projIds.map(() => '?').join(',');
+      const stRows = app.db.prepare(`
+        SELECT project_id, name, status, seq FROM stages
+        WHERE project_id IN (${placeholders})
+        ORDER BY project_id, seq`).all(...projIds);
+      for (const s of stRows) {
+        if (!stageMap.has(s.project_id)) stageMap.set(s.project_id, []);
+        stageMap.get(s.project_id).push(s);
+      }
+    }
+    // 用 Map 收集各阶段的项目
+    const stageProjects = new Map();
     for (const r of rows) {
-      // 只统计归属当前大类的项目（编制/审核/自定义，不区分主办/非主办）
-      const projCat = svc.stageCategory(r.project_type, true).replace(/_nonlead$/, '');
-      const wantCat = svc.STAGE_CATEGORIES[cat];
-      if (projCat !== wantCat) continue;
       const der = svc.derived(r, d.today());
       const item = { ...r, remaining_days: der.remaining_days, is_bad_debt: r.is_bad_debt === 1 };
-      const i = nameIdx.get(r.current_stage_name);
-      if (i !== undefined) columns[i].projects.push(item);
-      else if (columns.length) columns[0].projects.push(item);
+      let sn = r.current_stage_name || allTplCols[0] || '';
+      // 当前阶段是自定义阶段（不在看板列里）：归到第一个未完成的看板列阶段
+      if (!defaultCols.includes(sn)) {
+        const stages = (stageMap.get(r.id) || []).slice().sort((a, b) => a.seq - b.seq);
+        let fallback = defaultCols[defaultCols.length - 1];
+        for (const st of stages) {
+          if (defaultCols.includes(st.name) && st.status !== '已完成') { fallback = st.name; break; }
+        }
+        sn = fallback;
+      }
+      if (!stageProjects.has(sn)) stageProjects.set(sn, []);
+      stageProjects.get(sn).push(item);
     }
+    // 看板只展示字典里的默认阶段，自定义阶段不单独成列
+    const columns = defaultCols.map((name) => ({ name, projects: stageProjects.get(name) || [] }));
     return { cat, columns };
   });
 

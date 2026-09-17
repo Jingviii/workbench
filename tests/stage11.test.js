@@ -69,17 +69,17 @@ test('stageCategory：预算审核→audit / 结算编制→compile / 未知→c
 // ---------- 看板：按类别筛选 + 隐藏终态 ----------
 test('看板：按类别筛选项目，且隐藏待存档/待结算/已完结/已终止', async () => {
   const { app, cookie } = await setup();
-  const pAudit = await mkProject(app, cookie, { name: '审核A', project_type: '结算审核', status: '进行中' });
-  const pCompile = await mkProject(app, cookie, { name: '编制B', project_type: '预算编制', status: '进行中' });
-  const pCustom = await mkProject(app, cookie, { name: '自定C', project_type: '其他', status: '进行中' });
-  await mkProject(app, cookie, { name: '审核待存档', project_type: '结算审核', status: '待存档' });
-  await mkProject(app, cookie, { name: '审核已终止', project_type: '结算审核', status: '已终止' });
-  await mkProject(app, cookie, { name: '审核待结算', project_type: '预算审核', status: '待结算' });
-  await mkProject(app, cookie, { name: '审核已完结', project_type: '预算审核', status: '已完结' });
+  const pAudit = await mkProject(app, cookie, { name: '审核A', project_type: '结算审核', status: '进行中', is_lead: 1 });
+  const pCompile = await mkProject(app, cookie, { name: '编制B', project_type: '预算编制', status: '进行中', is_lead: 1 });
+  const pCustom = await mkProject(app, cookie, { name: '自定C', project_type: '其他', status: '进行中', is_lead: 1 });
+  await mkProject(app, cookie, { name: '审核待存档', project_type: '结算审核', status: '待存档', is_lead: 1 });
+  await mkProject(app, cookie, { name: '审核已终止', project_type: '结算审核', status: '已终止', is_lead: 1 });
+  await mkProject(app, cookie, { name: '审核待结算', project_type: '预算审核', status: '待结算', is_lead: 1 });
+  await mkProject(app, cookie, { name: '审核已完结', project_type: '预算审核', status: '已完结', is_lead: 1 });
 
-  const audit = await app.inject({ method: 'GET', url: '/api/projects/board?cat=audit', headers: H(cookie) });
+  const audit = await app.inject({ method: 'GET', url: '/api/projects/board?cat=audit_lead', headers: H(cookie) });
   const ba = audit.json();
-  assert.strictEqual(ba.cat, 'audit');
+  assert.strictEqual(ba.cat, 'audit_lead');
   const idsA = flatten(ba).map((p) => p.id);
   assert.ok(idsA.includes(pAudit), '应含审核类项目');
   assert.ok(!idsA.includes(pCompile), '不应含编制类项目');
@@ -90,7 +90,7 @@ test('看板：按类别筛选项目，且隐藏待存档/待结算/已完结/�
     assert.ok(!namesA.includes(t), `${t} 不应出现在看板`);
   }
 
-  const compile = await app.inject({ method: 'GET', url: '/api/projects/board?cat=compile', headers: H(cookie) });
+  const compile = await app.inject({ method: 'GET', url: '/api/projects/board?cat=compile_lead', headers: H(cookie) });
   const idsB = flatten(compile.json()).map((p) => p.id);
   assert.ok(idsB.includes(pCompile));
   assert.ok(!idsB.includes(pAudit) && !idsB.includes(pCustom));
@@ -100,7 +100,7 @@ test('看板：按类别筛选项目，且隐藏待存档/待结算/已完结/�
   assert.ok(idsC.includes(pCustom));
   assert.ok(!idsC.includes(pAudit) && !idsC.includes(pCompile));
 
-  // 默认 cat=audit
+  // 默认 cat=audit_lead
   const dflt = await app.inject({ method: 'GET', url: '/api/projects/board', headers: H(cookie) });
   assert.ok(dflt.json().columns.length > 0, '看板应有阶段列');
 
@@ -111,7 +111,7 @@ test('看板：按类别筛选项目，且隐藏待存档/待结算/已完结/�
 test('看板：缺资料项目卡带 missing_docs 计数', async () => {
   const { app, cookie } = await setup();
   // 用自定义类别项目（无结算模板的默认资料），便于精确计数
-  const id = await mkProject(app, cookie, { name: '缺件项目', project_type: '其他', status: '进行中' });
+  const id = await mkProject(app, cookie, { name: '缺件项目', project_type: '其他', status: '进行中', is_lead: 1 });
   await app.inject({ method: 'POST', url: `/api/projects/${id}/docs`, headers: H(cookie), payload: { name: '合同', is_required: true } });
   const r = await app.inject({ method: 'GET', url: '/api/projects/board?cat=custom', headers: H(cookie) });
   const item = flatten(r.json()).find((p) => p.id === id);
@@ -206,8 +206,8 @@ test('品牌图标：上传到服务器、重复上传覆盖旧图、删除后�
 // ---------- 业务规则：初稿已完成 → 不再标超期 ----------
 test('业务规则：初稿阶段已完成 → stage_done=1；未完成 → 0', async () => {
   const { app, cookie } = await setup();
-  const done = await mkProject(app, cookie, { name: '初稿已完成项目', project_type: '结算审核', status: '进行中' });
-  const notDone = await mkProject(app, cookie, { name: '初稿未完成项目', project_type: '结算审核', status: '进行中' });
+  const done = await mkProject(app, cookie, { name: '初稿已完成项目', project_type: '结算审核', status: '进行中', is_lead: 1 });
+  const notDone = await mkProject(app, cookie, { name: '初稿未完成项目', project_type: '结算审核', status: '进行中', is_lead: 1 });
 
   const det = await app.inject({ method: 'GET', url: `/api/projects/${done}`, headers: H(cookie) });
   const init = det.json().stages.find((s) => s.name === '初稿');
@@ -219,7 +219,7 @@ test('业务规则：初稿阶段已完成 → stage_done=1；未完成 → 0', 
   assert.strictEqual(items.find((x) => x.id === notDone).stage_done, 0, '初稿未完成 → stage_done=0');
 
   // 看板同样带 stage_done
-  const board = await app.inject({ method: 'GET', url: '/api/projects/board?cat=audit', headers: H(cookie) });
+  const board = await app.inject({ method: 'GET', url: '/api/projects/board?cat=audit_lead', headers: H(cookie) });
   const bd = flatten(board.json()).find((p) => p.id === done);
   assert.strictEqual(bd.stage_done, 1);
   await app.close();

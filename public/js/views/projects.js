@@ -34,7 +34,7 @@ export async function load(params) {
     const q = state.projectQuery;
     q.q = ''; q.status = ''; q.type = ''; q.source = '';
     q.sourceCats = []; q.sourceNames = []; q.client = ''; q.bad = '';
-    q.unpaid = ''; q.missing = ''; q.year = ''; q.toarchive = ''; q.alert = '';
+    q.unpaid = ''; q.missing = ''; q.year = ''; q.toarchive = ''; q.alert = ''; q.sort = ''; q.dir = '';
   }
   if (params && params.missing === '1') state.projectQuery.missing = '1';
   if (params && params.unpaid === '1') state.projectQuery.unpaid = '1';
@@ -56,8 +56,9 @@ export async function load(params) {
   if (q.alert) usp.set('alert', q.alert);
   if (q.year) usp.set('year', q.year);
   if (q.toarchive) usp.set('toarchive', q.toarchive);
+  if (q.sort && q.sort !== 'default') usp.set('sort', q.sort);
+  if (q.dir) usp.set('dir', q.dir);
   if (state.projectView === 'archived') usp.set('archived', '1');
-  usp.set('sort', q.sort); usp.set('dir', q.dir);
   state.projects = await api(`/api/projects?${usp}`);
   // 来源筛选项：从后端取已用到的类别与名称
   state.projects.sourceCats = state.projects.sourceCats || [];
@@ -121,7 +122,7 @@ export function render(viewEl) {
       ? projYears.map((y) => `<option value="${y}"${q.year === y ? ' selected' : ''}>${y} 年</option>`)
       : []).join('');
 
-  // 筛选栏：年份 → 来源 → 类型 → 状态 → 超期 → 缺资料 → 待存档 → 清除筛选 → 计数
+  // 筛选栏：年份 → 来源 → 类型 → 状态 → 超期 → 排序 → 缺资料 → 清除筛选 → 计数
   const filterCard = `
     <div class="card" style="margin-bottom:12px">
       <div class="ledger-filters" style="margin-bottom:0">
@@ -134,8 +135,14 @@ export function render(viewEl) {
           <option value="7d"${q.alert === '7d' ? ' selected' : ''}>7天内</option>
           <option value="overdue"${q.alert === 'overdue' ? ' selected' : ''}>已超期</option>
         </select>`}
+        ${isArchived ? '' : `<select class="filter-sel" data-filter="sort" title="排序方式">
+          <option value="default"${!q.sort || q.sort === 'default' ? ' selected' : ''}>排序：默认</option>
+          <option value="code"${q.sort === 'code' ? ' selected' : ''}>编号大→小</option>
+          <option value="entrust"${q.sort === 'entrust' ? ' selected' : ''}>接收时间近→远</option>
+          <option value="deadline"${q.sort === 'deadline' ? ' selected' : ''}>应完成时间近→远</option>
+          <option value="created"${q.sort === 'created' ? ' selected' : ''}>新建时间近→远</option>
+        </select>`}
         ${isArchived ? '' : `<label class="chk-label"><input type="checkbox" data-filter="missing" ${q.missing ? 'checked' : ''}>缺资料</label>`}
-        ${isArchived ? '' : `<label class="chk-label"><input type="checkbox" data-filter="toarchive" ${q.toarchive ? 'checked' : ''}>待存档</label>`}
         <button class="btn btn-sm" id="clearFilter">清除筛选</button>
         <span style="margin-left:auto;font-size:12px;color:var(--text-3);white-space:nowrap">共 ${state.projects.items.length} 个项目</span>
       </div>
@@ -181,7 +188,7 @@ export function render(viewEl) {
   // 刷新按钮：复位筛选并重载
   const rfBtn = viewEl.querySelector('[data-prj-refresh]');
   if (rfBtn) rfBtn.addEventListener('click', () => {
-    Object.assign(q, { q: '', status: '', type: '', source: '', sourceCats: [], sourceNames: [], client: '', bad: '', unpaid: '', missing: '', year: '', alert: '', toarchive: '' });
+    Object.assign(q, { q: '', status: '', type: '', source: '', sourceCats: [], sourceNames: [], client: '', bad: '', unpaid: '', missing: '', year: '', alert: '', toarchive: '', sort: '', dir: '' });
     reload();
     toast('已刷新');
   });
@@ -194,7 +201,7 @@ export function render(viewEl) {
   // 清除所有筛选：一键恢复默认
   const clearBtn = viewEl.querySelector('#clearFilter');
   if (clearBtn) clearBtn.addEventListener('click', () => {
-    Object.assign(q, { q: '', status: '', type: '', source: '', sourceCats: [], sourceNames: [], client: '', bad: '', unpaid: '', missing: '', year: '', alert: '', toarchive: '' });
+    Object.assign(q, { q: '', status: '', type: '', source: '', sourceCats: [], sourceNames: [], client: '', bad: '', unpaid: '', missing: '', year: '', alert: '', toarchive: '', sort: '', dir: '' });
     reload();
   });
   // 来源下拉面板（浮层挂在 body 上，不受卡片 transform 影响，也不会被滚动容器裁剪）
@@ -292,11 +299,14 @@ function renderList(container) {
   }));
 }
 
-// 看板类别：编制 / 审核 / 自定义（对应后端 svc.STAGE_CATEGORIES）
+// 看板类别：对应6个阶段模板字典
 const BOARD_CATS = [
-  ['compile', '编制项目'],
-  ['audit', '审核项目'],
-  ['custom', '自定义其他'],
+  ['compile_lead',     '编制（主办）'],
+  ['compile_nonlead',  '编制（非主办）'],
+  ['audit_lead',       '审核（主办）'],
+  ['audit_nonlead',    '审核（非主办）'],
+  ['custom',           '自定义'],
+  ['legacy',           '自定义阶段'],
 ];
 
 // 已完结台账：按接收(委托)年份归档，月份分组
@@ -403,7 +413,11 @@ function renderBoard(container) {
           const stageName = col.dataset.stage;
           const det = await api(`/api/projects/${dragId}`);
           const stage = det.stages.find((s) => s.name === stageName);
-          if (!stage) return;
+          if (!stage) {
+            toast(`该项目无「${stageName}」阶段`);
+            dragId = null;
+            return;
+          }
           try {
             await api(`/api/projects/${dragId}/stage`, { method: 'POST', body: { stage_id: stage.id } });
             toast('已推进阶段');
@@ -411,6 +425,7 @@ function renderBoard(container) {
           } catch (e) {
             toast(e.message || '推进失败');
           }
+          dragId = null;
         });
       });
     }).catch((e) => { container.innerHTML = `<div class="empty">看板加载失败：${e.message}</div>`; });
