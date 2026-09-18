@@ -3,6 +3,7 @@
 // 进度阶段（FR-STG-01~06 / AC-3.8 改日期同步 Todo 属阶段4 由 todos 路由处理）
 
 const d = require('../lib/date.js');
+const activity = require('../lib/activity.js');
 
 const routes = async (app) => {
   // 新增阶段（FR-STG-04）
@@ -55,6 +56,15 @@ const routes = async (app) => {
 
     app.db.prepare(`UPDATE stages SET name=?,plan_date=?,status=?,actual_date=?,remark=? WHERE id=?`)
       .run(next.name, next.plan_date, next.status, next.actual_date, next.remark, id);
+
+    // 阶段状态变更日志（用于首页最近更新显示具体阶段完成情况）
+    if (next.status !== s.status) {
+      let detail;
+      if (next.status === '已完成') detail = `「${next.name}」阶段完成`;
+      else if (next.status === '进行中') detail = `「${next.name}」阶段进行中`;
+      else detail = `「${next.name}」阶段重置为未开始`;
+      activity.log(app.db, s.project_id, 'stage', detail);
+    }
 
     // 应完成日期与初稿计划日期双向同步：改了初稿的 plan_date → 同步项目的 deadline_date
     if (s.name === '初稿' && b.plan_date !== undefined) {

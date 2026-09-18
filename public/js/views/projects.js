@@ -135,7 +135,7 @@ export function render(viewEl) {
           <option value="7d"${q.alert === '7d' ? ' selected' : ''}>7天内</option>
           <option value="overdue"${q.alert === 'overdue' ? ' selected' : ''}>已超期</option>
         </select>`}
-        ${isArchived ? '' : `<select class="filter-sel" data-filter="sort" title="排序方式">
+        ${isArchived ? '' : `<select class="filter-sel" data-filter="sort" title="排序方式" style="width:96px">
           <option value="default"${!q.sort || q.sort === 'default' ? ' selected' : ''}>排序：默认</option>
           <option value="code"${q.sort === 'code' ? ' selected' : ''}>编号大→小</option>
           <option value="entrust"${q.sort === 'entrust' ? ' selected' : ''}>接收时间近→远</option>

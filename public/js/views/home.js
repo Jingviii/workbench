@@ -6,7 +6,7 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc } from '../util/dom.js';
 import { fmtWan } from '../util/money.js';
-import { md } from '../util/date.js';
+import { md, addDays, today as todayStr, weekday } from '../util/date.js';
 import { toast, err } from '../components/toast.js';
 import { openModal, confirmDialog } from '../components/modal.js';
 import { renderTodayModule, loadFlowRules } from './plan.js';
@@ -95,11 +95,48 @@ export function render(viewEl) {
     fee: '新增应收费用', payment: '登记收款', upload: '上传附件', correspondence: '新增往来记录',
     notes: '快捷备忘',
   };
+
+  // 未来 5 天日程卡片（首页今日计划下方）
+  const future5DaysHtml = (() => {
+    const today = todayStr();
+    const items = (state.todos && state.todos.items) || [];
+    const days = [];
+    for (let i = 1; i <= 5; i++) {
+      const d = addDays(today, i);
+      const list = items.filter((x) => x.plan_date === d)
+        .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+      days.push({ date: d, items: list });
+    }
+    const total = days.reduce((s, d) => s + d.items.length, 0);
+    if (!total) {
+      return `<div class="card"><div class="card-head"><h2>未来 5 天日程</h2><a class="link" href="#/plan">去日程计划</a></div>
+        <div class="empty" style="padding:18px 0">未来 5 天暂无日程安排</div></div>`;
+    }
+    const cardHtml = days.map((d) => {
+      const isTomorrow = d.date === addDays(today, 1);
+      const wd = weekday(d.date);
+      const m = Number(d.date.slice(5, 7)), day = Number(d.date.slice(8, 10));
+      const itemsHtml = d.items.length
+        ? d.items.map((x) => `<div class="fitem" style="padding:4px 0"><span class="ft-time num" style="min-width:42px;display:inline-block">${esc(x.time || '')}</span><span class="ft-title">${esc(x.title)}</span></div>`).join('')
+        : '<div class="fday-empty" style="color:var(--text-3);font-size:12px;padding:4px 0">无安排</div>';
+      return `<div class="fday" style="flex:1;min-width:0">
+        <div class="fday-head" style="text-align:center;padding:6px 0;border-bottom:1px solid var(--border-hair)">
+          <span class="fday-week" style="font-size:11px;color:var(--text-3);display:block">${wd}</span>
+          <span class="fday-date num" style="font-size:18px;font-weight:700;margin-top:2px">${m}/${day}</span>${isTomorrow ? '<span class="fday-flag" style="font-size:10px;color:var(--primary);margin-left:4px;vertical-align:2px">明天</span>' : ''}
+        </div>
+        <div class="fday-items" style="padding:6px 8px;font-size:13px">${itemsHtml}</div>
+      </div>`;
+    }).join('');
+    return `<div class="card"><div class="card-head"><h2>未来 5 天日程</h2><a class="link" href="#/plan">去日程计划</a></div>
+      <div style="display:flex;gap:0;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden">${cardHtml}</div></div>`;
+  })();
+
   const recentAll = (h.recent || []).slice(0, 10);
   const recentHtml = (() => {
     if (!recentAll.length) return `<div class="empty">暂无最近动态</div>`;
     const rowHtml = (r) => {
-      const label = ACTION_LABEL[r.action] || r.action || '';
+      // 优先用后端 detail（含具体阶段名等），没有则用动作标签
+      const label = r.detail || ACTION_LABEL[r.action] || r.action || '';
       return `<div style="padding:6px 0;border-bottom:1px solid var(--border)">
         <a class="link" href="#/projects/${r.project_id}">${esc(r.project_name || '—')}</a>
         <span style="color:var(--text-3);font-size:12px;margin-left:8px">${esc(label)} · ${esc(String(r.created_at).slice(5, 16))}</span>
@@ -208,6 +245,8 @@ export function render(viewEl) {
       <div class="card-head"><h2>今日计划</h2><a class="link" href="#/plan">去日程计划</a></div>
       <div id="home-today-plan"></div>
     </div>
+
+    ${future5DaysHtml}
 
     <div class="card">
       <div class="card-head"><h2>快速备忘</h2></div>
