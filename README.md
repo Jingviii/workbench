@@ -20,6 +20,16 @@
 | 快捷工具 | 单位换算 / 金额大写 / 计算器 / 五金手册 / 造价计算 |
 | 数据与设置 | 一键备份/恢复、字典自定义（新增即同步到各处下拉）、附件目录在线迁移、旧数据导入（单表 Excel 模板）、回收站 |
 
+## 界面预览
+
+### 首页总览
+
+![首页总览](screenshots/home.png)
+
+### 项目台账
+
+![项目台账](screenshots/projects.png)
+
 ## 技术栈
 
 - Node.js 22 + Fastify 5 + better-sqlite3（SQLite WAL）+ archiver + exceljs
