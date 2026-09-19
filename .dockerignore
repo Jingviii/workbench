@@ -1,5 +1,16 @@
 node_modules/
 *.db
 *.tar
+*.tar.gz
 data/
 tmp/
+.git/
+.gitignore
+tests/
+*.log
+*.md
+preview*.html
+*.zip
+.env
+.vscode/
+.idea/

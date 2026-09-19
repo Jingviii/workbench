@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node server/index.js",
     "test": "node --test \"tests/**/*.test.js\" \"tests/**/*.test.mjs\"",
-    "test:e2e": "node scripts/e2e-run.cjs"
+    "test:e2e": "node scripts/e2e-run.cjs",
+    "build:image": "powershell -ExecutionPolicy Bypass -File build.ps1",
+    "obfuscate": "node scripts/obfuscate.js"
   },
   "engines": {
     "node": ">=22"
@@ -21,6 +23,7 @@
     "fastify": "^5.1.0"
   },
   "devDependencies": {
+    "javascript-obfuscator": "^5.7.0",
     "playwright-core": "^1.49.0"
   },
   "allowScripts": {

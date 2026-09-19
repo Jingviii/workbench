@@ -1,5 +1,26 @@
 # 造价个人工作台 —— 单容器镜像（linux/amd64）
-# FR-BASE-01 / FR-BASE-11：/data 放 SSD，/files 放 HDD
+# 多阶段构建：第一阶段混淆代码，第二阶段只打包生产依赖
+
+# ===== 阶段1：构建（安装全部依赖 + 混淆）=====
+FROM node:22-slim AS builder
+
+WORKDIR /app
+
+# 编译工具（better-sqlite3 + 混淆需要）
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY package.json package-lock.json ./
+RUN npm ci --include=dev && npm cache clean --force
+
+COPY server/ ./server/
+COPY scripts/ ./scripts/
+
+# 混淆 server/ 目录
+RUN node scripts/obfuscate.js
+
+# ===== 阶段2：生产镜像（只保留运行所需）=====
 FROM node:22-slim
 
 ENV TZ=Asia/Shanghai \
@@ -7,11 +28,16 @@ ENV TZ=Asia/Shanghai \
 
 WORKDIR /app
 
-# 依赖层（独立 COPY 以利用缓存）
+# 编译工具仅临时使用（better-sqlite3 编译），装完依赖后立即卸载，减小镜像体积
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
+    && npm ci --omit=dev \
+    && npm cache clean --force \
+    && apt-get purge -y --auto-remove python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
 
-COPY server/ ./server/
+# 从 builder 复制混淆后的代码
+COPY --from=builder /app/server ./server/
 COPY public/ ./public/
 
 RUN mkdir -p /data /files
