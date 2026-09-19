@@ -6,7 +6,7 @@
 
 | 模块 | 能力 |
 |---|---|
-| 首页总览 | 今日要处理（超期红/临期黄/顺延）、快速备忘、4 张数字卡、最近更新 |
+| 首页总览 | 今日要处理（超期红/临期黄/顺延）、快速备忘、4 张数字卡、最近更新、未来5天日程 |
 | 今日计划 | 项目节点一键拉入、完成回写项目阶段、一键顺延（设为明天）、未来日程 |
 | 项目台账 | 项目全信息 + 是否主办 + 六阶段进度（实际完成日期可改） + 看板拖拽 + 资料往来（可粘贴截图） + 收费到账 + 附件上传（任意格式） + 坏账 |
 | 数据与设置 | 一键备份/恢复、字典自定义（新增即同步到各处下拉）、附件目录在线迁移、旧数据导入（单表 Excel 模板）、回收站 |
@@ -16,56 +16,95 @@
 - Node.js 22 + Fastify 5 + better-sqlite3（SQLite WAL）+ archiver + exceljs
 - 前端原生 HTML/CSS/JS（ES Modules），**零外部依赖**，断外网完整可用
 - 单容器 Docker 镜像（linux/amd64）
+- 后端代码构建时自动混淆（javascript-obfuscator）
 
 ## 目录结构
 
 ```
 server/           后端（Fastify 路由、SQLite、备份/迁移/导入）
 public/           前端（SPA：hash 路由 + refreshAll 单向渲染）
-tests/            node:test 测试套件（98 个用例）
-Dockerfile        单容器镜像
-docker-compose.yml 两个卷：/data(SSD) + /files(HDD)
+scripts/          构建脚本（代码混淆 obfuscate.js）
+tests/            node:test 测试套件
+Dockerfile        多阶段构建：混淆代码 + 生产依赖
+build.ps1         一键构建并推送到 GHCR
+docker-compose.yml NAS 部署配置
 ```
 
 ## 本地运行
 
 ```bash
 npm install
-npm test          # 98 个测试全部通过
+npm test
 ZJ_DATA_DIR=./data PORT=8765 node server/index.js
 # 浏览器打开 http://localhost:8765，首次访问设置密码
 ```
 
-## 构建与部署（绿联 DXP4800 Plus）
+## 构建与部署
+
+### 本地构建镜像并推送到 GHCR
 
 ```bash
-docker build --platform linux/amd64 -t workbench:1.0.0 .
-docker save workbench:1.0.0 -o workbench-1.0.0.tar
+# 首次设置环境变量（永久生效，重启终端后仍在）
+[System.Environment]::SetEnvironmentVariable("GHCR_USER", "你的GitHub用户名", "User")
+[System.Environment]::SetEnvironmentVariable("GHCR_TOKEN", "你的GitHub Token", "User")
+
+# 构建 + 推送到 GHCR（同时打版本号和 latest 标签）
+.\build.ps1 -Push
+
+# 仅构建不推送
+.\build.ps1
+
+# 构建 + 推送 + 导出 tar
+.\build.ps1 -Push -ExportTar
 ```
 
-1. UGOS 桌面 → 容器管理 → 镜像 → 导入 `workbench-1.0.0.tar`
-2. 创建容器：
-   - 端口 `8765:8765`
-   - 卷 1：`/volume1/docker/workbench/data` → `/data`（**SSD 存储池**）
-   - 卷 2：`/volume2/zaojia-files` → `/files`（**HDD 存储池**）
-   - 环境变量 `TZ=Asia/Shanghai`
-3. 启动 → 浏览器打开 `http://<NAS内网IP>:8765` → 设置密码
-4. 设置 → 存储 → 附件存储位置填 `/files` → 检测 → 保存
-5. 远程访问走绿联自带远程访问（UGREENlink）
+### NAS 部署（绿联 / 群晖 等支持 Docker 的 NAS）
+
+1. 在 NAS 上创建目录，放入 `docker-compose.yml`：
+
+```yaml
+version: "3"
+services:
+  workbench:
+    image: ghcr.io/Jingviii/workbench:latest
+    container_name: workbench
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    volumes:
+      - /docker/workbench/data:/data
+      - /docker/workbench/files:/files
+    environment:
+      - TZ=Asia/Shanghai
+```
+
+2. 首次登录 GHCR（NAS SSH 终端执行）：
+```bash
+echo "你的GitHub Token" | docker login ghcr.io -u 你的GitHub用户名 --password-stdin
+```
+
+3. 启动：
+```bash
+cd /docker/workbench
+docker compose up -d
+```
+
+4. 浏览器打开 `http://<NAS内网IP>:8765` → 设置密码
+
+### 更新
+
+本地推送新镜像后，在 NAS 上执行：
+```bash
+cd /docker/workbench && docker compose pull && docker compose up -d && docker image prune -f
+```
 
 ## 数据安全
 
 - 数据只存在 NAS 的 `/data` 目录；附件可独立放 `/files`。
 - 设置页「立即备份」生成 zip（数据库 + 附件 + 配置，不含密码）。
-- **建议每月备份一次，并把备份文件复制到移动硬盘/网盘。** NAS 硬盘故障不在应用可控范围内。
+- **建议每月备份一次，并把备份文件复制到移动硬盘/网盘。**
 - 删除项目进回收站（30 天可还原）；导入旧数据可整批撤销。
 
-## 验收
+## 代码混淆
 
-- 后端集成测试：`npm test`（98 个用例，覆盖 PRD 中可自动化的 100+ 条验收标准）
-- 需 NAS/浏览器手工验收的项（多卷挂载、iOS Safari PDF 预览、响应式、断点续传等）见 `PRD.md` 第 10 章 AC-1.x / AC-9.x。
-
-## 文档
-
-- `../PRD.md` — 产品需求文档（v1.5）
-- `../开发计划.md` — 开发计划（v1.2）
+构建镜像时，`server/` 目录下的后端代码会自动混淆（变量名十六进制、字符串 base64、控制流扁平化），防止镜像分发后源码被直接阅读。本地开发不受影响，源码保持原样。
