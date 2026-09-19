@@ -19,6 +19,9 @@ function clientIp(req) {
 }
 
 const routes = async (app) => {
+  // 会话存活检测（前端刷新时用于判断是否已登录）
+  app.get('/api/__ping', async () => ({ ok: true }));
+
   // 是否已初始化（AC-1.3：首次访问出现设置密码页）
   app.get('/api/auth/status', async () => ({
     initialized: config.isInitialized(),
