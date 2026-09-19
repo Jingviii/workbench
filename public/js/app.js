@@ -327,6 +327,7 @@ async function loadBootstrap() {
 
 async function bootstrap() {
   await loadBootstrap();
+  await applyBrand();   // 登录成功后重新载入品牌（名字+图标）
   hideAuthOverlay();
   state.planDate = state.planDate || today();
   hydrateIcons();
