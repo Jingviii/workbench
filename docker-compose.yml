@@ -1,23 +1,13 @@
-# 造价个人工作台 —— 两个卷都写全（FR-BASE-11）
-#
-# 卷挂载说明（PRD 2.1.1）：
-#   /data  → SSD 存储池：数据库、配置、备份产物（频繁读写，小体积）
-#   /files → HDD 存储池：扫描件、附件（冷数据，GB 级增长）
-#
-# 首次启动后：设置 → 存储 → 附件存储位置填 /files → 点「检测」→ 保存。
-# 若暂时只挂 /data 也能完整运行，附件自动落在 /data/files（FR-BASE-09 回落逻辑）。
-
+version: "3"
 services:
   workbench:
-    image: workbench:latest
+    image: ghcr.io/jingviii/workbench:latest
     container_name: workbench
     restart: unless-stopped
     ports:
       - "8765:8765"
+    volumes:
+      - ./data:/data
+      - ./files:/files
     environment:
       - TZ=Asia/Shanghai
-    volumes:
-      # 数据库 / 配置 / 备份 —— 放 SSD 存储池
-      - /volume1/docker/workbench/data:/data
-      # 扫描件 / 附件 —— 放 HDD 存储池（可换任意 HDD 卷路径）
-      - /volume2/zaojia-files:/files
