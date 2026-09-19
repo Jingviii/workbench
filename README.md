@@ -66,7 +66,7 @@ ZJ_DATA_DIR=./data PORT=8765 node server/index.js
 version: "3"
 services:
   workbench:
-    image: ghcr.io/Jingviii/workbench:latest
+    image: ghcr.io/jingviii/workbench:latest
     container_name: workbench
     restart: unless-stopped
     ports:
