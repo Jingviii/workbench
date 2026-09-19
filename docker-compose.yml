@@ -9,5 +9,3 @@ services:
     volumes:
       - ./data:/data
       - ./files:/files
-    environment:
-      - TZ=Asia/Shanghai

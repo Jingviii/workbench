@@ -16,16 +16,15 @@
 - Node.js 22 + Fastify 5 + better-sqlite3（SQLite WAL）+ archiver + exceljs
 - 前端原生 HTML/CSS/JS（ES Modules），**零外部依赖**，断外网完整可用
 - 单容器 Docker 镜像（linux/amd64）
-- 后端代码构建时自动混淆（javascript-obfuscator）
 
 ## 目录结构
 
 ```
 server/           后端（Fastify 路由、SQLite、备份/迁移/导入）
 public/           前端（SPA：hash 路由 + refreshAll 单向渲染）
-scripts/          构建脚本（代码混淆 obfuscate.js）
+scripts/          构建脚本
 tests/            node:test 测试套件
-Dockerfile        多阶段构建：混淆代码 + 生产依赖
+Dockerfile        多阶段构建，最小化镜像体积
 build.ps1         一键构建并推送到 GHCR
 docker-compose.yml NAS 部署配置
 ```
@@ -104,7 +103,3 @@ cd /docker/workbench && docker compose pull && docker compose up -d && docker im
 - 设置页「立即备份」生成 zip（数据库 + 附件 + 配置，不含密码）。
 - **建议每月备份一次，并把备份文件复制到移动硬盘/网盘。**
 - 删除项目进回收站（30 天可还原）；导入旧数据可整批撤销。
-
-## 代码混淆
-
-构建镜像时，`server/` 目录下的后端代码会自动混淆（变量名十六进制、字符串 base64、控制流扁平化），防止镜像分发后源码被直接阅读。本地开发不受影响，源码保持原样。
