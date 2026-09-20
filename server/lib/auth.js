@@ -28,7 +28,9 @@ function verifyPassword(plain, stored) {
 }
 
 function validatePasswordStrength(pw) {
-  if (typeof pw !== 'string' || pw.length < 4) return '密码至少 4 位';
+  if (typeof pw !== 'string') return '密码至少 8 位，且需包含字母和数字';
+  if (pw.length < 8) return '密码至少 8 位，且需包含字母和数字';
+  if (!/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw)) return '密码至少 8 位，且需包含字母和数字';
   return null;
 }
 

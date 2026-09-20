@@ -78,11 +78,11 @@ test('弹窗规范：modal.js 提供四个统一出口', () => {
 });
 
 test('弹窗规范：删除确认必须配红色「删除」按钮', () => {
-  // 统一模板：title '确认删除？' + message 说明后果 + okText '删除'（红色 btn-danger）
-  // 两个计数必须相等，漏配一条就会失衡
+  // 统一模板：title '确认删除？'（或批量删除等同类确认）+ message 说明后果 + okText '删除'（红色 btn-danger）
+  // 计数必须相等，漏配一条就会失衡；标题措辞允许「确认批量删除？」等变体
   const files = listJsFiles();
   const src = files.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
-  const titles = (src.match(/title: '确认删除？'/g) || []).length;
+  const titles = (src.match(/title: '确认[^'{}]*删除？'/g) || []).length;
   const okTexts = (src.match(/okText: '删除'/g) || []).length;
   assert.ok(titles > 0, '应存在删除二次确认');
   assert.strictEqual(okTexts, titles, `每处删除确认都要带 okText: '删除'（当前 title ${titles} 处 / okText ${okTexts} 处）`);

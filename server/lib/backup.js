@@ -17,6 +17,8 @@ const d = require('./date.js');
 
 const SCHEMA_VERSION = 1;
 const KEEP = 10;
+// 恢复专用上限：上传的备份包先落临时文件、流式解压，绝不整包驻留内存（P0-3）
+const RESTORE_MAX_BYTES = 2 * 1024 * 1024 * 1024;   // 2GB
 
 function backupsDir() {
   return path.join(config.dataDir(), 'backups');
@@ -181,16 +183,22 @@ function deleteBackup(name) {
   return true;
 }
 
-/** 从 zip buffer 恢复。返回 { counts } */
-async function restoreFromBuffer(db, buffer, { targetRoot } = {}) {
+/** 从本地 zip 文件恢复（流式，不整包驻留内存）。返回 { counts } */
+async function restoreFromFile(db, zipFile, { targetRoot } = {}) {
+  // 校验备份包存在与大小（P0-3）
+  let size = 0;
+  try { size = fs.statSync(zipFile).size; } catch {
+    throw new Error('备份文件不存在');
+  }
+  if (size <= 0) throw new Error('备份文件为空');
+  if (size > RESTORE_MAX_BYTES) throw new Error('备份文件过大，无法恢复（上限 2GB）');
+
   const tmpDir = path.join(config.dataDir(), 'tmp', 'restore-' + Date.now());
   fs.mkdirSync(tmpDir, { recursive: true });
 
-  const zpath = path.join(tmpDir, 'backup.zip');
-  fs.writeFileSync(zpath, buffer);
   const extDir = path.join(tmpDir, 'extracted');
   try {
-    await extract(zpath, { dir: extDir });
+    await extract(zipFile, { dir: extDir });
   } catch (e) {
     cleanup(tmpDir);
     throw new Error('备份文件损坏，无法解压');
@@ -271,11 +279,23 @@ async function restoreFromBuffer(db, buffer, { targetRoot } = {}) {
   }
 }
 
+/** 兼容包装：从 zip buffer 恢复（写临时文件后走文件流，测试/小额场景使用） */
+async function restoreFromBuffer(db, buffer, opts = {}) {
+  const tmpDir = path.join(config.dataDir(), 'tmp', 'restore-upload-' + Date.now());
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const zpath = path.join(tmpDir, 'backup.zip');
+  fs.writeFileSync(zpath, buffer);
+  try {
+    return await restoreFromFile(db, zpath, opts);
+  } finally {
+    cleanup(tmpDir);
+  }
+}
+
 async function rollbackToBackup(zipPath) {
   const dbm = require('../db/index.js');
-  const buf = fs.readFileSync(zipPath);
   const ndb = dbm.reopen();
-  await restoreFromBuffer(ndb, buf, {});
+  await restoreFromFile(ndb, zipPath, {});
 }
 
 function cleanup(dir) {
@@ -284,6 +304,7 @@ function cleanup(dir) {
 
 module.exports = {
   createBackup,
+  restoreFromFile,
   restoreFromBuffer,
   listBackups,
   deleteBackup,
@@ -291,4 +312,5 @@ module.exports = {
   backupsDir,
   tableCounts,
   SCHEMA_VERSION,
+  RESTORE_MAX_BYTES,
 };

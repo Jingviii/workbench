@@ -52,26 +52,42 @@ const routes = async (app) => {
   });
 
   // ---------- 恢复（FR-SET-02 / AC-7.4~7.8） ----------
+  // P0-3：上传备份包流式落临时文件，不整包读入内存；超限即拒绝
   app.post('/api/settings/restore', async (req, reply) => {
-    let buffer = null;
+    let tmpPath = null;
     try {
       const part = await req.file();
       if (!part) return reply.code(400).send({ error: '未收到文件' });
-      const chunks = [];
-      for await (const chunk of part.file) chunks.push(chunk);
-      buffer = Buffer.concat(chunks);
-    } catch {
-      return reply.code(400).send({ error: '读取上传文件失败' });
-    }
-    if (!buffer || buffer.length === 0) return reply.code(400).send({ error: '文件为空' });
 
-    const targetRoot = (req.body && req.body.targetRoot) || undefined;
-    try {
-      const r = await backup.restoreFromBuffer(app.db, buffer, { targetRoot });
+      const tmpDir = path.join(config.dataDir(), 'tmp', 'restore-upload-' + Date.now());
+      fs.mkdirSync(tmpDir, { recursive: true });
+      tmpPath = path.join(tmpDir, 'backup.zip');
+
+      const ws = fs.createWriteStream(tmpPath);
+      let size = 0;
+      let tooBig = false;
+      for await (const chunk of part.file) {
+        if (tooBig) break;
+        size += chunk.length;
+        if (size > backup.RESTORE_MAX_BYTES) { tooBig = true; ws.destroy(); break; }
+        if (!ws.write(chunk)) await new Promise((res) => ws.once('drain', res));
+      }
+      if (tooBig) {
+        ws.destroy();
+        return reply.code(400).send({ error: '备份文件过大，无法恢复（上限 2GB）' });
+      }
+      ws.end();
+      await new Promise((res) => ws.once('close', res));
+      if (size === 0) return reply.code(400).send({ error: '文件为空' });
+
+      const targetRoot = (req.body && req.body.targetRoot) || undefined;
+      const r = await backup.restoreFromFile(app.db, tmpPath, { targetRoot });
       return { ok: true, counts: r.counts, attachments: r.attachments };
     } catch (e) {
       const code = e.code === 'VERSION_MISMATCH' ? 422 : 500;
       return reply.code(code).send({ error: e.message });
+    } finally {
+      if (tmpPath) { try { fs.rmSync(path.dirname(tmpPath), { recursive: true, force: true }); } catch { /* ignore */ } }
     }
   });
 
@@ -335,6 +351,19 @@ const routes = async (app) => {
     const cur = config.load().toolModules || {};
     config.save({ toolModules: { ...cur, ...patch } });
     return { modules: config.load().toolModules };
+  });
+
+  // ---------- 安全设置（登录失败锁定开关） ----------
+  app.get('/api/settings/security', async () => {
+    return { securityLock: config.load().securityLock !== false };
+  });
+
+  app.put('/api/settings/security', async (req, reply) => {
+    const body = req.body || {};
+    if (typeof body.securityLock === 'boolean') {
+      config.save({ securityLock: body.securityLock });
+    }
+    return { securityLock: config.load().securityLock !== false };
   });
 };
 

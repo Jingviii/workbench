@@ -14,6 +14,7 @@ import { solar2lunar } from './util/lunar.js';
 // （见 server/index.js 的静态兜底 与 tests/asset-cache.test.js）。手写版本号既加不匀也易漏。
 import { parseHash } from './router.js';
 import { toast } from './components/toast.js';
+import { openModal } from './components/modal.js';
 
 import * as homeView from './views/home.js';
 import * as planView from './views/plan.js';
@@ -270,7 +271,7 @@ function showAuthOverlay(mode) {
   qs('#authError').textContent = '';
   if (mode === 'setup') {
     title.textContent = '设置密码';   // 之前漏了这行，标题一直停在静态的「造价个人工作台」
-    hint.textContent = '首次使用，请设置登录密码（至少 4 位）';
+    hint.textContent = '首次使用，请设置登录密码（至少 8 位，需包含字母和数字）';
     btn.textContent = '设置密码并进入';
     p2.classList.remove('hidden');
   } else {
@@ -337,9 +338,35 @@ async function bootstrap() {
     const el = qs('#verNum');
     if (el && h.version) el.textContent = h.version;
   } catch { /* 忽略，版本号保持 — */ }
+  // 点击版本号查看历史更新记录
+  const verBox = qs('#sidebarVersion');
+  if (verBox) verBox.addEventListener('click', showChangelog);
   await navigate();
   // 打开网页/登录成功 → 无感触发一次自动备份（后端有节流，不会频繁）
   fetch('/api/backups/auto', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+}
+
+// 点击左下角版本号 → 弹出历史更新记录
+async function showChangelog() {
+  const current = (qs('#verNum').textContent || '').trim();
+  let data;
+  try {
+    data = await api('/api/changelog');
+  } catch {
+    data = { version: current, changelog: [] };
+  }
+  const items = (data.changelog || []).map((v) => `\
+    <div class="cl-item">
+      <div class="cl-head">v${v.version}</div>
+      <ul class="cl-list">${v.changes.map((c) => `<li>${c}</li>`).join('')}</ul>
+    </div>`).join('');
+  const noData = items ? '' : '<div class="cl-empty">暂无更新记录</div>';
+  openModal({
+    title: '更新历史',
+    width: 560,
+    body: `<div class="changelog">${items}${noData}</div>`,
+    footer: [{ text: '关闭', class: 'btn', onClick: (close) => close() }],
+  });
 }
 
 async function init() {
