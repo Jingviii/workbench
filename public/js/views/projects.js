@@ -136,6 +136,95 @@ async function refreshContentOnly() {
   if (content) renderContent(content);
 }
 
+// ---- 列表虚拟滚动（台账主列表桌面端）：只渲染可视区行，滚动/缩放时重算窗口 ----
+// 用「顶部占位 + 可视行 + 底部占位」保持表格总高度与真实数据一致，滚动条不跳变。
+// 列对齐由真实 <table> 布局保证；固定行高需与下面 .virtual 表格行的 height 一致。
+const VIRT_ROW_H = 56;        // 桌面行高（px）
+const VIRT_OVERSCAN = 8;      // 可视区外额外预渲染行数（补偿行高误差）
+const VIRT_MIN_ROWS = 30;     // 行数低于该值走全量渲染（小列表虚拟化反而更慢）
+let vtb = null;               // 当前虚拟 tbody（null = 当前不是虚拟列表）
+let vtRows = [];              // 行 HTML 数组
+let vtLen = 0;
+let vtStart = -1;
+let vtEnd = -1;
+let vtRaf = 0;
+let vtBound = false;
+
+function vtClear() { vtb = null; vtRows = []; vtLen = 0; vtStart = -1; vtEnd = -1; }
+
+// 移动端卡片布局（<768）判断：依赖 matchMedia，单测环境无则按窄屏返回 false
+function isMobileView() {
+  return !!(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 767px)').matches);
+}
+
+// 仅宽屏桌面启虚拟滚动：手机/平板走全量渲染（自然行高，杜绝重叠）。依赖 matchMedia，单测环境无则按窄屏处理
+function isWideDesktop() {
+  return !!(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(min-width: 1024px)').matches);
+}
+
+// 断点跨越监听：窗口缩放跨过 767/1024 时，即时重渲染台账内容区，
+// 让「表格<->卡片」「虚拟<->全量」切换干净（其余模块由纯 CSS 媒体查询自动响应，无需 JS）
+let bpBound = false;
+let bpMobile = false;
+let bpDesktop = false;
+function bindBreakpointRerender() {
+  if (bpBound || typeof window === 'undefined' || !window.addEventListener) return;
+  bpBound = true;
+  bpMobile = isMobileView();
+  bpDesktop = isWideDesktop();
+  window.addEventListener('resize', () => {
+    const m = isMobileView();
+    const d = isWideDesktop();
+    if (m === bpMobile && d === bpDesktop) return;   // 没跨断点，忽略连续 resize
+    bpMobile = m; bpDesktop = d;
+    const viewEl = qs('#view');
+    const content = viewEl && viewEl.querySelector('#projectContent');
+    if (content) { vtClear(); renderContent(content); }
+  });
+}
+
+// 计算当前可视行窗口 [start, end)
+function vtWindow() {
+  if (!vtb || !vtb.isConnected) return [0, 0];
+  const top = vtb.getBoundingClientRect().top;   // tbody 顶相对视口
+  const vh = window.innerHeight;
+  const start = Math.max(0, Math.floor(-top / VIRT_ROW_H) - VIRT_OVERSCAN);
+  const end = Math.min(vtLen, Math.ceil((vh - top) / VIRT_ROW_H) + VIRT_OVERSCAN);
+  return [start, Math.max(start + 1, end)];
+}
+
+function vtRender() {
+  if (!vtb || !vtb.isConnected) return;
+  const [start, end] = vtWindow();
+  if (start === vtStart && end === vtEnd) return;   // 窗口未变，不重建
+  vtStart = start; vtEnd = end;
+  const spacer = (n) => (n > 0 ? `<tr class="vpad" style="height:${n * VIRT_ROW_H}px"><td colspan="8"></td></tr>` : '');
+  vtb.innerHTML = spacer(start) + vtRows.slice(start, end).join('') + spacer(vtLen - end);
+}
+
+function vtOnScroll() {
+  if (!vtb || !vtb.isConnected || vtRaf) return;
+  vtRaf = requestAnimationFrame(() => { vtRaf = 0; vtRender(); });
+}
+
+function vtBindOnce() {
+  if (vtBound) return;
+  vtBound = true;
+  window.addEventListener('scroll', vtOnScroll, { passive: true });
+  window.addEventListener('resize', vtOnScroll);
+}
+
+// 状态内联下拉（列表 / 完结台账共用）：借 #view 委托监听，避免虚拟滚动重建时反复绑定
+async function onStatusDelegate(e) {
+  const sel = e.target.closest && e.target.closest('[data-status]');
+  if (!sel) return;
+  try {
+    await api(`/api/projects/${sel.dataset.status}`, { method: 'PATCH', body: { status: sel.value } });
+    toast('状态已更新');
+  } catch (x) { err(x.message); }
+  await refreshContentOnly();
+}
+
 export function render(viewEl) {
   const items = state.projects.items || [];
   const q = state.projectQuery;
@@ -268,6 +357,10 @@ export function render(viewEl) {
       const a = e.target.closest && e.target.closest('[data-opendetail]');
       if (a) { e.preventDefault(); openDetailModal(a.dataset.opendetail); }
     });
+    // 状态内联下拉（列表/完结台账/虚拟列表共用）：委托到 #view，虚拟滚动重建时无需反复绑定
+    viewEl.addEventListener('change', onStatusDelegate);
+    // 断点跨越时即时重渲染台账，保证表格<->卡片、虚拟<->全量切换干净
+    bindBreakpointRerender();
   }
 }
 
@@ -300,39 +393,48 @@ function renderList(container) {
     }
     return `<span style="color:${color};font-weight:${d != null && d <= 7 && !p.stage_done ? 600 : 400}">${p.deadline_date} ${badge}</span>`;
   };
-  const rows = state.projects.items.map((p) => `
+  const items = state.projects.items || [];
+  // 虚拟模式元信息单行：编号 + 缺件徽标（主办已在名称行）
+  const vainline = (p) => `${esc(dash(p.code))}${p.missing_docs > 0 ? ` <span class="badge red">缺件 ${p.missing_docs}</span>` : ''}`;
+  // virt=true 时强制名称单行省略 + 单元格不换行：保证每行恒定行高，虚拟滚动窗口计算才准确
+  const rowHtml = (p, virt) => `
     <tr>
       <td style="width:22%">
-        <div style="font-weight:600;color:var(--text);cursor:pointer;display:flex;align-items:center;gap:6px;flex-wrap:wrap" data-opendetail="${p.id}">${esc(p.name)}</div>
-        <div style="font-size:11px;color:var(--text-3);margin-top:3px;display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+        ${virt
+          ? `<div style="font-weight:600;color:var(--text);cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden" title="${esc(p.name)}" data-opendetail="${p.id}"><span style="overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</span>${p.is_lead ? '<span class="badge blue">主办</span>' : ''}</div>`
+          : `<div style="font-weight:600;color:var(--text);cursor:pointer;display:flex;align-items:center;gap:6px;flex-wrap:wrap" data-opendetail="${p.id}">${esc(p.name)}</div>`}
+        <div style="font-size:11px;color:var(--text-3);margin-top:3px;display:flex;align-items:center;gap:5px;flex-wrap:wrap">${virt ? vainline(p) : ''}${virt ? '' : `
           ${esc(dash(p.code))}
           ${p.is_lead ? '<span class="badge blue">主办</span>' : ''}
-          ${p.missing_docs > 0 ? `<span class="badge red">缺件 ${p.missing_docs}</span>` : ''}
+          ${p.missing_docs > 0 ? `<span class="badge red">缺件 ${p.missing_docs}</span>` : ''}`}
         </div>
       </td>
-      <td class="col-ctr" style="width:92px"><span class="badge" style="background:var(--bg-2);color:var(--text-2)">${esc(dash(p.project_type))}</span></td>
-      <td style="width:17%;font-size:12px;color:var(--text-2)">${esc(dash(p.source_category))}${p.source ? (p.source_category ? '·' : '') + esc(p.source) : ''}</td>
-      <td class="col-ctr"><span class="badge ${p.current_stage_status === '已完成' ? 'green' : (p.current_stage_status === '进行中' ? 'blue' : '')}">${esc(dash(p.current_stage_name))}</span></td>
-      <td style="width:128px;white-space:nowrap">${deadlineHtml(p)}</td>
-      <td class="num" style="width:160px">${amountHtml(p)}</td>
-      <td class="col-ctr" style="width:104px">${statusBadge(p)}
+      <td class="col-ctr" data-label="类型" style="width:92px"><span class="badge" style="background:var(--bg-2);color:var(--text-2)">${esc(dash(p.project_type))}</span></td>
+      <td data-label="来源" style="width:17%;font-size:12px;color:var(--text-2)">${esc(dash(p.source_category))}${p.source ? (p.source_category ? '·' : '') + esc(p.source) : ''}</td>
+      <td class="col-ctr" data-label="当前阶段"><span class="badge ${p.current_stage_status === '已完成' ? 'green' : (p.current_stage_status === '进行中' ? 'blue' : '')}">${esc(dash(p.current_stage_name))}</span></td>
+      <td data-label="应完成" style="width:128px;white-space:nowrap">${deadlineHtml(p)}</td>
+      <td class="num" data-label="造价（元）" style="width:160px">${amountHtml(p)}</td>
+      <td class="col-ctr" data-label="状态" style="width:104px">${statusBadge(p)}
         ${p.is_bad_debt ? '<br><span class="badge gray" style="margin-top:3px">坏账</span>' : ''}</td>
       <td style="width:64px;text-align:right"><button class="btn btn-sm" data-opendetail="${p.id}">详情</button></td>
-    </tr>`).join('');
-  container.innerHTML = `<div class="table-wrap"><table class="table table-projects">
-    <thead><tr>
+    </tr>`;
+  const theadHtml = `<thead><tr>
       <th style="width:22%">项目</th><th class="col-ctr" style="width:92px">类型</th><th style="width:17%">来源</th><th class="col-ctr">当前阶段</th><th style="width:128px">应完成</th>
       <th class="num" style="width:160px">造价（元）</th><th class="col-ctr" style="width:104px">状态</th><th style="width:64px"></th>
-    </tr></thead><tbody>${rows}</tbody></table></div>`;
-
-  // 状态内联下拉：change 即更新该项目状态（局部刷新，只重画内容区）
-  container.querySelectorAll('[data-status]').forEach((sel) => sel.addEventListener('change', async () => {
-    try {
-      await api(`/api/projects/${sel.dataset.status}`, { method: 'PATCH', body: { status: sel.value } });
-      toast('状态已更新');
-      await refreshContentOnly();
-    } catch (e) { err(e.message); await refreshContentOnly(); }
-  }));
+    </tr></thead>`;
+  // 非宽屏桌面（手机/平板）或行数不多 → 全量渲染（自然行高，杜绝重叠）；否则宽屏虚拟滚动
+  if (!isWideDesktop() || items.length < VIRT_MIN_ROWS) {
+    vtClear();
+    container.innerHTML = `<div class="table-wrap"><table class="table table-projects">${theadHtml}<tbody>${items.map((p) => rowHtml(p, false)).join('')}</tbody></table></div>`;
+    return;
+  }
+  container.innerHTML = `<div class="table-wrap"><table class="table table-projects virtual">${theadHtml}<tbody></tbody></table></div>`;
+  vtb = container.querySelector('.virtual tbody');
+  vtRows = items.map((p) => rowHtml(p, true));
+  vtLen = items.length;
+  vtStart = -1; vtEnd = -1;
+  vtBindOnce();
+  vtRender();
 }
 
 // 看板类别：对应6个阶段模板字典
@@ -385,13 +487,7 @@ function renderArchived(container) {
       const body = h.nextElementSibling; const o = body.classList.contains('hidden');
       body.classList.toggle('hidden', !o); h.querySelector('.past-month-caret').textContent = o ? '▾' : '▸';
     }));
-    // 归档项也可改状态（改回非终态即移出归档）
-    container.querySelectorAll('[data-status]').forEach((sel) => sel.addEventListener('change', async () => {
-      try {
-        await api(`/api/projects/${sel.dataset.status}`, { method: 'PATCH', body: { status: sel.value } });
-        toast('状态已更新'); await refreshContentOnly();
-      } catch (e) { err(e.message); await refreshContentOnly(); }
-    }));
+    // 归档项也可改状态（改回非终态即移出归档）；监听在 #view 委托上，避免重复绑定
   }).catch((e) => { container.innerHTML = `<div class="empty">已完结加载失败：${e.message}</div>`; });
 }
 
