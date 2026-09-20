@@ -2056,3 +2056,28 @@ html[data-mode="dark"] .datepicker-pop .dp-cell.dp-selected { color: #fff; }
 .cl-list { margin: 0; padding-left: 18px; }
 .cl-list li { font-size: var(--fs-sm); color: var(--text-2); line-height: 1.7; }
 .cl-empty { color: var(--text-3); font-size: var(--fs-sm); padding: 20px; text-align: center; }
+
+/* ===========================================================
+   统一动效体系（v5.2 视觉，局部增强）
+   原则：只加「开关类 / 悬停 / 弹窗」这类不会随整页重绘反复触发的动画，
+   避免进场动画在 refreshAll 全量重绘时闪烁。
+   =========================================================== */
+:root {
+  --dur-fast: .12s; --dur-med: .18s; --ease: cubic-bezier(.2, .8, .2, 1);
+}
+/* 弹窗入场：遮罩淡入 + 面板上移淡入（仅挂载时播放一次） */
+.modal-mask { animation: zm-mask-in var(--dur-fast) ease; }
+.modal { animation: zm-modal-in var(--dur-med) var(--ease); }
+@keyframes zm-mask-in { from { opacity: 0; } }
+@keyframes zm-modal-in { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+/* 卡片 / 指标 / 收据 悬停统一上浮反馈 */
+.card:hover,
+.stat-card:hover,
+.board-card:hover { transform: translateY(-2px); }
+/* 按钮按压：反馈更跟手（压缩过渡更快） */
+.btn:active,
+.icon-btn:active { transition-duration: .05s; }
+@media (prefers-reduced-motion: reduce) {
+  .modal-mask, .modal, .card, .stat-card, .board-card,
+  .btn, .icon-btn { animation: none !important; transition: none !important; }
+}
