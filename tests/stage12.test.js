@@ -123,22 +123,26 @@ test('回收站清空：彻底删除全部已删项目及其关联数据', async
   await app.close();
 });
 
-// ---------- 本次优化：修改密码二次确认 + 至少 4 位 ----------
-test('修改密码：二次确认不一致被拒，密码至少 4 位', async () => {
+// ---------- 修改密码二次确认 + 强度策略（≥8 位，含字母和数字） ----------
+test('修改密码：二次确认不一致被拒，密码需 ≥8 位且含字母与数字', async () => {
   const { app, cookie } = await setup();
   // 两次输入不一致 → 拒绝
   let r = await app.inject({ method: 'PUT', url: '/api/auth/password', headers: H(cookie),
     payload: { oldPassword: PWD, newPassword: 'abcd1234', confirmPassword: 'abcd9999' } });
   assert.strictEqual(r.statusCode, 400, '两次输入不一致被拒');
-  // 少于 4 位 → 拒绝
+  // 少于 8 位 → 拒绝
   r = await app.inject({ method: 'PUT', url: '/api/auth/password', headers: H(cookie),
     payload: { oldPassword: PWD, newPassword: '123', confirmPassword: '123' } });
-  assert.strictEqual(r.statusCode, 400, '少于 4 位被拒');
-  // 4 位新密码正常生效
+  assert.strictEqual(r.statusCode, 400, '少于 8 位被拒');
+  // 8 位但纯数字 → 拒绝（缺字母）
   r = await app.inject({ method: 'PUT', url: '/api/auth/password', headers: H(cookie),
-    payload: { oldPassword: PWD, newPassword: 'z0225', confirmPassword: 'z0225' } });
-  assert.strictEqual(r.statusCode, 200, '4 位密码可修改成功');
-  const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'z0225' } });
+    payload: { oldPassword: PWD, newPassword: '12345678', confirmPassword: '12345678' } });
+  assert.strictEqual(r.statusCode, 400, '纯数字 8 位被拒');
+  // ≥8 位含字母数字 → 正常生效
+  r = await app.inject({ method: 'PUT', url: '/api/auth/password', headers: H(cookie),
+    payload: { oldPassword: PWD, newPassword: 'abc12345', confirmPassword: 'abc12345' } });
+  assert.strictEqual(r.statusCode, 200, '≥8 位含字母数字可修改成功');
+  const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'abc12345' } });
   assert.strictEqual(login.statusCode, 200, '新密码可以登录');
   await app.close();
 });

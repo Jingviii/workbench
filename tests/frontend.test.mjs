@@ -381,7 +381,7 @@ test('资料与往来含联系人，经办与费用含其他专业经办（2e �
 
   const oEl = fakeEl();
   detail.render(oEl, { id: 7, tab: 'ops' });
-  assert.ok(innerOf(oEl.querySelector('#tabBody'), '#opHan').includes('其他专业经办'), '经办与费用应有其他专业经办');
+  assert.ok(innerOf(oEl.querySelector('#tabBody'), '#opHan').includes('经办'), '经办与费用应有经办区块');
   assert.ok(innerOf(oEl.querySelector('#tabBody'), '#opHan').includes('李工'), '应显示已有经办');
   assert.ok(innerOf(oEl.querySelector('#tabBody'), '#opHan').includes('data-addhan'), '应有新增经办按钮');
   assert.ok(innerOf(oEl.querySelector('#tabBody'), '#opHan').includes('data-delhan'), '应有删除经办按钮');

@@ -125,7 +125,7 @@ function renderAccountAndStorage(el) {
 
   const realAccount = el.querySelector && el.querySelector('section[data-slot="account"]');
   const realStorage = el.querySelector && el.querySelector('section[data-slot="storage"]');
-  if (realAccount && isDomNode(realAccount)) renderAccount(realAccount);
+  if (realAccount && isDomNode(realAccount)) { renderAccount(realAccount); initSecurity(realAccount); }
   if (realStorage && isDomNode(realStorage)) renderStorage(realStorage);
 }
 
@@ -1127,15 +1127,25 @@ function openBrandCrop(src, onCrop) {
   img.src = src;
 }
 
-// ---------- 账号设置（密码） ----------
+// ---------- 账号设置（密码 / 安全） ----------
 function renderAccount(el) {
   el.innerHTML = `
     <div class="card">
       <div class="card-head"><h2>修改密码</h2></div>
       <div class="form-row"><label>原密码</label><input id="oldPw" class="input" type="password" autocomplete="current-password"></div>
-      <div class="form-row"><label>新密码（至少 4 位）</label><input id="newPw" class="input" type="password" autocomplete="new-password"></div>
+      <div class="form-row"><label>新密码（至少 8 位，需包含字母和数字）</label><input id="newPw" class="input" type="password" autocomplete="new-password"></div>
       <div class="form-row"><label>确认新密码</label><input id="newPw2" class="input" type="password" autocomplete="new-password"></div>
       <button class="btn btn-primary" id="savePw">保存</button>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>安全</h2></div>
+      <label class="switch" style="display:flex;align-items:center;gap:12px;padding:12px 0">
+        <input type="checkbox" id="securityLockBox" checked>
+        <span class="slider"></span>
+        <span style="flex:1;min-width:0;display:block;font-weight:600;font-size:var(--fs-base);color:var(--text);line-height:1.6">登录失败锁定（连错 5 次锁 10 分钟）</span>
+      </label>
+      <p class="hint" style="font-size:var(--fs-sm);color:var(--text-2);margin:0 0 12px;line-height:1.6">开启后，同一来源连错 5 次密码会临时锁定 10 分钟，防止暴力破解。关闭则无限流，仅建议对无风险网络使用。</p>
+      <button class="btn btn-primary" id="saveSec">保存安全设置</button>
     </div>`;
 
   el.querySelector('#savePw').addEventListener('click', async () => {
@@ -1154,4 +1164,21 @@ function renderAccount(el) {
       el.querySelector('#newPw2').value = '';
     } catch (e) { err(e.message); }
   });
+
+  el.querySelector('#saveSec').addEventListener('click', async () => {
+    try {
+      await api('/api/settings/security', { method: 'PUT', body: {
+        securityLock: el.querySelector('#securityLockBox').checked,
+      } });
+      toast('安全设置已保存');
+    } catch (e) { err(e.message); }
+  });
+}
+
+// 加载安全开关当前状态
+function initSecurity(el) {
+  api('/api/settings/security').then((r) => {
+    const box = el.querySelector('#securityLockBox');
+    if (box) box.checked = r.securityLock !== false;
+  }).catch(() => { /* 保持默认 */ });
 }

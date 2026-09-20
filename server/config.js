@@ -18,6 +18,7 @@ const DEFAULTS = {
   brandIconId: 'brief',                          // 工作台预设图标 id（跨设备同步）
   theme: 'paper',                                // 主题（跨设备同步）
   mode: 'light',                                 // 明暗模式 light|dark（跨设备同步）
+  securityLock: true,                            // 登录失败锁定开关（连错 5 次锁 10 分钟）
   backupAuto: { visit: true, hourly: false, daily: false },   // 自动备份时机（可多选）
   backupKeep: 10,                                // 备份文件保留总份数（自动+手动合计）
   toolModules: {                                 // 工具分类各模块开关（导航栏显隐）

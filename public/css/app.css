@@ -421,6 +421,9 @@ html[data-mode="dark"] #modeToggle .ic-dark  { display: inline-flex; }
   transition: color .2s;
 }
 .sidebar-version:hover { color: var(--text-2); }
+/* 版本号可点击（查看更新历史） */
+.sidebar-version { cursor: pointer; }
+.sidebar-version:active { opacity: .75; }
 .sidebar-version .ver-dot {
   width: 6px; height: 6px; border-radius: 50%;
   background: var(--primary, #6b8e5a);
@@ -2042,3 +2045,14 @@ html[data-mode="dark"] .datepicker-pop .dp-cell.dp-selected { color: #fff; }
   /* 超级日历两个框：改为上下堆叠，避免窄屏挤变形 */
   .sc-two { grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
 }
+
+/* ===========================================================
+   更新历史弹窗（点击版本号查看）
+   =========================================================== */
+.changelog { max-height: 62vh; overflow: auto; padding: 2px 4px 4px; }
+.cl-item { padding: 10px 0; border-bottom: 1px solid var(--border-hair); }
+.cl-item:last-child { border-bottom: none; }
+.cl-head { font-weight: 700; font-size: var(--fs-sm); color: var(--primary-dark); margin-bottom: 6px; }
+.cl-list { margin: 0; padding-left: 18px; }
+.cl-list li { font-size: var(--fs-sm); color: var(--text-2); line-height: 1.7; }
+.cl-empty { color: var(--text-3); font-size: var(--fs-sm); padding: 20px; text-align: center; }

@@ -41,14 +41,32 @@ const routes = async (app) => {
     return { ok: true };
   });
 
-  // 登录（AC-1.4 / AC-1.5）—— 已取消密码错误锁定机制
+  // 登录（AC-1.4 / AC-1.5）—— 连错 5 次锁 IP 10 分钟；可在设置中关闭锁定
   app.post('/api/auth/login', async (req, reply) => {
+    const ip = clientIp(req);
+    const cfg = config.load();
+    const lockOn = cfg.securityLock !== false;
+
+    if (lockOn) {
+      const lockedAt = auth.isLocked(app.db, ip);
+      if (lockedAt) {
+        return reply.code(429).send({ error: '密码错误次数过多，请 10 分钟后再试' });
+      }
+    }
+
     const { password } = req.body || {};
-    const stored = config.load().passwordHash;
+    const stored = cfg.passwordHash;
     if (!stored) return reply.code(400).send({ error: '尚未设置密码' });
     if (!auth.verifyPassword(String(password || ''), stored)) {
+      if (lockOn) {
+        const fr = auth.recordFail(app.db, ip);
+        if (fr && fr.locked_until) {
+          return reply.code(429).send({ error: '密码错误次数过多，请 10 分钟后再试' });
+        }
+      }
       return reply.code(401).send({ error: '密码不正确' });
     }
+    if (lockOn) auth.recordSuccess(app.db, ip);
     const s = auth.createSession(app.db);
     setSessionCookie(reply, s.token);
     return { ok: true };

@@ -67,21 +67,32 @@ test('AC-1.4 登录后可访问受保护接口', async () => {
   await app.close();
 });
 
-test('AC-1.5-bis 连续输错不会触发锁定（已按用户要求永久取消锁定，始终报 401）', async () => {
-  // 2026-09-04 需求变更：密码输入错误锁定机制永久取消，登录不会锁 IP。
-  // 因此无论输错多少次，都应返回 401（而不是 429），也不应出现「锁定」字样。
+test('AC-1.5 登录失败锁定（默认开启：连错 5 次锁 10 分钟；可在设置中关闭）', async () => {
   const app = await makeApp();
   await app.inject({ method: 'POST', url: '/api/auth/setup', payload: { password: 'test-pass-123' } });
-  let last;
-  for (let i = 0; i < 8; i++) {
-    last = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'bad-' + i } });
-  }
-  assert.strictEqual(last.statusCode, 401, '连续多次输错后仍应返回 401（不再锁定 429）');
-  assert.ok(!/锁定/.test(last.json().error || ''), '错误信息不应包含「锁定」');
 
-  // 解除"AC-1.5 锁定后即使密码正确也拒绝"：正确密码应直接通过（200）。
+  // 默认开启（config 初始 securityLock = true）：前 4 次 401，第 5 次 429
+  let last;
+  for (let i = 0; i < 5; i++) {
+    last = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'bad-' + i } });
+    if (i < 4) assert.strictEqual(last.statusCode, 401, '前 4 次输错应返回 401');
+  }
+  assert.strictEqual(last.statusCode, 429, '第 5 次输错应触发锁定 429');
+
+  // 锁定期间：即使密码正确也被拒（429）
+  const locked = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'test-pass-123' } });
+  assert.strictEqual(locked.statusCode, 429, '锁定期间正确密码也应被拒');
+
+  // 关闭锁定后不再限流
+  config.save({ securityLock: false });
+  for (let i = 0; i < 6; i++) {
+    const bad = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'bad-x' + i } });
+    assert.strictEqual(bad.statusCode, 401, '锁定关闭后输错返回 401 而非 429');
+  }
   const good = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'test-pass-123' } });
-  assert.strictEqual(good.statusCode, 200, '未锁定状态下正确密码应登录成功');
+  assert.strictEqual(good.statusCode, 200, '锁定关闭后正确密码登录成功');
+
+  config.save({ securityLock: true });   // 复位，避免影响后续用例
   await app.close();
 });
 
