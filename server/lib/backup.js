@@ -198,7 +198,16 @@ async function restoreFromFile(db, zipFile, { targetRoot } = {}) {
 
   const extDir = path.join(tmpDir, 'extracted');
   try {
-    await extract(zipFile, { dir: extDir });
+    const resolved = path.resolve(extDir);
+    await extract(zipFile, {
+      dir: extDir,
+      // D2：显式拦截 zip 条目路径穿越（../ 与绝对路径），不依赖库默认行为
+      onEntry: (entry) => {
+        const p = path.resolve(extDir, entry.fileName);
+        if (p === extDir) return;
+        if (!p.startsWith(resolved + path.sep)) throw new Error('备份包含非法路径条目');
+      },
+    });
   } catch (e) {
     cleanup(tmpDir);
     throw new Error('备份文件损坏，无法解压');

@@ -12,7 +12,10 @@ let checkpointTimer = null;
 
 // 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
 // 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
-const LATEST_VERSION = 25;
+const LATEST_VERSION = 26;
+// openMemory() 构造"结构完整但版本落后"的库，供测试从该版本一路补迁到最新（D4）。
+// 需始终 < LATEST_VERSION，否则迁移成为空跑而掩盖缺陷。
+const MIGRATE_SEED_VERSION = 7;
 
 function dbPath() {
   return path.join(config.dataDir(), 'app.db');
@@ -98,6 +101,9 @@ function migrate(db) {
     return { from: 0, to: LATEST, migrated: true, fresh: true };
   }
 
+  // 增量迁移前自动备份（D3）：老库升级前先做一致性快照，迁移出错可回滚
+  backupBeforeMigrate(db, current);
+
   // 增量迁移：后续版本在此追加 { 2: [sql...], 3: [sql...] }
   const steps = [];
   for (let v = current + 1; v <= LATEST; v++) steps.push(v);
@@ -110,6 +116,27 @@ function migrate(db) {
   });
   run();
   return { from: current, to: LATEST, migrated: true };
+}
+
+// 迁移前保护备份：快照到 <data>/backups/migrate-v{from}-{ts}.db，保留最近 5 份（D3）
+function backupBeforeMigrate(db, from) {
+  const dir = path.join(config.dataDir(), 'backups');
+  try { fs.mkdirSync(dir, { recursive: true }); } catch { return; }
+  const ts = new Date().toISOString().replace(/[:.]/g, '-');
+  const file = path.join(dir, `migrate-v${from}-${ts}.db`);
+  try {
+    // VACUUM INTO 生成一致性快照（同步完成，WAL 安全；path 为程序内部生成，非用户输入）
+    db.prepare(`VACUUM INTO ${JSON.stringify(file)}`).run();
+  } catch (e) {
+    console.warn(`[db] 迁移前备份失败，已跳过：${e.message}`);
+    return;
+  }
+  let files;
+  try { files = fs.readdirSync(dir).filter((f) => /^migrate-v\d+-.*\.db$/.test(f)); } catch { return; }
+  files.sort();
+  for (const old of files.slice(0, Math.max(0, files.length - 5))) {
+    try { fs.unlinkSync(path.join(dir, old)); } catch { /* ignore */ }
+  }
 }
 
 /**
@@ -763,6 +790,15 @@ const MIGRATIONS = {
       }
     },
   ],
+  // v25 -> v26：登录失败锁定用表（老库升级补建，新库由 schema.sql 已建，幂等）
+  26: [
+    (db) => db.exec(`CREATE TABLE IF NOT EXISTS login_attempts (
+        ip           TEXT PRIMARY KEY,
+        fail_count   INTEGER NOT NULL DEFAULT 0,
+        locked_until TEXT,
+        updated_at   TEXT NOT NULL
+      )`),
+  ],
 };
 
 function close() {
@@ -785,7 +821,8 @@ function openMemory() {
   const seeds = [['生日', 'red'], ['纪念日', 'orange'], ['考试', 'green'], ['其他', 'gray']];
   const ins = mem.prepare(`INSERT OR IGNORE INTO life_categories(name,color,sort_order,created_at) VALUES(?,?,?,?)`);
   seeds.forEach(([name, color], i) => ins.run(name, color, i, new Date().toISOString()));
-  mem.prepare(`INSERT INTO meta(key,value) VALUES('schema_version','7')`).run();
+  mem.prepare(`INSERT INTO meta(key,value) VALUES('schema_version',?)`)
+    .run(String(MIGRATE_SEED_VERSION < LATEST_VERSION ? MIGRATE_SEED_VERSION : LATEST_VERSION));
   return mem;
 }
 
