@@ -6,11 +6,8 @@
 <meta name="theme-color" content="#2F6FED">
 <title>工作台</title>
 
-<!-- ============ 字体预连接（自用不考虑版权，NAS 离线时自动回退系统字体） ============ -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<!-- Inter (英文无衬线) + Noto Sans SC (中文无衬线) + Noto Serif SC (中文衬线·纸感/杂志风用) + JetBrains Mono (代码) + DM Mono (杂志风等宽数字) -->
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;500;600;700;900&family=JetBrains+Mono:wght@400;500&family=DM+Mono:wght@400;500&family=Caveat:wght@400;700&display=swap" rel="stylesheet">
+<!-- 字体本地托管（public/fonts），内网/离线无需访问外网 -->
+  <link rel="stylesheet" href="/fonts/fonts.css">
 
 <link rel="stylesheet" href="/css/app.css">
 <link id="themeLink" rel="stylesheet" href="">
@@ -84,7 +81,7 @@
     <div class="auth-card">
       <div class="auth-logo" aria-hidden="true"></div>
       <h1 id="authTitle">工作台</h1>
-      <p id="authHint" class="auth-hint">首次使用，请设置登录密码（至少 4 位）</p>
+      <p id="authHint" class="auth-hint">首次使用，请设置登录密码（至少 8 位，需包含字母和数字）</p>
       <input id="authPassword" class="input" type="password" placeholder="密码" autocomplete="new-password">
       <input id="authPassword2" class="input" type="password" placeholder="再输入一次" autocomplete="new-password">
       <button id="authSubmit" class="btn btn-primary btn-block">设置密码并进入</button>

@@ -24,6 +24,7 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
 };
 
 function parseCookies(header) {
@@ -58,6 +59,20 @@ function buildApp() {
   app.addHook('preHandler', (req, reply, done) => {
     if (!req.raw.url.startsWith('/api/')) return done();
     authGuard(req, reply, done);
+  });
+
+  // 安全响应头（S3）：所有响应统一附加，阻断 MIME 嗅探/点击劫持/信息泄露
+  // CSP 适配本项目的内联脚本与动态注入样式，不破坏现有功能
+  app.addHook('onSend', (req, reply, payload, done) => {
+    reply
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('X-Frame-Options', 'DENY')
+      .header('Referrer-Policy', 'no-referrer')
+      .header('Content-Security-Policy',
+        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; " +
+        "script-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' blob:; " +
+        "connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'");
+    done();
   });
 
   // 静态资源（手写：零额外依赖，含路径穿越防护；SPA 兜底回首页）

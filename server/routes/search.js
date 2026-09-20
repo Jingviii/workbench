@@ -30,22 +30,28 @@ const routes = async (app) => {
       out.push({ group, kind, text: snippet(text, q), target });
     };
 
-    // ---------- 工作：项目本体各字段 ----------
+    // ---------- 工作：项目本体各字段（用 SQL LIKE 过滤，避免整表载入内存） ----------
     const projFields = [
       ['code', '项目编号'], ['name', '项目名称'], ['project_type', '项目类型'],
       ['report_no', '报告文号'], ['region', '项目区域'], ['source', '来源'],
       ['client_unit', '委托单位'], ['build_unit', '建设单位'], ['construct_unit', '施工单位'],
       ['remark', '项目备注'], ['notes', '项目备忘'], ['status', '状态'],
     ];
-    const projs = app.db.prepare(`SELECT * FROM projects WHERE deleted_at IS NULL`).all();
+    const projCols = projFields.map(([f]) => f);
+    const projWhere = projCols.map((c) => `${c} LIKE ?`).join(' OR ');
+    const projArgs = projCols.map(() => like);
+    const projs = app.db.prepare(
+      `SELECT * FROM projects WHERE deleted_at IS NULL AND (${projWhere}) LIMIT 50`
+    ).all(...projArgs);
     for (const p of projs) {
       for (const [f, label] of projFields) {
         const v = p[f];
         if (v == null) continue;
-        // 备忘已存富文本 HTML，先剥标签再匹配与展示
+        // 备忘已存富文本 HTML，剥标签后再匹配与展示
         const s = f === 'notes' ? stripHtml(v) : String(v);
         if (s.toLowerCase().includes(q.toLowerCase())) {
           push('工作', `${label} · ${p.name}`, s, `#/projects/${p.id}/overview`);
+          break;
         }
       }
     }
@@ -53,48 +59,48 @@ const routes = async (app) => {
     // ---------- 工作：项目子表 ----------
     // 进度阶段备注
     for (const r of app.db.prepare(`SELECT s.*, p.name AS pname FROM stages s JOIN projects p ON p.id=s.project_id
-      WHERE p.deleted_at IS NULL AND s.remark LIKE ?`).all(like)) {
+      WHERE p.deleted_at IS NULL AND s.remark LIKE ? LIMIT 20`).all(like)) {
       push('工作', `阶段备注 · ${r.pname}`, r.remark, `#/projects/${r.project_id}/stages`);
     }
     // 资料清单
     for (const r of app.db.prepare(`SELECT d.*, p.name AS pname FROM doc_items d JOIN projects p ON p.id=d.project_id
-      WHERE p.deleted_at IS NULL AND (d.name LIKE ? OR d.from_whom LIKE ? OR d.remark LIKE ?)`).all(like, like, like)) {
+      WHERE p.deleted_at IS NULL AND (d.name LIKE ? OR d.from_whom LIKE ? OR d.remark LIKE ?) LIMIT 20`).all(like, like, like)) {
       const hit = [r.name, r.from_whom, r.remark].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.name;
       push('工作', `资料清单 · ${r.pname}`, hit, `#/projects/${r.project_id}/docs`);
     }
     // 往来记录
     for (const r of app.db.prepare(`SELECT c.*, p.name AS pname FROM correspondences c JOIN projects p ON p.id=c.project_id
-      WHERE p.deleted_at IS NULL AND (c.summary LIKE ? OR c.counterpart LIKE ? OR c.channel LIKE ? OR c.direction LIKE ?)`).all(like, like, like, like)) {
+      WHERE p.deleted_at IS NULL AND (c.summary LIKE ? OR c.counterpart LIKE ? OR c.channel LIKE ? OR c.direction LIKE ?) LIMIT 20`).all(like, like, like, like)) {
       const hit = [r.summary, r.counterpart, r.channel, r.direction].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.summary;
       push('工作', `往来记录 · ${r.pname}`, hit, `#/projects/${r.project_id}/docs`);
     }
     // 联系人
     for (const r of app.db.prepare(`SELECT ct.*, p.name AS pname FROM contacts ct JOIN projects p ON p.id=ct.project_id
-      WHERE p.deleted_at IS NULL AND (ct.name LIKE ? OR ct.unit LIKE ? OR ct.role LIKE ? OR ct.phone LIKE ? OR ct.wechat LIKE ? OR ct.email LIKE ?)`).all(like, like, like, like, like, like)) {
+      WHERE p.deleted_at IS NULL AND (ct.name LIKE ? OR ct.unit LIKE ? OR ct.role LIKE ? OR ct.phone LIKE ? OR ct.wechat LIKE ? OR ct.email LIKE ?) LIMIT 20`).all(like, like, like, like, like, like)) {
       const hit = [r.name, r.unit, r.role, r.phone, r.wechat, r.email].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.name;
       push('工作', `联系人 · ${r.pname}`, hit, `#/projects/${r.project_id}/docs`);
     }
     // 其他专业经办
     for (const r of app.db.prepare(`SELECT h.*, p.name AS pname FROM other_handlers h JOIN projects p ON p.id=h.project_id
-      WHERE p.deleted_at IS NULL AND (h.handler_name LIKE ? OR h.major_type LIKE ? OR h.remark LIKE ?)`).all(like, like, like)) {
+      WHERE p.deleted_at IS NULL AND (h.handler_name LIKE ? OR h.major_type LIKE ? OR h.remark LIKE ?) LIMIT 20`).all(like, like, like)) {
       const hit = [r.handler_name, r.major_type, r.remark].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.handler_name;
       push('工作', `专业经办 · ${r.pname}`, hit, `#/projects/${r.project_id}/ops`);
     }
     // 费用 / 收款流水
     for (const r of app.db.prepare(`SELECT f.*, p.name AS pname FROM fees f JOIN projects p ON p.id=f.project_id
-      WHERE p.deleted_at IS NULL AND (f.fee_name LIKE ? OR f.remark LIKE ?)`).all(like, like)) {
+      WHERE p.deleted_at IS NULL AND (f.fee_name LIKE ? OR f.remark LIKE ?) LIMIT 20`).all(like, like)) {
       const hit = [r.fee_name, r.remark].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.fee_name;
       push('工作', `收费 · ${r.pname}`, hit, `#/projects/${r.project_id}/ops`);
     }
     for (const r of app.db.prepare(`SELECT pm.*, p.id AS pid, p.name AS pname FROM payments pm
       JOIN fees f ON f.id=pm.fee_id JOIN projects p ON p.id=f.project_id
-      WHERE p.deleted_at IS NULL AND (pm.method LIKE ? OR pm.remark LIKE ?)`).all(like, like)) {
+      WHERE p.deleted_at IS NULL AND (pm.method LIKE ? OR pm.remark LIKE ?) LIMIT 20`).all(like, like)) {
       const hit = [r.method, r.remark].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.method;
       push('工作', `收款流水 · ${r.pname}`, hit, `#/projects/${r.pid}/ops`);
     }
     // 附件（文件名 + 分类）
     for (const r of app.db.prepare(`SELECT a.*, p.name AS pname FROM attachments a JOIN projects p ON p.id=a.project_id
-      WHERE p.deleted_at IS NULL AND (a.file_name LIKE ? OR a.category LIKE ?)`).all(like, like)) {
+      WHERE p.deleted_at IS NULL AND (a.file_name LIKE ? OR a.category LIKE ?) LIMIT 20`).all(like, like)) {
       const hit = [r.file_name, r.category].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.file_name;
       push('工作', `附件 · ${r.pname}`, hit, `#/projects/${r.project_id}/docs`);
     }
