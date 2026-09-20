@@ -96,18 +96,13 @@ services:
       - TZ=Asia/Shanghai
 ```
 
-2. 首次登录 GHCR（NAS SSH 终端执行）：
-```bash
-echo "你的GitHub Token" | docker login ghcr.io -u 你的GitHub用户名 --password-stdin
-```
-
-3. 启动：
+2. 启动：
 ```bash
 cd /docker/workbench
 docker compose up -d
 ```
 
-4. 浏览器打开 `http://<NAS内网IP>:8765` → 设置密码
+3. 浏览器打开 `http://<NAS内网IP>:8765` → 设置密码
 
 ### 更新
 
