@@ -1624,14 +1624,17 @@ html[data-mode="dark"] .filter-btn { background: var(--secondary); border-color:
   table.table td { padding: 5px 12px; font-size: 13px; gap: 8px; }
   table.table td::before { font-size: var(--fs-xs); }
 
-  /* 台账卡片紧凑版：名称独占一行 + 元数据两列 + 状态/标记一行，隐藏次要列 */
-  .table.table-projects tr { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; padding: 8px 10px; }
-  .table.table-projects td { display: block; border: none; padding: 3px 6px; }
-  .table.table-projects td::before { display: inline; margin-right: 5px; }
-  .table.table-projects td:nth-child(2),                            /* 名称 */
-  .table.table-projects td:nth-child(8) { grid-column: 1 / -1; }    /* 状态 */
-  .table.table-projects td:nth-child(4) { display: none; }          /* 来源 */
-  .table.table-projects td:nth-child(2) a { font-weight: 700; font-size: 14.5px; }
+  /* 台账卡片版：项目名全宽 + 属性两列 + 造价/状态全宽（列映射：1名称 2类型 3来源 4阶段 5期限 6造价 7状态 8详情）
+   隐藏 thead、tbody 转块级容器，避免表格列把网格挤窄——否则造价/状态"全宽"只占左边一小条 */
+  .table.table-projects thead { display: none; }
+  .table.table-projects tbody { display: block; width: 100%; }
+  .table.table-projects tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; padding: 10px 12px; }
+  .table.table-projects td { display: block; overflow-wrap: anywhere; border: none; padding: 1px 0; width: auto !important; }
+  .table.table-projects td::before { display: inline; margin-right: 6px; opacity: .72; }
+  .table.table-projects td:nth-child(1),
+  .table.table-projects td:nth-child(6),
+  .table.table-projects td:nth-child(7) { grid-column: 1 / -1; white-space: nowrap; }
+  .table.table-projects td:nth-child(8) { display: none; }         /* 详情按钮：点项目名即可打开 */
 
   .table.table-fees tr { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; padding: 8px 10px; }
   .table.table-fees td { display: block; border: none; padding: 3px 6px; }
@@ -1920,6 +1923,11 @@ html[data-mode="dark"] .datepicker-pop .dp-cell.dp-selected { color: #fff; }
 .wk-view .table tbody tr:last-child td { border-bottom: none; }
 .wk-view .table tbody tr:hover td { background: var(--card-hover); }
 .wk-view .col-ctr, .wk-view th.col-ctr, .wk-view td.col-ctr { text-align: center; }
+/* 虚拟滚动表格：固定行高与 JS 的 VIRT_ROW_H(=56) 一致，占位行不占视觉高度、无边框 */
+.wk-view .table-projects.virtual tbody tr { height: 56px; }
+.wk-view .table-projects.virtual tbody tr.vpad { border: 0; padding: 0; font-size: 0; line-height: 0; }
+.wk-view .table-projects.virtual tbody tr.vpad td { border: 0; padding: 0; height: 0; line-height: 0; }
+.wk-view .table-projects.virtual tbody td { overflow: hidden; white-space: nowrap; }
 
 /* 造价金额：标签固定列宽，数字右对齐，保证各行编制/审定标签在同一位置 */
 .wk-view .amt-two { display: grid; grid-template-columns: 30px 1fr; gap: 2px 6px; line-height: 1.25; }
