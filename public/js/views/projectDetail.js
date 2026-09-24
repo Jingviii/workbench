@@ -569,7 +569,8 @@ function renderDocsCore(el, p, d) {
         if (!checked.length) { err('请至少勾选一项'); return; }
         try {
           for (const name of checked) {
-            await api(`/api/projects/${p.id}/docs`, { method: 'POST', body: { name, is_required: false } });
+            // 必填(1)：快速添加的资料计入台账「缺件」统计；标记收到后消失
+            await api(`/api/projects/${p.id}/docs`, { method: 'POST', body: { name, is_required: true } });
           }
           close(); toast(`已添加 ${checked.length} 项资料`); reload(p.id);
         } catch (e) { err(e.message); }

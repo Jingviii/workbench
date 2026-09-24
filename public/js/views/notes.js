@@ -24,39 +24,121 @@ export async function load() {
 }
 const reload = async () => { await load(); refresh(); };
 
-// ---------- Markdown 渲染 ----------
+// ---------- Markdown 渲染（Obsidian 风格：代码块/表格/有序列表/嵌套列表/分隔线/删除线） ----------
 function mdToHtml(md) {
-  const t = esc(md || '');
-  const lines = t.split('\n');
+  const src = String(md || '').replace(/\r\n/g, '\n');
+  const lines = src.split('\n');
   const out = [];
   let para = [];
-  const flush = () => { if (para.length) { out.push('<p>' + para.join('<br>') + '</p>'); para = []; } };
+  let inCode = false;
+  let codeBuf = [];
+  const listStack = [];       // { tag, indent } 嵌套列表栈
+  let tableBuf = [];          // 表格行（cell 数组）
+
+  const flushPara = () => { if (para.length) { out.push('<p>' + para.join('<br>') + '</p>'); para = []; } };
+  const closeLists = (minIndent = -1) => {
+    while (listStack.length && listStack[listStack.length - 1].indent > minIndent) {
+      out.push('</' + listStack.pop().tag + '>');
+    }
+  };
+  const isSepRow = (r) => r.length && /^:?-{3,}:?$/.test(r[0]) && (r.length === 1 || r.every((c) => /^:?-{3,}:?$/.test(c)));
+  const flushTable = () => {
+    if (!tableBuf.length) return;
+    const rows = tableBuf;
+    let header = rows[0];
+    let body = rows.slice(1);
+    if (body.length && isSepRow(body[0])) body = body.slice(1);
+    if (!body.length) body = [header];
+    out.push('<table><thead><tr>' + header.map((c) => '<th>' + inline(c) + '</th>').join('') +
+      '</tr></thead><tbody>' + body.map((r) => '<tr>' + r.map((c) => '<td>' + inline(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table>');
+    tableBuf = [];
+  };
+  const flushAll = () => { flushPara(); flushTable(); closeLists(); };
+  const cellOf = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((s) => s.trim());
+
   const inline = (s) => s
+    .replace(/~~([^~]+)~~/g, '<del>$1</del>')
+    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1" loading="lazy">')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/\*([^*]+)\*/g, '<em>$1</em>')
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
-  lines.forEach((line, idx) => {
-    const l = line.trim();
-    if (!l) { flush(); return; }
+
+  lines.forEach((raw, idx) => {
+    const l = raw.trim();
+
+    // 代码块：整段原样保留缩进
+    if (l.startsWith('```')) {
+      if (inCode) {
+        inCode = false;
+        out.push('<pre><code>' + esc(codeBuf.join('\n')) + '</code></pre>');
+        codeBuf = [];
+      } else {
+        flushAll();
+        inCode = true;
+      }
+      return;
+    }
+    if (inCode) { codeBuf.push(raw); return; }
+
+    // 表格行：| a | b | 或 | --- | --- |
+    if (l.startsWith('|') && l.endsWith('|')) { flushPara(); flushTable(); closeLists(); tableBuf.push(cellOf(l)); return; }
+
+    if (!l) {
+      flushPara();
+      return;   // 空行：空表格边界已在 flushTable 判断，不打断
+    }
+
+    // 分隔线
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(l)) { flushAll(); out.push('<hr>'); return; }
+
+    // 标题
     const h = l.match(/^(#{1,6})\s+(.*)$/);
-    if (h) { flush(); out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); return; }
-    const todo = l.match(/^[-*]\s+\[([ xX])\]\s+(.*)$/);
+    if (h) { flushAll(); out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); return; }
+
+    // 待办（勾选可交互，修改 MD 原文）
+    const todo = l.match(/^[-*+]\s+\[([ xX])\]\s+(.*)$/);
     if (todo) {
-      flush();
+      flushPara(); flushTable();
       const checked = todo[1].toLowerCase() === 'x';
       out.push(`<div class="md-todo" data-todo-idx="${idx}"><span class="md-todo-box ${checked ? 'done' : ''}" data-todo-toggle="${idx}">${checked ? '✓' : ''}</span><span class="md-todo-text ${checked ? 'done' : ''}">${inline(todo[2])}</span></div>`);
       return;
     }
-    const li = l.match(/^[-*]\s+(.*)$/);
-    if (li) { flush(); out.push(`<div class="md-li">• ${inline(li[1])}</div>`); return; }
-    const quote = l.match(/^>\s+(.*)$/);
-    if (quote) { flush(); out.push(`<blockquote>${inline(quote[1])}</blockquote>`); return; }
-    const code = l.match(/^```/);
-    if (code) { flush(); return; }
+
+    // 列表（支持缩进嵌套；有序/无序）
+    const li = l.match(/^(\s*)([-*+]+|\d+[.)])\s+(.*)$/);
+    if (li) {
+      flushPara(); flushTable();
+      const indent = Math.floor(raw.replace(/\t/g, '    ').match(/^(\s*)/)[1].length / 2);
+      const tag = /\d/.test(li[2]) ? 'ol' : 'ul';
+      // 层级比栈顶深 → 开新层；浅 → 关掉多余层
+      const top = listStack[listStack.length - 1];
+      if (!top || indent > top.indent) {
+        listStack.push({ tag, indent });
+        out.push(`<${tag}>`);
+      } else if (indent < top.indent) {
+        closeLists(indent - 1);
+        if (!listStack.length || listStack[listStack.length - 1].tag !== tag) {
+          listStack.push({ tag, indent });
+          out.push(`<${tag}>`);
+        }
+      } else if (top.tag !== tag) {
+        listStack.pop(); out.push('</' + top.tag + '>');
+        listStack.push({ tag, indent });
+        out.push(`<${tag}>`);
+      }
+      out.push(`<li>${inline(li[3])}</li>`);
+      return;
+    }
+
+    // 引用
+    const quote = l.match(/^>\s?(.*)$/);
+    if (quote) { flushPara(); flushTable(); out.push(`<blockquote>${inline(quote[1])}</blockquote>`); return; }
+
     para.push(inline(l));
   });
-  flush();
+  if (inCode) out.push('<pre><code>' + esc(codeBuf.join('\n')) + '</code></pre>');
+  flushAll();
   return out.join('\n');
 }
 

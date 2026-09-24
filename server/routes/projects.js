@@ -17,7 +17,7 @@ const SORTS = {
   created: 'id',
 };
 
-// 默认排序：状态优先级 → 快到期在前 → 无时间的放后 → 编号大到小
+// 默认排序：状态优先级 → 阶段越早越靠前 → 应完成时间越近越靠前 → 无时间的放后 → 编号大到小
 const DEFAULT_ORDER = `CASE p.status
     WHEN '待接收' THEN 1
     WHEN '进行中' THEN 2
@@ -26,6 +26,7 @@ const DEFAULT_ORDER = `CASE p.status
     WHEN '待结算' THEN 5
     ELSE 99
   END ASC,
+  COALESCE(s.seq, 999999) ASC,
   CASE WHEN p.deadline_date IS NOT NULL THEN 0 ELSE 1 END ASC,
   p.deadline_date ASC,
   CAST(SUBSTR(p.code, INSTR(p.code, '-') + 1) AS INTEGER) DESC`;
@@ -112,7 +113,12 @@ const routes = async (app) => {
     const whereSql = where.join(' AND ');
     let orderBy;
     if (!q.sort || q.sort === 'default') {
-      orderBy = DEFAULT_ORDER;
+      // 默认排序：未超期的按应完成时间（=初稿计划日期）越临近越靠前；
+      // 已超期 / 无应完成日期的按原有规则（状态优先级 → 阶段顺序 → 编号）。
+      const today = d.today();
+      orderBy = `CASE WHEN p.deadline_date IS NOT NULL AND p.deadline_date >= '${today}' THEN 0 ELSE 1 END ASC,
+        CASE WHEN p.deadline_date IS NOT NULL AND p.deadline_date >= '${today}' THEN p.deadline_date END ASC,
+        ${DEFAULT_ORDER}`;
     } else if (q.sort === 'code') {
       orderBy = `CAST(SUBSTR(p.code, INSTR(p.code, '-') + 1) AS INTEGER) DESC`;
     } else if (q.sort === 'entrust') {
