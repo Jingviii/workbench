@@ -174,6 +174,7 @@ function seedDemo(db) {
 
   // 50 条项目：n=名称 t=类型 r=区域 c=委托单位 sc=来源类别 s=来源名称 e=委托日期 days=时限
   //            sub=送审/编制造价(万) aud=审定造价(万) area=面积 st=状态 lead=主办 bad=坏账
+  //            覆盖：4 类型 × 主办/非主办 × 全部 7 状态 × 来源类别 × 年份 2023~2026
   const demo = [
     // —— 2023 年（8 条，多为已完结/已终止）——
     { n: '老城区道路改造预算编制', t: '预算编制', r: '经开区', c: '市政建设公司', sc: '公司', s: '市政建设公司', e: '2023-03-12', days: 25, sub: 4200, aud: 4150, area: 6000, st: '已完结', lead: 1 },
@@ -317,6 +318,21 @@ function seedDemo(db) {
     }
   })();
 
+  // 日程计划示例：把 3 个进行中示例项目的当前阶段拉入日程（source_type=stage），
+  // 另加手动事项（计划/生活类），带 demo_batch 标记随清空示例一并删除
+  const insTodo = db.prepare(`INSERT INTO todos(title,plan_date,time,type,place,source_type,source_id,project_id,due_date,done,demo_batch,sort_order)
+                              VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const curStages = db.prepare(`SELECT p.id pid, p.name pname, s.id sid, s.name sname
+    FROM projects p JOIN stages s ON s.id=p.current_stage_id
+    WHERE p.import_batch=? AND p.status='进行中' ORDER BY p.id LIMIT 3`).all(DEMO_BATCH);
+  curStages.forEach((t, i) => {
+    insTodo.run(`${t.pname} - ${t.sname}`, addDays(T, 1 + i), '上午', 'work', null, 'stage', t.sid, t.pid, null, 0, DEMO_BATCH, i);
+  });
+  insTodo.run('整理本周项目台账', addDays(T, 2), '下午', 'work', '办公室', 'manual', null, null, null, 0, DEMO_BATCH, 3);
+  insTodo.run('和甲方核对变更签证清单', addDays(T, 0), '晚上', 'work', null, 'manual', null, null, null, 0, DEMO_BATCH, 4);
+  insTodo.run('周末去超市采购', addDays(T, 1), '上午', 'life', null, 'manual', null, null, null, 0, DEMO_BATCH, 5);
+  insTodo.run('上次健身打卡', addDays(T, -2), '晚上', 'life', null, 'manual', null, null, null, 1, DEMO_BATCH, 6);
+
   seedLife(db, T, off);
   return n;
 }
@@ -393,6 +409,9 @@ function clearDemo(db) {
   db.prepare(`DELETE FROM leisure_trips WHERE demo_batch=?`).run(DEMO_BATCH);
   cleared += db.prepare(`SELECT COUNT(*) c FROM leisure_rewards WHERE demo_batch=?`).get(DEMO_BATCH).c;
   db.prepare(`DELETE FROM leisure_rewards WHERE demo_batch=?`).run(DEMO_BATCH);
+  // 日程计划示例（demo_batch 标记；手动事项与阶段事项一并清空）
+  cleared += db.prepare(`SELECT COUNT(*) c FROM todos WHERE demo_batch=?`).get(DEMO_BATCH).c;
+  db.prepare(`DELETE FROM todos WHERE demo_batch=?`).run(DEMO_BATCH);
 
   // 兜底：老版本生成的示例没有 demo_batch 标记（升级前的数据），按示例内容特征清除，
   // 自建数据（改过名/内容不一致）不受影响

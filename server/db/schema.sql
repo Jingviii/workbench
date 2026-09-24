@@ -193,6 +193,7 @@ CREATE TABLE IF NOT EXISTS todos (
   due_date    TEXT,
   done        INTEGER NOT NULL DEFAULT 0,
   done_at     TEXT,
+  demo_batch  TEXT,                            -- '__demo__' = 示例数据，清空示例时一并删除
   sort_order  INTEGER NOT NULL DEFAULT 0
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_todo_stage ON todos(source_type, source_id)

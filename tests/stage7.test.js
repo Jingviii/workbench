@@ -324,9 +324,9 @@ test('示例数据：可生成、可清空，且不会误删真实项目', async
   list = await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) });
   assert.strictEqual(list.json().total, 38, '数量不变');
 
-  // 清空示例（50 个项目 + 26 条生活模块示例一并清空）
+  // 清空示例（50 个项目 + 生活模块示例 + 日程示例一并清空）
   const cleared = await app.inject({ method: 'POST', url: '/api/settings/clear-demo', headers: H(cookie) });
-  assert.strictEqual(cleared.json().cleared, 76, '项目 50 + 生活示例 26（事件4/计划3/打卡10/身体3/出游3/奖励3）');
+  assert.strictEqual(cleared.json().cleared, 83, '项目 50 + 生活示例 26（事件4/计划3/打卡10/身体3/出游3/奖励3）+ 日程 7');
   list = await app.inject({ method: 'GET', url: '/api/projects', headers: H(cookie) });
   assert.strictEqual(list.json().total, 1, '只剩自己的项目');
   assert.strictEqual(list.json().items[0].name, '我自己的项目', '真实数据未被误删');

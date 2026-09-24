@@ -49,10 +49,10 @@ const routes = async (app) => {
     return { ok: true };
   });
 
-  // 缺件汇总（FR-DOC-05）
+  // 缺件汇总（FR-DOC-05）：所有未收到的资料都算缺件
   app.get('/api/projects/:id/docs/missing', async (req, reply) => {
     const id = Number(req.params.id);
-    const rows = app.db.prepare(`SELECT * FROM doc_items WHERE project_id=? AND is_required=1 AND received=0 ORDER BY sort_order`).all(id);
+    const rows = app.db.prepare(`SELECT * FROM doc_items WHERE project_id=? AND received=0 ORDER BY sort_order`).all(id);
     return { items: rows };
   });
 

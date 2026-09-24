@@ -76,7 +76,7 @@ function recordFail(db, ip) {
   const row = db.prepare(`SELECT * FROM login_attempts WHERE ip=?`).get(ip);
   const fails = (row ? row.fail_count : 0) + 1;
   const locked = fails >= MAX_FAILS
-    ? d.addDays(d.today(), 0) + ' ' + lockedUntilStr(LOCK_MINUTES)
+    ? lockedUntilStr(LOCK_MINUTES)
     : null;
   db.prepare(`INSERT INTO login_attempts(ip,fail_count,locked_until,updated_at)
               VALUES(?,?,?,?)
@@ -89,7 +89,8 @@ function recordFail(db, ip) {
 function lockedUntilStr(minutes) {
   const t = new Date(Date.now() + minutes * 60000);
   const p = (n) => String(n).padStart(2, '0');
-  return `${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}`;
+  // 完整日期时间 'YYYY-MM-DD HH:mm:ss'（跨午夜时日期自动进位，避免锁定期限落在昨天/今天）
+  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}`;
 }
 
 function recordSuccess(db, ip) {
