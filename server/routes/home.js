@@ -75,7 +75,7 @@ const routes = async (app) => {
     const missingDocs = app.db.prepare(`
       SELECT COUNT(DISTINCT di.project_id) c FROM doc_items di
       JOIN projects p ON p.id = di.project_id
-      WHERE di.is_required=1 AND di.received=0 AND p.deleted_at IS NULL`).get().c;
+      WHERE di.received=0 AND p.deleted_at IS NULL`).get().c;
 
     // 超期预警：
     // - 有初稿节点：初稿已完成 → 不算超期；初稿未完成且过了应完成日 → 超期

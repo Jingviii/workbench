@@ -477,7 +477,7 @@ function renderStages(el, p, d) {
 
 function renderDocsCore(el, p, d) {
   const docs = d.docItems.map((x) => `
-    <tr><td>${esc(x.name)} ${x.is_required ? '<span class="badge red">必需</span>' : ''}</td>
+    <tr><td>${esc(x.name)}</td>
     <td>${x.received ? '<span class="badge green">已收到</span>' : '<span class="badge orange">缺</span>'}</td>
     <td style="text-align:right;white-space:nowrap">
       <button class="btn btn-sm" data-doc="${x.id}" data-r="${x.received}">${x.received ? '取消' : '标记收到'}</button>
@@ -541,14 +541,12 @@ function renderDocsCore(el, p, d) {
     if (!x) return;
     openModal({
       title: '修改资料',
-      body: `<div class="form-row"><label>资料名称 <span class="req">*</span></label><input id="d_name" class="input" value="${esc(x.name)}"></div>
-             <div class="form-row"><label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-               <input type="checkbox" id="d_req" ${x.is_required ? 'checked' : ''} style="width:20px;height:20px"> 必需</label></div>`,
+      body: `<div class="form-row"><label>资料名称 <span class="req">*</span></label><input id="d_name" class="input" value="${esc(x.name)}"></div>`,
       footer: [{ text: '取消', class: '' }, { text: '保存', class: 'btn-primary', onClick: async (close) => {
         const name = document.getElementById('d_name').value.trim();
         if (!name) { err('资料名称必填'); return; }
         try {
-          await api(`/api/docs/${x.id}`, { method: 'PATCH', body: { name, is_required: document.getElementById('d_req').checked } });
+          await api(`/api/docs/${x.id}`, { method: 'PATCH', body: { name } });
           close(); toast('已保存'); reload(p.id);
         } catch (e) { err(e.message); }
       } }],
@@ -569,8 +567,8 @@ function renderDocsCore(el, p, d) {
         if (!checked.length) { err('请至少勾选一项'); return; }
         try {
           for (const name of checked) {
-            // 必填(1)：快速添加的资料计入台账「缺件」统计；标记收到后消失
-            await api(`/api/projects/${p.id}/docs`, { method: 'POST', body: { name, is_required: true } });
+            // 未收到的资料即计入台账「缺件」统计；标记收到后消失
+            await api(`/api/projects/${p.id}/docs`, { method: 'POST', body: { name } });
           }
           close(); toast(`已添加 ${checked.length} 项资料`); reload(p.id);
         } catch (e) { err(e.message); }
@@ -584,17 +582,12 @@ function renderDocsCore(el, p, d) {
       title: '增加资料',
       body: `<div class="form-row"><label>资料名称 <span class="req">*</span></label>
                <input id="d_name" class="input" placeholder="如：施工合同 / 竣工图纸 / 询价记录">
-             </div>
-             <div class="form-row">
-               <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-                 <input type="checkbox" id="d_req" checked style="width:20px;height:20px"> 必需（缺件会进入筛选）
-               </label>
              </div>`,
       footer: [{ text: '取消', class: '' }, { text: '添加', class: 'btn-primary', onClick: async (close) => {
         const name = document.getElementById('d_name').value.trim();
         if (!name) { err('资料名称必填'); return; }
         try {
-          await api(`/api/projects/${p.id}/docs`, { method: 'POST', body: { name, is_required: document.getElementById('d_req').checked } });
+          await api(`/api/projects/${p.id}/docs`, { method: 'POST', body: { name } });
           close(); toast('已添加'); reload(p.id);
         } catch (e) { err(e.message); }
       } }],

@@ -17,20 +17,6 @@ const SORTS = {
   created: 'id',
 };
 
-// 默认排序：状态优先级 → 阶段越早越靠前 → 应完成时间越近越靠前 → 无时间的放后 → 编号大到小
-const DEFAULT_ORDER = `CASE p.status
-    WHEN '待接收' THEN 1
-    WHEN '进行中' THEN 2
-    WHEN '暂停中' THEN 3
-    WHEN '待存档' THEN 4
-    WHEN '待结算' THEN 5
-    ELSE 99
-  END ASC,
-  COALESCE(s.seq, 999999) ASC,
-  CASE WHEN p.deadline_date IS NOT NULL THEN 0 ELSE 1 END ASC,
-  p.deadline_date ASC,
-  CAST(SUBSTR(p.code, INSTR(p.code, '-') + 1) AS INTEGER) DESC`;
-
 function mapProject(row, handlersMap) {
   const der = svc.derived(row, d.today());
   return {
@@ -81,7 +67,7 @@ const routes = async (app) => {
               JOIN fees f2 ON f2.id=pm.fee_id WHERE f2.project_id=f.project_id),0))`);
     }
     if (q.missing === '1') {
-      where.push(`p.id IN (SELECT project_id FROM doc_items WHERE is_required=1 AND received=0)`);
+      where.push(`p.id IN (SELECT project_id FROM doc_items WHERE received=0)`);
     }
     // 超期预警：
     // - 有初稿节点：初稿已完成 → 不算超期；初稿未完成且过了应完成日 → 超期
@@ -113,12 +99,22 @@ const routes = async (app) => {
     const whereSql = where.join(' AND ');
     let orderBy;
     if (!q.sort || q.sort === 'default') {
-      // 默认排序：未超期的按应完成时间（=初稿计划日期）越临近越靠前；
-      // 已超期 / 无应完成日期的按原有规则（状态优先级 → 阶段顺序 → 编号）。
+      // 默认排序：状态优先级（待接收→待结算）→ 同状态下阶段越早越靠前 →
+      // 同阶段内临期（7天内）按应完成时间越临近越靠前 → 其余（已超期/无日期）按编号大到小
       const today = d.today();
-      orderBy = `CASE WHEN p.deadline_date IS NOT NULL AND p.deadline_date >= '${today}' THEN 0 ELSE 1 END ASC,
-        CASE WHEN p.deadline_date IS NOT NULL AND p.deadline_date >= '${today}' THEN p.deadline_date END ASC,
-        ${DEFAULT_ORDER}`;
+      const today7 = d.addDays(today, 7);
+      orderBy = `CASE p.status
+          WHEN '待接收' THEN 1
+          WHEN '进行中' THEN 2
+          WHEN '暂停中' THEN 3
+          WHEN '待存档' THEN 4
+          WHEN '待结算' THEN 5
+          ELSE 99
+        END ASC,
+        COALESCE(s.seq, 999999) ASC,
+        CASE WHEN p.deadline_date IS NOT NULL AND p.deadline_date >= '${today}' AND p.deadline_date <= '${today7}' THEN 0 ELSE 1 END ASC,
+        CASE WHEN p.deadline_date IS NOT NULL AND p.deadline_date >= '${today}' AND p.deadline_date <= '${today7}' THEN p.deadline_date END ASC,
+        CAST(SUBSTR(p.code, INSTR(p.code, '-') + 1) AS INTEGER) DESC`;
     } else if (q.sort === 'code') {
       orderBy = `CAST(SUBSTR(p.code, INSTR(p.code, '-') + 1) AS INTEGER) DESC`;
     } else if (q.sort === 'entrust') {
@@ -137,7 +133,7 @@ const routes = async (app) => {
     const rows = app.db.prepare(`
       SELECT p.*, s.name AS current_stage_name, s.status AS current_stage_status,
         (SELECT COUNT(*) FROM doc_items di
-          WHERE di.project_id = p.id AND di.is_required = 1 AND di.received = 0) AS missing_docs,
+          WHERE di.project_id = p.id AND di.received = 0) AS missing_docs,
         EXISTS(SELECT 1 FROM stages st WHERE st.project_id = p.id AND st.name = '初稿' AND st.status = '已完成') AS stage_done,
         (SELECT COUNT(*) FROM stages st WHERE st.project_id = p.id AND st.status <> '已完成') = 0 AS all_stages_done,
         (SELECT MAX(actual_date) FROM stages st WHERE st.project_id = p.id AND st.status = '已完成') AS last_stage_date
@@ -220,7 +216,7 @@ const routes = async (app) => {
     if (cats.length) { where.push(`p.source_category IN (${cats.map(() => '?').join(',')})`); params.push(...cats); }
     const names = [].concat(q.source_names || []).filter(Boolean);
     if (names.length) { where.push(`p.source IN (${names.map(() => '?').join(',')})`); params.push(...names); }
-    if (q.missing === '1') where.push(`p.id IN (SELECT project_id FROM doc_items WHERE is_required=1 AND received=0)`);
+    if (q.missing === '1') where.push(`p.id IN (SELECT project_id FROM doc_items WHERE received=0)`);
     if (q.alert === '7d' || q.alert === 'overdue') {
       const hasChugao = `EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.name='初稿')`;
       const chugaoDone = `EXISTS(SELECT 1 FROM stages st WHERE st.project_id=p.id AND st.name='初稿' AND st.status='已完成')`;
@@ -237,7 +233,7 @@ const routes = async (app) => {
     const rows = app.db.prepare(`
       SELECT p.*, s.name AS current_stage_name,
         (SELECT COUNT(*) FROM doc_items di
-          WHERE di.project_id = p.id AND di.is_required = 1 AND di.received = 0) AS missing_docs,
+          WHERE di.project_id = p.id AND di.received = 0) AS missing_docs,
         EXISTS(SELECT 1 FROM stages st WHERE st.project_id = p.id AND st.name = '初稿' AND st.status = '已完成') AS stage_done,
         (SELECT COUNT(*) FROM stages st WHERE st.project_id = p.id AND st.status <> '已完成') = 0 AS all_stages_done,
         (SELECT MAX(actual_date) FROM stages st WHERE st.project_id = p.id AND st.status = '已完成') AS last_stage_date

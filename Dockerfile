@@ -6,8 +6,9 @@ FROM node:22-slim AS builder
 
 WORKDIR /app
 
-# 编译工具（better-sqlite3 + 混淆需要）
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# 编译工具（better-sqlite3 + 混淆需要）；apt 换国内源加速构建
+RUN sed -i 's|deb.debian.org/debian|mirrors.aliyun.com/debian|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update && apt-get install -y --no-install-recommends \
     python3 make g++ \
     && rm -rf /var/lib/apt/lists/*
 
@@ -28,9 +29,10 @@ ENV TZ=Asia/Shanghai \
 
 WORKDIR /app
 
-# 编译工具仅临时使用（better-sqlite3 编译），装完依赖后立即卸载，减小镜像体积
+# 编译工具仅临时使用（better-sqlite3 编译），装完依赖后立即卸载，减小镜像体积；apt 换国内源加速构建
 COPY package.json package-lock.json ./
-RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
+RUN sed -i 's|deb.debian.org/debian|mirrors.aliyun.com/debian|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
     && npm ci --omit=dev \
     && npm cache clean --force \
     && apt-get purge -y --auto-remove python3 make g++ \

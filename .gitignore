@@ -9,6 +9,7 @@ node_modules/
 # 运行时数据（不要提交数据库/备份/附件）
 data/
 .data/
+.devdata/
 tmp/
 *.db
 *.db-wal
