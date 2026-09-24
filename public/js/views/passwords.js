@@ -148,8 +148,10 @@ function renderDetail(p) {
             <div class="pw-acc-row">
               <span class="pw-acc-label">密码</span>
               <span class="pw-acc-val pw-acc-pw" data-pw="${esc(a.password || '')}">••••••</span>
-              <button class="btn btn-xs" data-copy="${esc(a.password || '')}">复制</button>
-              <button class="btn btn-xs" data-toggle-pw>显示</button>
+              <span class="pw-acc-btns">
+                <button class="btn btn-xs" data-toggle-pw>显示</button>
+                <button class="btn btn-xs" data-copy="${esc(a.password || '')}">复制</button>
+              </span>
             </div>
           </div>`).join('') : '<div style="color:var(--text-3);padding:12px 0">暂无账号</div>'}
       </div>

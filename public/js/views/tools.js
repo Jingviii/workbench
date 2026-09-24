@@ -36,6 +36,31 @@ const CN_U = ['', '拾', '佰', '仟'];
 const CN_G = ['', '万', '亿'];
 const CALC_TPL = ['(', ')', '+', '-', '*', '/', '^2', '^3'];
 
+// ---------- 电缆转重量：常用铜芯电缆规格（规格→铜截面总和 mm²，每米铜重按公式计算） ----------
+// 每米铜重 kg/m = 铜截面总和(mm²) × 铜密度 8.89 g/cm³ ÷ 1000。仅算铜芯，不含绝缘护套。
+const CU_RHO = 8.89;   // 铜密度 g/cm³（公开物理常数）
+// 按国标（GB/T12706）常见组合生成：单芯 BV + YJV 等截面(3/4/5芯) + 3+1 / 3+2 / 4+1（中性/地线截面按常见搭配）
+const CAB_SECT = [1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120, 150, 185, 240, 300, 400, 500, 630];
+const CAB_NEUTRAL = { 1.5: 1, 2.5: 1.5, 4: 2.5, 6: 4, 10: 6, 16: 10, 25: 16, 35: 16, 50: 25, 70: 35, 95: 50, 120: 70, 150: 70, 185: 95, 240: 120, 300: 150, 400: 185, 500: 240, 630: 300 };
+const CABLE = (() => {
+  const rows = [];
+  CAB_SECT.forEach((s) => rows.push([`BV 1×${s}`, s]));
+  [3, 4, 5].forEach((k) => CAB_SECT.forEach((s) => rows.push([`YJV ${k}×${s}`, k * s])));
+  CAB_SECT.forEach((s) => {
+    const n = CAB_NEUTRAL[s];
+    rows.push([`YJV 3×${s}+1×${n}`, 3 * s + n]);
+    rows.push([`YJV 3×${s}+2×${n}`, 3 * s + 2 * n]);
+    rows.push([`YJV 4×${s}+1×${n}`, 4 * s + n]);
+  });
+  return rows;
+})();
+const cabPerM = (cu) => cu * CU_RHO / 1000;
+
+// ---------- 冷媒剂换算：液态密度参考值（25℃液态，不同温度有差异，可手动修改，以厂家为准） ----------
+const REFRIG = [
+  ['R22', 1.19], ['R410A', 1.07], ['R32', 0.96], ['R134a', 1.21], ['R404A', 1.05], ['R507A', 1.05],
+];
+
 // ---------- 工具函数 ----------
 function int2cn(n) {
   if (n === 0) return '零';
@@ -238,6 +263,120 @@ function zaojiaCard() {
       </div>`;
 }
 
+// ---------- 电缆转重量 ----------
+// 手动规格解析：把 "3×120+1×70 / YJV-3*120+1*70 / 3＊120＋1＊70 / 120" 解析成铜截面总和 mm²
+// 兼容全角字符（中文输入法常打出 ＊＋０－９ 全角符号）。返回 { cu: 总和, parts: [[标签, 面积], ...] }
+function cabParse(spec) {
+  const s = String(spec || '')
+    .replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xFEE0))
+    .replace(/[＋－]/g, (c) => (c === '＋' ? '+' : '-'))
+    .replace(/[×xX*＊﹡]/g, '*');
+  const parts = [];
+  let cu = 0;
+  const re = /(\d+(?:\.\d+)?)\s*\*\s*(\d+(?:\.\d+)?)/g;
+  let m, hit = false;
+  while ((m = re.exec(s))) {
+    const a = parseFloat(m[1]) * parseFloat(m[2]);
+    parts.push([`${m[1]}×${m[2]}`, a]);
+    cu += a; hit = true;
+  }
+  if (!hit && /^\s*\d+(?:\.\d+)?\s*$/.test(s)) { const v = parseFloat(s); parts.push([`${s.trim()}（单芯）`, v]); cu = v; hit = true; }
+  return hit ? { cu, parts } : null;
+}
+function cabMatchRes() {
+  const c = S.cab || (S.cab = {});
+  const r = cabParse(c.spec || '');
+  const l = parseFloat(c.manlen || '');
+  if (!r) return '<div class="cab-res-panel cab-empty">输入电缆规格后自动显示每米铜重，如 3×120+1×70 / BV 1×2.5 / 120</div>';
+  const { cu, parts } = r;
+  const perM = cabPerM(cu);
+  const lenOk = !isNaN(l) && l >= 0;
+  const tot = lenOk ? perM * l : null;
+  const steps = parts.map(([lab, a]) => `${lab}=${a}`).join(' + ');
+  const perMSteps = `${cu} × ${CU_RHO} ÷ 1000 = ${perM.toFixed(3)} kg/m`;
+  return `<div class="cab-res-panel">
+    <div class="cab-res-item">每米铜重<span class="cab-res-val">${perM.toFixed(3)}<em>kg/m</em></span></div>
+    <div class="cab-res-sub">${perMSteps}</div>
+    <div class="cab-res-sub">解析：${steps} = <b>${cu} mm²</b></div>
+    <div class="cab-res-item">铜截面总和<span class="cab-res-val">${cu}<em>mm²</em></span></div>
+    ${tot != null ? `<div class="cab-res-item">总重<span class="cab-res-val">${tot.toFixed(2)}<em>kg</em></span></div><div class="cab-res-sub">${l} × ${perM.toFixed(3)} = ${tot.toFixed(2)} kg</div>` : '<div class="cab-res-tip">填「长度(m)」自动计算总重</div>'}
+  </div>`;
+}
+// 速查表过滤：关键字归一化后匹配规格（× * + 空格都不影响），输入即显示命中项
+// 展示时去掉 YJV / BV 类型前缀，只留「芯数×截面」与重量
+function cabListHtml(kw) {
+  const stripType = (spec) => spec.replace(/^(BV|YJV)\s+/, '');
+  const norm = (s) => String(s).trim().toLowerCase().replace(/[×xX*＊+\s]/g, '');
+  const k = norm(kw);
+  if (!k) return '<div class="cab-none">输入截面关键字查询，如 120 / 3×120 / 5×240</div>';
+  const rows = CABLE.filter(([spec]) => norm(spec).indexOf(k) >= 0);
+  if (!rows.length) return '<div class="cab-none">无匹配截面，试试 300 / 3×120 / BV</div>';
+  const half = Math.ceil(rows.length / 2);
+  const colHtml = (rs) => `<div class="cab-col">${rs.map(([spec, cu]) => `
+        <div class="cab-row">
+          <span class="cab-spec">${esc(stripType(spec))}</span>
+          <span class="cab-wt">${cabPerM(cu).toFixed(3)}</span>
+        </div>`).join('')}</div>`;
+  return `<div class="cab-cols">${colHtml(rows.slice(0, half))}${colHtml(rows.slice(half))}</div>`;
+}
+function cableCard() {
+  const c = S.cab || (S.cab = {});
+  return `
+    <div class="card cable-card">
+      <div class="card-head"><span>电缆转重量</span><span class="zj-head-r"><span class="metal-src">铜芯理论重量 · 手动规格匹配（调差参考）</span><button class="btn btn-xs zj-clear" data-cab-clear title="清空手动输入与计算结果">清除计算</button></span></div>
+      <div class="card-body">
+        <div class="zj-grid">
+          <div class="zj-item zj-wide">
+            <div class="zj-t">手动输入规格 · 自动匹配每米铜重</div>
+            <div class="mc-grid">
+              <label>电缆规格<input class="input" data-cab-spec value="${esc(c.spec || '')}" placeholder="如 3×120+1×70 / BV 1×2.5 / 120" spellcheck="false"></label>
+              <label>长度 (m)<input class="input" data-cab-manlen value="${esc(c.manlen || '')}" placeholder="填长度自动算总重" spellcheck="false"></label>
+            </div>
+            <div data-cab-res>${cabMatchRes()}</div>
+            <div class="zj-note">解析「芯数×截面」组合求和：每米铜重 = 铜截面总和 × 8.89 g/cm³ ÷ 1000；仅铜芯、不含绝缘护套，实际以电缆样本为准</div>
+          </div>
+        </div>
+        <div class="zj-grid" style="margin-top:12px">
+          <div class="zj-item zj-wide">
+            <div class="zj-t">常用电缆 · 规格查重量</div>
+            <input class="input" data-cab-find value="${esc(c.find || '')}" placeholder="输入规格关键字查询，如 120 / 3×120 / BV" spellcheck="false">
+            <div data-cab-list>${cabListHtml(c.find)}</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+// ---------- 冷媒剂换算（液态体积 ↔ 重量） ----------
+function refrigerCard() {
+  const r = S.ref || (S.ref = { type: 'R22', rho: '1.19', vol: '', wt: '' });
+  const rho = parseFloat(r.rho);
+  const v = parseFloat(r.vol);
+  const w = parseFloat(r.wt);
+  let res = '';
+  if (!isNaN(rho) && rho > 0 && !isNaN(v) && v >= 0) res = `体积 ${v} L × 密度 ${rho} = 约 ${(rho * v).toFixed(2)} kg`;
+  else if (!isNaN(rho) && rho > 0 && !isNaN(w) && w >= 0) res = `重量 ${w} kg ÷ 密度 ${rho} = 约 ${(w / rho).toFixed(2)} L`;
+  else res = '输入体积或重量，自动换算';
+  return `
+    <div class="card">
+      <div class="card-head"><span>冷媒剂换算</span><span class="metal-src">液态体积 ↔ 重量 · 加氟 / 回收估算</span></div>
+      <div class="card-body">
+        <div class="zj-grid">
+          <div class="zj-item zj-wide">
+            <div class="zj-line"><label>冷媒型号</label>
+              <select class="input" data-ref-type>${REFRIG.map(([n, d]) => `<option value="${n}" ${r.type === n ? 'selected' : ''}>${n}</option>`).join('')}
+              <option value="" ${r.type === '' ? 'selected' : ''}>自定义</option></select></div>
+            <div class="zj-line"><label>液态密度 (g/cm³)</label><input class="input" type="number" step="any" min="0" value="${esc(r.rho)}" data-ref-rho placeholder="如 1.19"></div>
+            <div class="zj-line"><label>体积 (L)</label><input class="input" type="number" step="any" min="0" value="${esc(r.vol)}" data-ref-vol placeholder="填体积自动算重量"></div>
+            <div class="zj-line"><label>重量 (kg)</label><input class="input" type="number" step="any" min="0" value="${esc(r.wt)}" data-ref-wt placeholder="填重量自动算体积"></div>
+            <div class="zj-res" data-ref-res>${esc(res)}</div>
+            <div class="zj-note">参考密度为 25℃ 液态值：R22≈1.19 · R410A≈1.07 · R32≈0.96 · R134a≈1.21 g/cm³；不同温度有差异，实际以冷媒厂家数据为准，可手动修改</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
 function zjCalc() {
   const z = S.zxj || (S.zxj = {});
   if (!z.q) z.q = {}; if (!z.price) z.price = {};
@@ -415,6 +554,8 @@ export function render() {
         </div>
       </div>
       ${zaojiaCard()}
+      ${cableCard()}
+      ${refrigerCard()}
     </div>`;
   zjCalc();
   bindToolUI();
@@ -610,6 +751,68 @@ function bindToolUI() {
       saveState();
     }
   });
+
+  // 电缆手动规格匹配：规格 / 长度变化即时重算
+  const cabMatch = () => {
+    const el = view.querySelector('[data-cab-res]');
+    if (el) el.innerHTML = cabMatchRes();
+  };
+  view.querySelectorAll('[data-cab-spec], [data-cab-manlen]').forEach((b) => b.addEventListener('input', () => {
+    // 注意：data-cab-spec 是「无值属性」，dataset.cabSpec 为空字符串（falsy），
+    // 必须用 hasAttribute 判断，否则规格框会被误当成长度框
+    S.cab[b.hasAttribute('data-cab-spec') ? 'spec' : 'manlen'] = b.value;
+    cabMatch();
+    saveState();
+  }));
+  cabMatch();
+
+  // 电缆清除计算：清空手动输入与结果（与造价卡 zj-clear 同款交互）
+  view.querySelectorAll('[data-cab-clear]').forEach((b) => b.addEventListener('click', () => {
+    S.cab = {};
+    render();
+  }));
+
+  // 电缆速查表：关键字过滤即时显示命中规格与重量
+  const cabFind = (kw) => {
+    const el = view.querySelector('[data-cab-list]');
+    if (el) el.innerHTML = cabListHtml(kw);
+  };
+  view.querySelectorAll('[data-cab-find]').forEach((b) => b.addEventListener('input', () => {
+    S.cab.find = b.value;
+    cabFind(b.value);
+    saveState();
+  }));
+  cabFind(S.cab.find || '');
+
+  // 冷媒剂换算：型号切换带出参考密度；体积/重量/密度任一变化即双向换算
+  const refRecalc = () => {
+    const el = view.querySelector('[data-ref-res]');
+    if (!el) return;
+    const rho = parseFloat(S.ref.rho);
+    const v = parseFloat(S.ref.vol);
+    const w = parseFloat(S.ref.wt);
+    if (!isNaN(rho) && rho > 0 && !isNaN(v) && v >= 0) el.textContent = `体积 ${v} L × 密度 ${rho} = 约 ${(rho * v).toFixed(2)} kg`;
+    else if (!isNaN(rho) && rho > 0 && !isNaN(w) && w >= 0) el.textContent = `重量 ${w} kg ÷ 密度 ${rho} = 约 ${(w / rho).toFixed(2)} L`;
+    else el.textContent = '输入体积或重量，自动换算';
+  };
+  view.querySelectorAll('[data-ref-type]').forEach((b) => b.addEventListener('change', () => {
+    S.ref.type = b.value;
+    const d = REFRIG.find(([n]) => n === b.value);
+    if (d) {
+      S.ref.rho = String(d[1]);
+      const ri = view.querySelector('[data-ref-rho]');
+      if (ri) ri.value = d[1];
+    }
+    refRecalc();
+    saveState();
+  }));
+  view.querySelectorAll('[data-ref-rho], [data-ref-vol], [data-ref-wt]').forEach((b) => b.addEventListener('input', () => {
+    const k = b.dataset.refRho ? 'rho' : (b.dataset.refVol ? 'vol' : 'wt');
+    S.ref[k] = b.value;
+    refRecalc();
+    saveState();
+  }));
+  refRecalc();
 }
 
 // ---------- 样式注入 ----------

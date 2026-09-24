@@ -394,14 +394,14 @@ function renderList(container) {
     return `<span style="color:${color};font-weight:${d != null && d <= 7 && !p.stage_done ? 600 : 400}">${p.deadline_date} ${badge}</span>`;
   };
   const items = state.projects.items || [];
-  // 虚拟模式元信息单行：编号 + 缺件徽标（主办已在名称行）
-  const vainline = (p) => `${esc(dash(p.code))}${p.missing_docs > 0 ? ` <span class="badge red">缺件 ${p.missing_docs}</span>` : ''}`;
+  // 虚拟模式元信息单行：编号 + 主办 + 缺件徽标（与普通列表同一行布局，主办不放到名称后）
+  const vainline = (p) => `${esc(dash(p.code))}${p.is_lead ? ' <span class="badge blue">主办</span>' : ''}${p.missing_docs > 0 ? ` <span class="badge red">缺件 ${p.missing_docs}</span>` : ''}`;
   // virt=true 时强制名称单行省略 + 单元格不换行：保证每行恒定行高，虚拟滚动窗口计算才准确
   const rowHtml = (p, virt) => `
     <tr>
       <td style="width:22%">
         ${virt
-          ? `<div style="font-weight:600;color:var(--text);cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden" title="${esc(p.name)}" data-opendetail="${p.id}"><span style="overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</span>${p.is_lead ? '<span class="badge blue">主办</span>' : ''}</div>`
+          ? `<div style="font-weight:600;color:var(--text);cursor:pointer;display:flex;align-items:center;white-space:nowrap;overflow:hidden" title="${esc(p.name)}" data-opendetail="${p.id}"><span style="overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</span></div>`
           : `<div style="font-weight:600;color:var(--text);cursor:pointer;display:flex;align-items:center;gap:6px;flex-wrap:wrap" data-opendetail="${p.id}">${esc(p.name)}</div>`}
         <div style="font-size:11px;color:var(--text-3);margin-top:3px;display:flex;align-items:center;gap:5px;flex-wrap:wrap">${virt ? vainline(p) : ''}${virt ? '' : `
           ${esc(dash(p.code))}
