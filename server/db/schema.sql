@@ -185,6 +185,7 @@ CREATE TABLE IF NOT EXISTS todos (
   title       TEXT NOT NULL,
   plan_date   TEXT NOT NULL,
   time        TEXT NOT NULL DEFAULT '全天',   -- '全天'/'上午'/'下午'/'晚上' 或 'HH:mm'
+  end_time    TEXT,                            -- 'HH:mm' 结束时间，仅「指定时间」时有值（面板仍按 time 显示/排序）
   type        TEXT NOT NULL DEFAULT 'work',   -- work/life 或自定义类型 key
   place       TEXT,                            -- 地点
   source_type TEXT NOT NULL,

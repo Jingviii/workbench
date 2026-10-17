@@ -143,25 +143,29 @@ export function render(viewEl) {
 function archiveRow(it) {
   if (it.kind === 'trip') {
     const range = it.plan_date ? (it.end_date && it.end_date !== it.plan_date ? `${md(it.plan_date)} ~ ${md(it.end_date)}` : md(it.plan_date)) : '待定日期';
-    return `<div class="lif-row lif-archive-row">
+    return `<div class="lif-row lif-archive-row" data-view-trip-row="${it.id}" style="cursor:pointer" title="点击查看详情">
       <div class="lif-cat-bar" style="background:var(--blue)"></div>
       <div class="lif-r-main">
         <div class="lif-r-title" style="font-size:13px">${esc(it.title)}<span class="badge gray">${it.status === 'done' ? '已出游' : '已取消'}</span></div>
         <div class="lif-r-meta">${range}${[it.companions, it.transport].filter(Boolean).join(' · ') ? ' · ' + [it.companions, it.transport].filter(Boolean).join(' · ') : ''}</div>
       </div>
       <div class="lif-r-ops">
+        <button class="icon-btn" data-view-trip="${it.id}" title="查看详情">${icon('eye', { size: 16, stroke: 1.8 })}</button>
         ${it.status === 'done' ? `<button class="icon-btn" data-undo-trip="${it.id}" title="撤销出游">${icon('undo', { size: 16, stroke: 1.8 })}</button>` : ''}
         <button class="icon-btn icon-del" data-del-trip="${it.id}" title="删除">${icon('trash', { size: 16 })}</button>
       </div>
     </div>`;
   }
-  return `<div class="lif-row lif-archive-row">
+  return `<div class="lif-row lif-archive-row" data-view-reward-row="${it.id}" style="cursor:pointer" title="点击查看详情">
     <div class="lif-cat-bar" style="background:var(--primary)"></div>
     <div class="lif-r-main">
       <div class="lif-r-title" style="font-size:13px"><span style="font-weight:700">${esc(it.condition_txt)}</span><span style="color:var(--text-3)">→</span><span class="badge">${esc(it.reward)}</span></div>
       <div class="lif-r-meta">已达成</div>
     </div>
-    <div class="lif-r-ops"><button class="icon-btn icon-del" data-del-reward="${it.id}" title="删除">${icon('trash', { size: 16 })}</button></div>
+    <div class="lif-r-ops">
+      <button class="icon-btn" data-view-reward="${it.id}" title="查看详情">${icon('eye', { size: 16, stroke: 1.8 })}</button>
+      <button class="icon-btn icon-del" data-del-reward="${it.id}" title="删除">${icon('trash', { size: 16 })}</button>
+    </div>
   </div>`;
 }
 
@@ -196,6 +200,27 @@ function bind(viewEl) {
       toast(`「${t.title}」已撤销出游，移回待出游`);
       await reload();
     } catch (e) { err(e.message); }
+  }));
+  viewEl.querySelectorAll('[data-view-trip]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const t = (state.leisureTrips || []).find((x) => x.id === Number(b.dataset.viewTrip));
+    if (t) tripDetailModal(t);
+  }));
+  // 整行点击也能看详情（点里面的按钮 / 图标时不触发，避免误开）
+  viewEl.querySelectorAll('[data-view-trip-row]').forEach((row) => row.addEventListener('click', (e) => {
+    if (e.target.closest('button')) return;
+    const t = (state.leisureTrips || []).find((x) => x.id === Number(row.dataset.viewTripRow));
+    if (t) tripDetailModal(t);
+  }));
+  viewEl.querySelectorAll('[data-view-reward]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const rw = (state.leisureRewards || []).find((x) => x.id === Number(b.dataset.viewReward));
+    if (rw) rewardDetailModal(rw);
+  }));
+  viewEl.querySelectorAll('[data-view-reward-row]').forEach((row) => row.addEventListener('click', (e) => {
+    if (e.target.closest('button')) return;
+    const rw = (state.leisureRewards || []).find((x) => x.id === Number(row.dataset.viewRewardRow));
+    if (rw) rewardDetailModal(rw);
   }));
   viewEl.querySelectorAll('[data-del-trip]').forEach((b) => b.addEventListener('click', async () => {
     const t = (state.leisureTrips || []).find((x) => x.id === Number(b.dataset.delTrip));
@@ -276,6 +301,63 @@ function tripModal(trip) {
         } catch (ex) { mErr.textContent = ex.message; }
       } },
     ],
+  });
+}
+
+// 详情行：标签 + 值（pre = 保留换行）；出游 / 奖励详情共用
+function dl(label, val, pre) {
+  return `<div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--border-hair)">
+      <span style="flex:0 0 74px;font-size:12.5px;color:var(--text-3)">${label}</span>
+      <span style="flex:1;font-size:13px;color:var(--text)${pre ? ';white-space:pre-wrap' : ''};word-break:break-word">${val ? esc(String(val)) : '—'}</span>
+    </div>`;
+}
+
+// 出游详情（只读）：档案室里「已出游 / 已取消」的记录也能查看完整信息
+function tripDetailModal(tr) {
+  const range = tr.plan_date
+    ? (tr.end_date && tr.end_date !== tr.plan_date ? `${md(tr.plan_date)} ~ ${md(tr.end_date)}` : md(tr.plan_date))
+    : '待定日期';
+  const badgeTxt = tr.status === 'done' ? '已出游' : tr.status === 'canceled' ? '已取消' : '待出发';
+
+  openModal({
+    title: '出游详情',
+    width: '480px',
+    body: `
+      <div style="font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        ${esc(tr.title)}<span class="badge ${tr.status === 'done' ? 'blue' : 'gray'}">${badgeTxt}</span>
+      </div>
+      <div style="margin-top:6px">
+        ${dl('日期', range)}
+        ${dl('同行人', tr.companions)}
+        ${dl('交通工具', tr.transport)}
+        ${dl('计划安排', tr.plan_txt, true)}
+        ${dl('备注', tr.note, true)}
+      </div>`,
+    footer: [{ text: '关闭', class: 'btn-primary' }],
+  });
+}
+
+// 奖励详情（只读）：档案室里已达成的奖励也能查看完整信息
+function rewardDetailModal(rw) {
+  const pct = Math.min(100, Math.round((rw.progress / rw.target_value) * 100));
+  const typeLabel = rw.target_type === 'money' ? '金额' : rw.target_type === 'days' ? '天数' : rw.target_type === 'count' ? '次数' : '自定义';
+  const unit = rw.unit || '';
+
+  openModal({
+    title: '奖励详情',
+    width: '480px',
+    body: `
+      <div style="font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        ${esc(rw.condition_txt)}<span style="color:var(--text-3);font-weight:600">→</span><span class="badge">${esc(rw.reward)}</span>
+        <span class="badge ${rw.status === 'done' ? 'blue' : 'gray'}">${rw.status === 'done' ? '已达成' : '进行中'}</span>
+      </div>
+      <div style="margin-top:6px">
+        ${dl('统计方式', typeLabel)}
+        ${dl('进度', `${rw.progress}${unit} / ${rw.target_value}${unit}（${pct}%）`)}
+        ${dl('备注', rw.note, true)}
+        ${dl('建立时间', rw.created_at)}
+      </div>`,
+    footer: [{ text: '关闭', class: 'btn-primary' }],
   });
 }
 

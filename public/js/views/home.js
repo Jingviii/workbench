@@ -9,7 +9,7 @@ import { fmtWan } from '../util/money.js';
 import { md, addDays, today as todayStr, weekday } from '../util/date.js';
 import { toast, err } from '../components/toast.js';
 import { openModal, confirmDialog } from '../components/modal.js';
-import { renderTodayModule, loadFlowRules } from './plan.js';
+import { renderTodayModule, loadFlowRules, timeRangeHtml } from './plan.js';
 import { icon } from '../icons.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
@@ -117,7 +117,7 @@ export function render(viewEl) {
       const wd = weekday(d.date);
       const m = Number(d.date.slice(5, 7)), day = Number(d.date.slice(8, 10));
       const itemsHtml = d.items.length
-        ? d.items.map((x) => `<div class="fitem" style="padding:4px 0"><span class="ft-time num" style="min-width:42px;display:inline-block">${esc(x.time || '')}</span><span class="ft-title">${esc(x.title)}</span></div>`).join('')
+        ? d.items.map((x) => `<div class="fitem" style="padding:4px 0"><span class="ft-time num" style="min-width:42px;display:inline-block">${timeRangeHtml(x)}</span><span class="ft-title">${esc(x.title)}</span></div>`).join('')
         : '<div class="fday-empty" style="color:var(--text-3);font-size:12px;padding:4px 0">无安排</div>';
       return `<div class="fday" style="flex:1;min-width:0">
         <div class="fday-head" style="text-align:center;padding:6px 0;border-bottom:1px solid var(--border-hair)">
