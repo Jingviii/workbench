@@ -61,6 +61,7 @@ function openJoinPlanModal(stageId) {
   let selSlot = '全天';
   let selType = 'work';
   let selTime = '09:00';
+  let selEnd = '';
 
   const renderBody = () => `
     <div class="sch-form">
@@ -79,7 +80,12 @@ function openJoinPlanModal(stageId) {
         <div class="chips sch-modal-chips" id="joinSlots">
           ${slots.map((s) => `<button type="button" class="chip${selSlot === s ? ' active' : ''}" data-slot="${s}">${s}</button>`).join('')}
         </div>
-        <input id="joinTime" type="time" class="input" style="margin-top:10px;display:${selSlot === '指定时间' ? 'block' : 'none'}" value="${selTime}">
+        <div id="joinTimeRange" style="margin-top:10px;display:${selSlot === '指定时间' ? 'flex' : 'none'};align-items:center;gap:8px">
+          <input id="joinTime" type="time" class="input" value="${selTime}">
+          <span style="font-size:12.5px;color:var(--text-3)">至</span>
+          <input id="joinTimeEnd" type="time" class="input" value="${selEnd}">
+          <span style="font-size:11.5px;color:var(--text-3)">结束时间可不填</span>
+        </div>
       </div>
       <div class="field">
         <label style="display:block;font-size:12.5px;font-weight:600;color:var(--text-2);margin-bottom:8px">类型</label>
@@ -99,8 +105,10 @@ function openJoinPlanModal(stageId) {
         const plan = dateEl ? dateEl.value : '';
         if (!plan) { err('请选择日期'); return; }
         const time = selSlot === '指定时间' ? (document.getElementById('joinTime')?.value || '09:00') : selSlot;
+        const endTime = selSlot === '指定时间' ? (document.getElementById('joinTimeEnd')?.value || null) : null;
+        if (endTime && endTime <= time) { err('结束时间需晚于开始时间'); return; }
         try {
-          const r = await api('/api/todos/from-stage', { method: 'POST', body: { stage_id: stageId, plan_date: plan, time, type: selType } });
+          const r = await api('/api/todos/from-stage', { method: 'POST', body: { stage_id: stageId, plan_date: plan, time, end_time: endTime, type: selType } });
           c(); toast(r.duplicated ? '该阶段已在计划中' : `已加入 ${plan} 计划`);
         } catch (e) { err(e.message); }
       } },
@@ -114,8 +122,8 @@ function openJoinPlanModal(stageId) {
       bodyEl.querySelectorAll('[data-slot]').forEach((b) => b.addEventListener('click', () => {
         selSlot = b.dataset.slot;
         bodyEl.querySelectorAll('[data-slot]').forEach((x) => x.classList.toggle('active', x.dataset.slot === selSlot));
-        const timeEl = bodyEl.querySelector('#joinTime');
-        if (timeEl) timeEl.style.display = selSlot === '指定时间' ? 'block' : 'none';
+        const timeEl = bodyEl.querySelector('#joinTimeRange');
+        if (timeEl) timeEl.style.display = selSlot === '指定时间' ? 'flex' : 'none';
       }));
       bodyEl.querySelectorAll('[data-type]').forEach((b) => b.addEventListener('click', () => {
         selType = b.dataset.type;

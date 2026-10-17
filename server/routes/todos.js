@@ -1,16 +1,26 @@
 'use strict';
 
 // 日程计划（FR-PLAN-*，R1/R2/R3/R4/R6/R11/R12/R13，C1 一键顺延=设为明天）
-// todos 字段：title / plan_date / time / type / place / source_type / source_id / project_id / due_date / done / done_at / sort_order
+// todos 字段：title / plan_date / time / end_time / type / place / source_type / source_id / project_id / due_date / done / done_at / sort_order
 
 const d = require('../lib/date.js');
 
 const CUSTOM_TYPES_KEY = 'todo_custom_types';
 const TIME_SLOTS = ['全天', '上午', '下午', '晚上'];
+const CLOCK_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function validTime(t) {
   if (TIME_SLOTS.includes(t)) return true;
-  return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(t || ''));
+  return CLOCK_RE.test(String(t || ''));
+}
+/** 时间区间：仅「指定时间（HH:mm）」可带结束时间；非指定时间一律不保留区间 */
+function resolveEndTime(start, end) {
+  const raw = end == null ? '' : String(end).trim();
+  if (!CLOCK_RE.test(String(start || ''))) return { end_time: null };
+  if (!raw) return { end_time: null };
+  if (!CLOCK_RE.test(raw)) return { error: '结束时间格式不正确' };
+  if (raw <= String(start)) return { error: '结束时间需晚于开始时间' };
+  return { end_time: raw };
 }
 function sanitizeType(t) {
   if (!t) return 'work';
@@ -117,12 +127,14 @@ const routes = async (app) => {
     const plan = b.plan_date || d.today();
     if (!d.isValidDate(plan)) return reply.code(400).send({ error: '日期格式不正确' });
     const time = validTime(b.time) ? b.time : '全天';
+    const et = resolveEndTime(time, b.end_time);
+    if (et.error) return reply.code(400).send({ error: et.error });
     const type = sanitizeType(b.type);
     const place = b.place ? String(b.place).trim().slice(0, 40) : null;
     const max = app.db.prepare(`SELECT COALESCE(MAX(sort_order),-1) m FROM todos WHERE plan_date=?`).get(plan).m;
-    const r = app.db.prepare(`INSERT INTO todos(title,plan_date,time,type,place,source_type,source_id,project_id,due_date,sort_order)
-                              VALUES(?,?,?,?,?,?,?,?,?,?)`)
-      .run(b.title.trim(), plan, time, type, place, 'manual', null, null, b.due_date || null, max + 1);
+    const r = app.db.prepare(`INSERT INTO todos(title,plan_date,time,end_time,type,place,source_type,source_id,project_id,due_date,sort_order)
+                              VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(b.title.trim(), plan, time, et.end_time, type, place, 'manual', null, null, b.due_date || null, max + 1);
     return { id: Number(r.lastInsertRowid) };
   });
 
@@ -136,12 +148,14 @@ const routes = async (app) => {
     const dup = app.db.prepare(`SELECT id FROM todos WHERE source_type='stage' AND source_id=?`).get(stage.id);
     if (dup) return { id: dup.id, duplicated: true };
     const time = validTime(b.time) ? b.time : '全天';
+    const et = resolveEndTime(time, b.end_time);
+    if (et.error) return reply.code(400).send({ error: et.error });
     const type = sanitizeType(b.type);
     const place = b.place ? String(b.place).trim().slice(0, 40) : null;
     const title = proj ? `${proj.name} - ${stage.name}` : stage.name;
-    const r = app.db.prepare(`INSERT INTO todos(title,plan_date,time,type,place,source_type,source_id,project_id,due_date,sort_order)
-                              VALUES(?,?,?,?,?,?,?,?,?,0)`)
-      .run(title, plan, time, type, place, 'stage', stage.id, stage.project_id, stage.plan_date);
+    const r = app.db.prepare(`INSERT INTO todos(title,plan_date,time,end_time,type,place,source_type,source_id,project_id,due_date,sort_order)
+                              VALUES(?,?,?,?,?,?,?,?,?,?,0)`)
+      .run(title, plan, time, et.end_time, type, place, 'stage', stage.id, stage.project_id, stage.plan_date);
     return { id: Number(r.lastInsertRowid), duplicated: false };
   });
 
@@ -160,9 +174,12 @@ const routes = async (app) => {
       done: b.done !== undefined ? (b.done ? 1 : 0) : t.done,
     };
     if (next.plan_date && !d.isValidDate(next.plan_date)) return reply.code(400).send({ error: '日期格式不正确' });
+    // 结束时间：未传则沿用原值（改成非「指定时间」时自动清空）
+    const et = resolveEndTime(next.time, b.end_time !== undefined ? b.end_time : t.end_time);
+    if (et.error) return reply.code(400).send({ error: et.error });
     const doneAt = b.done ? (t.done_at || d.nowStr()) : (b.done === false ? null : t.done_at);
-    app.db.prepare(`UPDATE todos SET title=?,plan_date=?,time=?,type=?,place=?,done=?,done_at=? WHERE id=?`)
-      .run(next.title, next.plan_date, next.time, next.type, next.place, next.done, doneAt, id);
+    app.db.prepare(`UPDATE todos SET title=?,plan_date=?,time=?,end_time=?,type=?,place=?,done=?,done_at=? WHERE id=?`)
+      .run(next.title, next.plan_date, next.time, et.end_time, next.type, next.place, next.done, doneAt, id);
     if (t.source_type === 'stage' && b.done !== undefined) {
       const rules = require('../lib/rules.js').get(app.db);
       if (rules.todo_writeback) completeStageTodo(app.db, t, b.done === true);

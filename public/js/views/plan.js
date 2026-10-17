@@ -99,6 +99,11 @@ function sortTime(t) {
 }
 function asc(a, b) { return sortTime(a.time) - sortTime(b.time); }
 function byDayDesc(a, b) { if (a.plan_date !== b.plan_date) return a.plan_date < b.plan_date ? 1 : -1; return sortTime(a.time) - sortTime(b.time); }
+/** 时间显示：主显示仍是开始时间，设了结束时间时在下面补一行小字（不占用原时间列宽度） */
+export function timeRangeHtml(x) {
+  const start = esc((x && x.time) || '');
+  return x && x.end_time ? `${start}<span class="tr-end">-${esc(x.end_time)}</span>` : start;
+}
 function groupOf(t) {
   if (t === '全天') return 'all';
   if (t === '上午') return 'am';
@@ -242,7 +247,7 @@ function itemCard(x, interactive) {
   }
   const place = x.place ? `<span class="tl-place">${icon('pin', { stroke: 2 })}${esc(x.place)}</span>` : '';
   return `<div class="tl-row ${doneCls}">
-    <span class="tl-time num">${esc(x.time)}</span>
+    <span class="tl-time num">${timeRangeHtml(x)}</span>
     <span class="tl-dot" aria-hidden="true"></span>
     <div class="tl-card">${check}
       <div class="tl-info">
@@ -268,7 +273,7 @@ function renderTodaySide(done, items, vd) {
       <div class="ring"><svg width="64" height="64" viewBox="0 0 64 64"><circle class="ring-bg" cx="32" cy="32" r="26"/><circle class="ring-fg" cx="32" cy="32" r="26" stroke-dasharray="163.4" stroke-dashoffset="${163.4 * (1 - done / items.length)}"/></svg><b class="num">${Math.round(done / items.length * 100)}%</b></div>
       <div class="ring-num"><b class="num">${done} / ${items.length}</b>已完成<br>预计剩余 ${h} 小时 ${m} 分</div>
     </div></div>`;
-    html += `<div class="side-card"><h3>下一项</h3>${next ? `<div class="next-item"><span class="n-time num">${esc(next.time)}</span><div><div class="n-title">${esc(next.title)}</div><div class="n-sub">${esc(next.place || '')}</div></div></div>` : '<div class="empty-state" style="padding:16px">当天安排已全部完成</div>'}</div>`;
+    html += `<div class="side-card"><h3>下一项</h3>${next ? `<div class="next-item"><span class="n-time num">${timeRangeHtml(next)}</span><div><div class="n-title">${esc(next.title)}</div><div class="n-sub">${esc(next.place || '')}</div></div></div>` : '<div class="empty-state" style="padding:16px">当天安排已全部完成</div>'}</div>`;
   }
   if (isToday) {
     // 本周概览
@@ -319,7 +324,7 @@ function renderFuture() {
     const items = future.filter((x) => x.plan_date === d).sort(asc);
     strip += `<div class="fday${i === 1 ? ' tomorrow' : ''}${view.viewDate === d ? ' viewing' : ''}" data-sch-goto="${d}">
       <div class="fday-head"><span class="fday-week">${weekday(d)}</span><span class="fday-date num">${Number(d.slice(8, 10))}</span>${i === 1 ? '<span class="fday-flag">明天</span>' : ''}</div>
-      <div class="fday-items">${items.length ? items.map((x) => `<div class="fitem"><span class="ft-time num">${esc(x.time)}</span><span class="ft-title">${esc(x.title)}</span>
+      <div class="fday-items">${items.length ? items.map((x) => `<div class="fitem"><span class="ft-time num">${timeRangeHtml(x)}</span><span class="ft-title">${esc(x.title)}</span>
         <button type="button" class="f-mv edit-f" data-sch-edit="${x.id}" title="编辑该日程" aria-label="编辑该日程">${icon('edit', { stroke: 2 })}</button>
         <button type="button" class="f-mv mv-today" data-sch-mvtoday="${x.id}" title="移到今日" aria-label="移到今日">${icon('arrowRight', { stroke: 2.2 })}</button>
         <button type="button" class="f-mv del-f" data-sch-delfuture="${x.id}" title="删除该日程" aria-label="删除该日程">${icon('trash', { stroke: 2 })}</button></div>`).join('') : '<div class="fday-empty">无安排</div>'}</div>
@@ -388,7 +393,7 @@ function rowHtml(x, q, recheck, actions) {
   }
   const editBtn = `<button class="st-edit" data-sch-edit="${x.id}" title="编辑该日程" aria-label="编辑该日程">${icon('edit', { stroke: 2 })}</button>`;
   return `<div class="item-row">
-    <span class="item-time num">${esc(x.time)}</span>
+    <span class="item-time num">${timeRangeHtml(x)}</span>
     <span class="tag ${typeTagClass(x.type)}">${esc(typeLabel(x.type))}</span>
     <span class="item-title">${hl(x.title, q)}</span>
     <span class="item-place">${esc(x.place || '')}</span>
@@ -539,6 +544,11 @@ function openScheduleModal(editId) {
   modalState.newType = x ? x.type : 'work';
   modalState.newSlot = x ? slotOf(x.time) : '全天';
 
+  // 「指定时间」的初始值：编辑时回填已存的开始/结束时间（库里存的是 'HH:mm'）
+  const isClock = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ''));
+  const startClock = x && isClock(x.time) ? x.time : '09:00';
+  const endClock = x && isClock(x.end_time) ? x.end_time : '';
+
   const body = `
     <div class="sch-form">
     <div class="field" style="margin-bottom:16px">
@@ -552,7 +562,12 @@ function openScheduleModal(editId) {
     <div class="field" style="margin-bottom:16px">
       <label style="display:block;font-size:12.5px;font-weight:600;color:var(--text-2);margin-bottom:8px">时间</label>
       <div class="chips sch-modal-chips" id="sch-fTimeSlot"></div>
-      <input id="sch-fTime" type="time" class="input" style="margin-top:10px;display:none">
+      <div id="sch-fTimeRange" style="margin-top:10px;display:none;align-items:center;gap:8px">
+        <input id="sch-fTime" type="time" class="input" value="${startClock}">
+        <span style="font-size:12.5px;color:var(--text-3)">至</span>
+        <input id="sch-fTimeEnd" type="time" class="input" value="${endClock}">
+        <span style="font-size:11.5px;color:var(--text-3)">结束时间可不填</span>
+      </div>
     </div>
     <div class="field" style="margin-bottom:16px">
       <label style="display:block;font-size:12.5px;font-weight:600;color:var(--text-2);margin-bottom:8px">类型</label>
@@ -566,6 +581,7 @@ function openScheduleModal(editId) {
       <label style="display:block;font-size:12.5px;font-weight:600;color:var(--text-2);margin-bottom:7px">地点</label>
       <input id="sch-fPlace" type="text" class="input" placeholder="选填" autocomplete="off" value="${esc(x && x.place ? x.place : '')}">
     </div>
+    <div id="sch-fErr" style="color:var(--red);font-size:13px;min-height:18px"></div>
     </div>`;
 
   const close = openModal({
@@ -635,11 +651,10 @@ function renderModalSlots(root) {
   const el = root.querySelector('#sch-fTimeSlot');
   if (!el) return;
   el.innerHTML = SLOTS.map((s) => `<button type="button" class="chip${modalState.newSlot === s ? ' active' : ''}" data-sch-mslot="${s}">${s}</button>`).join('');
-  const timeInput = root.querySelector('#sch-fTime');
-  if (timeInput) {
-    timeInput.style.display = modalState.newSlot === '指定时间' ? 'block' : 'none';
-    if (modalState.newSlot === '指定时间' && !timeInput.value) timeInput.value = '09:00';
-  }
+  const rangeRow = root.querySelector('#sch-fTimeRange');
+  if (rangeRow) rangeRow.style.display = modalState.newSlot === '指定时间' ? 'flex' : 'none';
+  const startInput = root.querySelector('#sch-fTime');
+  if (startInput && !startInput.value) startInput.value = '09:00';
   el.querySelectorAll('[data-sch-mslot]').forEach((b) => b.addEventListener('click', () => { modalState.newSlot = b.dataset.schMslot; renderModalSlots(root); }));
 }
 
@@ -665,22 +680,28 @@ async function deleteCustomType(key, root) {
 async function saveSchedule(close) {
   const root = document.querySelector('.modal-body');
   if (!root) return;
+  const showErr = (msg) => { const e = root.querySelector('#sch-fErr'); if (e) e.textContent = msg; };
+  showErr('');
   const title = (root.querySelector('#sch-fTitle') || {}).value?.trim() || '';
   const date = (root.querySelector('#sch-fDate') || {}).value || state.today;
-  const time = modalState.newSlot === '指定时间' ? ((root.querySelector('#sch-fTime') || {}).value || '09:00') : modalState.newSlot;
+  // 时间：非「指定时间」用槽位名；「指定时间」用 'HH:mm'，另可带结束时间（面板仍按开始时间显示/排序）
+  const isClockSlot = modalState.newSlot === '指定时间';
+  const time = isClockSlot ? ((root.querySelector('#sch-fTime') || {}).value || '09:00') : modalState.newSlot;
+  const endTime = isClockSlot ? ((root.querySelector('#sch-fTimeEnd') || {}).value || null) : null;
   const place = (root.querySelector('#sch-fPlace') || {}).value?.trim() || null;
   if (!title) { const ti = root.querySelector('#sch-fTitle'); if (ti) { ti.focus(); ti.style.borderColor = 'var(--coral)'; setTimeout(() => { ti.style.borderColor = ''; }, 1200); } return; }
+  if (endTime && endTime <= time) { showErr('结束时间需晚于开始时间'); return; }
 
   try {
     if (modalState.editId) {
-      await api(`/api/todos/${modalState.editId}`, { method: 'PATCH', body: { title, plan_date: date, time, type: modalState.newType, place } });
+      await api(`/api/todos/${modalState.editId}`, { method: 'PATCH', body: { title, plan_date: date, time, end_time: endTime, type: modalState.newType, place } });
     } else {
-      await api('/api/todos', { method: 'POST', body: { title, plan_date: date, time, type: modalState.newType, place } });
+      await api('/api/todos', { method: 'POST', body: { title, plan_date: date, time, end_time: endTime, type: modalState.newType, place } });
     }
     close();
     await reload();
     toast(modalState.editId ? '已保存修改' : '已添加日程');
-  } catch (e) { err(e.message); }
+  } catch (e) { showErr(e.message); }
 }
 
 let _delegatedBound = false;   // 委托事件只绑定一次
