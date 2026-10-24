@@ -20,7 +20,7 @@ $version = Get-Content .version
 Remove-Item .version
 
 $imageName = "workbench"
-$imageTag = "$imageName`:$version"
+$version = $version.Trim()
 $tarFile = "$imageName-$version.tar"
 
 $ghcrUser = $env:GHCR_USER.ToLower()
@@ -34,48 +34,50 @@ if ($Push -and (-not $ghcrUser -or -not $ghcrToken)) {
     exit 1
 }
 
+# 构建时直接打上最终要用的标签：ghcr 版本号 + latest（不再额外生成本地 workbench:版本）
+# 说明：多个标签共用同一份镜像层，不会重复占用磁盘，也不是重复打包
+$ghcrRepo = "ghcr.io/$ghcrUser/$imageName"
+$imageTag = if ($Push) { "$ghcrRepo`:$version" } else { "$imageName`:$version" }
+
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host "  Build: $imageTag" -ForegroundColor Cyan
-if ($Push) { Write-Host "  Push to: ghcr.io/$ghcrUser/$imageTag" -ForegroundColor Cyan }
+if ($Push) { Write-Host "  Tag also: $ghcrRepo`:latest" -ForegroundColor Cyan }
 Write-Host "========================================" -ForegroundColor Cyan
 
-# 1. Build image
-Write-Host "`n[1/3] Building image..." -ForegroundColor Yellow
-docker build --platform linux/amd64 -t $imageTag .
+# 1. Build image（一次构建，两个标签）
+Write-Host "`n[1/2] Building image..." -ForegroundColor Yellow
+$buildArgs = @('build', '--platform', 'linux/amd64', '-t', $imageTag)
+if ($Push) { $buildArgs += @('-t', "$ghcrRepo`:latest") }
+$buildArgs += '.'
+docker @buildArgs
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }
 
 Write-Host "`nImage info:" -ForegroundColor Yellow
 docker images $imageTag --format "  {{.Repository}}:{{.Tag}}  {{.Size}}"
 
-# 2. Push to GHCR
+# 2. Push to GHCR（版本号 + latest，推的是同一个镜像）
 if ($Push) {
-    Write-Host "`n[2/3] Login and push to GHCR..." -ForegroundColor Yellow
-    $ghcrImage = "ghcr.io/$ghcrUser/$imageTag"
-    $ghcrLatest = "ghcr.io/$ghcrUser/$imageName`:latest"
-
+    Write-Host "`n[2/2] Login and push to GHCR..." -ForegroundColor Yellow
     $ghcrToken | docker login ghcr.io -u $ghcrUser --password-stdin
     if ($LASTEXITCODE -ne 0) { throw "GHCR login failed" }
 
-    docker tag $imageTag $ghcrImage
-    docker tag $imageTag $ghcrLatest
-
-    docker push $ghcrImage
-    docker push $ghcrLatest
+    docker push "$ghcrRepo`:$version"
+    docker push "$ghcrRepo`:latest"
 
     Write-Host "  Pushed:" -ForegroundColor Green
-    Write-Host "    $ghcrImage"
-    Write-Host "    $ghcrLatest"
+    Write-Host "    $ghcrRepo`:$version"
+    Write-Host "    $ghcrRepo`:latest"
+} else {
+    Write-Host "`n[2/2] Skip push (add -Push to push to GHCR)" -ForegroundColor DarkGray
 }
 
 # 3. Export tar (optional)
 if ($ExportTar) {
-    Write-Host "`n[3/3] Exporting tar..." -ForegroundColor Yellow
+    Write-Host "`nExporting tar..." -ForegroundColor Yellow
     if (Test-Path $tarFile) { Remove-Item $tarFile -Force }
     docker save $imageTag -o $tarFile
     $sizeMB = [math]::Round((Get-Item $tarFile).Length / 1MB, 1)
     Write-Host "  Exported: $tarFile ($sizeMB MB)" -ForegroundColor Green
-} else {
-    Write-Host "`n[3/3] Skip tar export (add -ExportTar to export)" -ForegroundColor DarkGray
 }
 
 Write-Host "`n========================================" -ForegroundColor Green
