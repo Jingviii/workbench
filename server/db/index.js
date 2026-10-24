@@ -12,7 +12,7 @@ let checkpointTimer = null;
 
 // 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
 // 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
-const LATEST_VERSION = 31;
+const LATEST_VERSION = 36;
 // openMemory() 构造"结构完整但版本落后"的库，供测试从该版本一路补迁到最新（D4）。
 // 需始终 < LATEST_VERSION，否则迁移成为空跑而掩盖缺陷。
 const MIGRATE_SEED_VERSION = 7;
@@ -125,8 +125,9 @@ function backupBeforeMigrate(db, from) {
   const ts = new Date().toISOString().replace(/[:.]/g, '-');
   const file = path.join(dir, `migrate-v${from}-${ts}.db`);
   try {
-    // VACUUM INTO 生成一致性快照（同步完成，WAL 安全；path 为程序内部生成，非用户输入）
-    db.prepare(`VACUUM INTO ${JSON.stringify(file)}`).run();
+    // VACUUM INTO 生成一致性快照（同步完成，WAL 安全）
+    // 路径必须用参数绑定：Windows 路径里的反斜杠直接拼进 SQL 会被当成标识符而不是字符串
+    db.prepare('VACUUM INTO ?').run(file);
   } catch (e) {
     console.warn(`[db] 迁移前备份失败，已跳过：${e.message}`);
     return;
@@ -996,6 +997,444 @@ const MIGRATIONS = {
     CREATE INDEX IF NOT EXISTS idx_ipay_premium ON insurance_payments(premium_id);
     CREATE INDEX IF NOT EXISTS idx_ipay_date ON insurance_payments(pay_date);
   `)],
+
+  // v32：健康记录支持宠物（同一张健康档案表，用 kind 区分家人 / 宠物）
+  32: [(db) => {
+    const cols = db.prepare(`PRAGMA table_info(health_people)`).all();
+    if (!cols.some((c) => c.name === 'kind')) {
+      db.exec(`ALTER TABLE health_people ADD COLUMN kind TEXT NOT NULL DEFAULT 'human'`);
+    }
+  }],
+
+  // v33：农历生日 + 日历农历事件
+  33: [(db) => {
+    const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+    if (!cols('health_people').includes('birthday_type')) {
+      db.exec(`ALTER TABLE health_people ADD COLUMN birthday_type TEXT NOT NULL DEFAULT 'solar'`);
+    }
+    const evCols = cols('life_events');
+    if (!evCols.includes('lunar_month')) db.exec(`ALTER TABLE life_events ADD COLUMN lunar_month INTEGER`);
+    if (!evCols.includes('lunar_day')) db.exec(`ALTER TABLE life_events ADD COLUMN lunar_day INTEGER`);
+  }],
+
+  // v34：家居资产按类型分字段（房屋/车辆/设备），保质期并入资产
+  34: [(db) => {
+    const cols = db.prepare(`PRAGMA table_info(assets)`).all().map((c) => c.name);
+    const add = (name, def) => { if (!cols.includes(name)) db.exec(`ALTER TABLE assets ADD COLUMN ${name} ${def}`); };
+    add('address', 'TEXT');          // 房屋地址
+    add('area_sqm', 'REAL');         // 房屋面积
+    add('year_built', 'INTEGER');    // 房屋建成年份
+    add('brand', 'TEXT');            // 设备品牌
+    add('model_no', 'TEXT');         // 设备型号
+    add('serial_no', 'TEXT');        // 设备序列号
+    add('property_id', 'INTEGER');   // 设备所属房屋
+    add('expire_date', 'TEXT');      // 保质期到期日
+    add('quantity', 'TEXT');         // 数量 / 规格
+
+    // 独立保质期记录一次性并入资产（用 meta 打标记，重复执行不会重复插入）
+    const flag = db.prepare(`SELECT value FROM meta WHERE key='expiry_merged_v34'`).get();
+    if (!flag) {
+      const rows = db.prepare(`SELECT * FROM asset_expiry`).all();
+      const ins = db.prepare(
+        `INSERT INTO assets(name,category,location,expire_date,quantity,note,archived,created_at,updated_at)
+         VALUES(?,?,?,?,?,?,0,?,?)`
+      );
+      for (const r of rows) {
+        ins.run(r.name, r.category || '食品', r.location, r.expire_date, r.quantity, r.note, r.created_at, r.updated_at);
+      }
+      db.prepare(`INSERT OR REPLACE INTO meta(key,value) VALUES('expiry_merged_v34','1')`).run();
+    }
+  }],
+
+  // v35：家庭模块重构——房屋/车辆/设备分表 + 记录/保修/保养/票据/用品/服务商 + 健康扩展
+  35: [
+    (db) => db.exec(`
+      CREATE TABLE IF NOT EXISTS properties (
+        id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+        name                TEXT NOT NULL,
+        type                TEXT NOT NULL DEFAULT 'HOUSE',
+        address             TEXT,
+        purchase_date       TEXT,
+        purchase_price_cents INTEGER,
+        year_built          INTEGER,
+        area_sqm            REAL,
+        notes               TEXT,
+        image_filename      TEXT,
+        archived            INTEGER NOT NULL DEFAULT 0,
+        created_at          TEXT NOT NULL,
+        updated_at          TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_properties_archived ON properties(archived);
+
+      CREATE TABLE IF NOT EXISTS rooms (
+        id                INTEGER PRIMARY KEY AUTOINCREMENT,
+        property_id       INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+        name              TEXT NOT NULL,
+        level             TEXT,
+        area              REAL,
+        dimensions        TEXT,
+        flooring_type     TEXT,
+        flooring_product  TEXT,
+        flooring_installed TEXT,
+        notes             TEXT,
+        created_at        TEXT NOT NULL,
+        updated_at        TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_rooms_property ON rooms(property_id);
+
+      CREATE TABLE IF NOT EXISTS room_paints (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        room_id     INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+        surface     TEXT NOT NULL,
+        brand       TEXT,
+        color_name  TEXT,
+        color_code  TEXT,
+        finish      TEXT,
+        sort_order  INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS idx_room_paints ON room_paints(room_id, sort_order);
+
+      CREATE TABLE IF NOT EXISTS vehicles (
+        id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+        name                TEXT NOT NULL,
+        make                TEXT,
+        model               TEXT,
+        year                INTEGER,
+        vin                 TEXT,
+        color               TEXT,
+        purchase_date       TEXT,
+        purchase_price_cents INTEGER,
+        current_mileage     INTEGER,
+        meter_unit          TEXT NOT NULL DEFAULT 'KM',
+        notes               TEXT,
+        image_filename      TEXT,
+        archived            INTEGER NOT NULL DEFAULT 0,
+        created_at          TEXT NOT NULL,
+        updated_at          TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_vehicles_archived ON vehicles(archived);
+
+      CREATE TABLE IF NOT EXISTS equipment (
+        id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+        name                TEXT NOT NULL,
+        category            TEXT NOT NULL DEFAULT 'APPLIANCE',
+        manufacturer        TEXT,
+        model_number        TEXT,
+        serial_number       TEXT,
+        location            TEXT,
+        purchase_date       TEXT,
+        purchase_price_cents INTEGER,
+        install_date        TEXT,
+        property_id         INTEGER,
+        room_id             INTEGER,
+        notes               TEXT,
+        image_filename      TEXT,
+        archived            INTEGER NOT NULL DEFAULT 0,
+        created_at          TEXT NOT NULL,
+        updated_at          TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_equipment_archived ON equipment(archived);
+      CREATE INDEX IF NOT EXISTS idx_equipment_property ON equipment(property_id);
+      CREATE INDEX IF NOT EXISTS idx_equipment_room ON equipment(room_id);
+
+      CREATE TABLE IF NOT EXISTS providers (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        name       TEXT NOT NULL,
+        specialty  TEXT,
+        practice   TEXT,
+        phone      TEXT,
+        email      TEXT,
+        address    TEXT,
+        notes      TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS service_records (
+        id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+        asset_type         TEXT NOT NULL,
+        asset_id           INTEGER NOT NULL,
+        date               TEXT NOT NULL,
+        title              TEXT NOT NULL,
+        description        TEXT,
+        vendor             TEXT,
+        provider_id        INTEGER,
+        cost_cents         INTEGER,
+        category           TEXT,
+        mileage_at_service INTEGER,
+        room_id            INTEGER,
+        created_at         TEXT NOT NULL,
+        updated_at         TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_service_asset ON service_records(asset_type, asset_id, date DESC);
+      CREATE INDEX IF NOT EXISTS idx_service_date ON service_records(date DESC);
+
+      CREATE TABLE IF NOT EXISTS warranties (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        asset_type      TEXT NOT NULL,
+        asset_id        INTEGER NOT NULL,
+        product_name    TEXT NOT NULL,
+        purchase_date   TEXT,
+        expiration_date TEXT,
+        vendor          TEXT,
+        vendor_phone    TEXT,
+        vendor_email    TEXT,
+        notes           TEXT,
+        created_at      TEXT NOT NULL,
+        updated_at      TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_warranties_asset ON warranties(asset_type, asset_id);
+      CREATE INDEX IF NOT EXISTS idx_warranties_exp ON warranties(expiration_date);
+
+      CREATE TABLE IF NOT EXISTS maintenance_schedules (
+        id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+        asset_type            TEXT NOT NULL,
+        asset_id              INTEGER NOT NULL,
+        title                 TEXT NOT NULL,
+        description           TEXT,
+        interval_days         INTEGER,
+        interval_miles        INTEGER,
+        last_completed_date   TEXT,
+        last_completed_mileage INTEGER,
+        next_due_date         TEXT,
+        next_due_mileage      INTEGER,
+        reminder_days_before  INTEGER NOT NULL DEFAULT 14,
+        reminder_miles_before INTEGER NOT NULL DEFAULT 500,
+        is_active             INTEGER NOT NULL DEFAULT 1,
+        snoozed_until         TEXT,
+        room_id               INTEGER,
+        created_at            TEXT NOT NULL,
+        updated_at            TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_maint_asset ON maintenance_schedules(asset_type, asset_id);
+      CREATE INDEX IF NOT EXISTS idx_maint_due ON maintenance_schedules(is_active, next_due_date);
+
+      CREATE TABLE IF NOT EXISTS home_attachments (
+        id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+        record_type            TEXT NOT NULL DEFAULT 'DOCUMENT',
+        asset_type             TEXT,
+        asset_id               INTEGER,
+        service_record_id      INTEGER,
+        warranty_id            INTEGER,
+        maintenance_schedule_id INTEGER,
+        room_id                INTEGER,
+        file_name              TEXT NOT NULL,
+        stored_path            TEXT NOT NULL,
+        file_size              INTEGER NOT NULL,
+        file_type              TEXT NOT NULL,
+        category               TEXT,
+        doc_text               TEXT,
+        uploaded_at            TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_home_att_asset ON home_attachments(asset_type, asset_id, uploaded_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_home_att_room ON home_attachments(room_id);
+
+      CREATE TABLE IF NOT EXISTS supplies (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        name        TEXT NOT NULL,
+        category    TEXT NOT NULL DEFAULT '食品',
+        quantity    TEXT,
+        expire_date TEXT NOT NULL,
+        location    TEXT,
+        notes       TEXT,
+        created_at  TEXT NOT NULL,
+        updated_at  TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_supplies_expire ON supplies(expire_date);
+
+      CREATE TABLE IF NOT EXISTS health_conditions (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        person_id      INTEGER NOT NULL REFERENCES health_people(id) ON DELETE CASCADE,
+        name           TEXT NOT NULL,
+        status         TEXT NOT NULL DEFAULT 'ACTIVE',
+        diagnosed_date TEXT,
+        resolved_date  TEXT,
+        provider_id    INTEGER,
+        notes          TEXT,
+        created_at     TEXT NOT NULL,
+        updated_at     TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_hcond_person ON health_conditions(person_id);
+
+      CREATE TABLE IF NOT EXISTS health_allergies (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        person_id  INTEGER NOT NULL REFERENCES health_people(id) ON DELETE CASCADE,
+        substance  TEXT NOT NULL,
+        reaction   TEXT,
+        severity   TEXT NOT NULL DEFAULT 'MODERATE',
+        notes      TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_hallergy_person ON health_allergies(person_id);
+
+      CREATE TABLE IF NOT EXISTS health_observations (
+        id               INTEGER PRIMARY KEY AUTOINCREMENT,
+        person_id        INTEGER NOT NULL REFERENCES health_people(id) ON DELETE CASCADE,
+        date             TEXT NOT NULL,
+        time             TEXT,
+        type             TEXT NOT NULL,
+        severity         INTEGER,
+        duration_minutes INTEGER,
+        tags             TEXT,
+        notes            TEXT,
+        created_at       TEXT NOT NULL,
+        updated_at       TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_hobs_person ON health_observations(person_id, date DESC);
+    `),
+    (db) => addColumnIfMissing(db, 'health_people', 'provider_id', 'provider_id INTEGER'),
+    // 旧数据迁移：只跑一次（meta 打标记），失败则整个事务回滚
+    (db) => {
+      const flag = db.prepare(`SELECT value FROM meta WHERE key='home_rebuild_v35'`).get();
+      if (flag) return;
+
+      const old = db.prepare(`SELECT * FROM assets ORDER BY id`).all();
+      const map = new Map();       // 旧资产 id -> { type, id }
+      const propMap = new Map();   // 旧房屋资产 id -> 新 properties.id
+
+      const now = new Date().toISOString();
+      const insProp = db.prepare(
+        `INSERT INTO properties(name,type,address,purchase_date,purchase_price_cents,year_built,area_sqm,notes,archived,created_at,updated_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?)`
+      );
+      const insVehicle = db.prepare(
+        `INSERT INTO vehicles(name,make,model,year,vin,color,purchase_date,purchase_price_cents,current_mileage,meter_unit,notes,archived,created_at,updated_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+      );
+      const insEquip = db.prepare(
+        `INSERT INTO equipment(name,category,manufacturer,model_number,serial_number,location,purchase_date,purchase_price_cents,property_id,notes,archived,created_at,updated_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`
+      );
+      const insSupply = db.prepare(
+        `INSERT INTO supplies(name,category,quantity,expire_date,location,notes,created_at,updated_at)
+         VALUES(?,?,?,?,?,?,?,?)`
+      );
+
+      for (const a of old) {
+        const created = a.created_at || now;
+        const updated = a.updated_at || now;
+        if (a.category === '房屋') {
+          const r = insProp.run(a.name, 'HOUSE', a.address || null, a.buy_date || null, a.price_cents || null,
+            a.year_built || null, a.area_sqm || null, a.note || null, a.archived ? 1 : 0, created, updated);
+          const id = Number(r.lastInsertRowid);
+          map.set(a.id, { type: 'PROPERTY', id });
+          propMap.set(a.id, id);
+        } else if (a.category === '车辆') {
+          const r = insVehicle.run(a.name, null, a.model_no || null, a.year_built || null, a.serial_no || null, null,
+            a.buy_date || null, a.price_cents || null, a.mileage_km || null, 'KM', a.note || null,
+            a.archived ? 1 : 0, created, updated);
+          map.set(a.id, { type: 'VEHICLE', id: Number(r.lastInsertRowid) });
+        } else if (a.expire_date) {
+          const r = insSupply.run(a.name, a.category || '其他', a.quantity || null, a.expire_date,
+            a.location || null, a.note || null, created, updated);
+          map.set(a.id, { type: 'SUPPLY', id: Number(r.lastInsertRowid) });
+        } else {
+          const r = insEquip.run(a.name, a.category === '其他' ? 'OTHER' : 'APPLIANCE',
+            a.brand || null, a.model_no || null, a.serial_no || null, a.location || null,
+            a.buy_date || null, a.price_cents || null, a.property_id || null, a.note || null,
+            a.archived ? 1 : 0, created, updated);
+          map.set(a.id, { type: 'EQUIPMENT', id: Number(r.lastInsertRowid) });
+        }
+      }
+
+      // 设备所属房屋：旧 id -> 新 properties.id（房屋可能排在设备后面，故二次回填）
+      const updEquipProp = db.prepare(`UPDATE equipment SET property_id=? WHERE id=?`);
+      for (const a of old) {
+        if (a.category === '房屋' || a.expire_date) continue;
+        const m = map.get(a.id);
+        if (!m || m.type !== 'EQUIPMENT' || !a.property_id) continue;
+        const pid = propMap.get(a.property_id);
+        if (pid) updEquipProp.run(pid, m.id);
+      }
+
+      // 以下三表只处理成功映射到 PROPERTY / VEHICLE / EQUIPMENT 的资产
+      const assetOf = (oldId) => {
+        const m = map.get(oldId);
+        return m && m.type !== 'SUPPLY' ? m : null;
+      };
+
+      const insRecord = db.prepare(
+        `INSERT INTO service_records(asset_type,asset_id,date,title,description,vendor,cost_cents,category,mileage_at_service,created_at,updated_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?)`
+      );
+      const CATEGORY_MAP = { 保养: 'ROUTINE', 维修: 'REPAIR', 年检: 'INSPECTION', 其他: 'OTHER' };
+      for (const r of db.prepare(`SELECT * FROM asset_records ORDER BY id`).all()) {
+        const m = assetOf(r.asset_id);
+        if (!m) continue;
+        insRecord.run(m.type, m.id, r.date, r.type || '保养', r.note || null, r.vendor || null,
+          r.cost_cents || null, CATEGORY_MAP[r.type] || 'OTHER', r.mileage_km || null,
+          r.created_at || now, r.created_at || now);
+      }
+
+      const insSchedule = db.prepare(
+        `INSERT INTO maintenance_schedules(asset_type,asset_id,title,description,interval_days,interval_miles,
+           next_due_date,next_due_mileage,reminder_days_before,reminder_miles_before,is_active,created_at,updated_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`
+      );
+      const scheduleMap = new Map();   // 旧提醒 id -> 新保养计划 id
+      for (const r of db.prepare(`SELECT * FROM asset_reminders ORDER BY id`).all()) {
+        const m = assetOf(r.asset_id);
+        if (!m) continue;
+        const isMileage = r.mode === 'mileage';
+        const res = insSchedule.run(
+          m.type, m.id, r.title, r.note || null,
+          isMileage ? null : (r.interval_days || null),
+          isMileage ? (r.interval_km || null) : null,
+          isMileage ? null : (r.next_date || null),
+          isMileage ? (r.next_mileage || null) : null,
+          14, 500, r.active ? 1 : 0, r.created_at || now, r.created_at || now
+        );
+        scheduleMap.set(r.id, Number(res.lastInsertRowid));
+      }
+
+      const insFile = db.prepare(
+        `INSERT INTO home_attachments(record_type,asset_type,asset_id,file_name,stored_path,file_size,file_type,category,uploaded_at)
+         VALUES('DOCUMENT',?,?,?,?,?,?,?,?)`
+      );
+      for (const f of db.prepare(`SELECT * FROM asset_files ORDER BY id`).all()) {
+        const m = assetOf(f.asset_id);
+        if (!m) continue;
+        insFile.run(m.type, m.id, f.file_name, f.stored_path, f.file_size, f.file_type,
+          f.category || '票据', f.uploaded_at || now);
+      }
+
+      // 服务商：按名称去重，旧 type 存进 specialty
+      const existingProvider = db.prepare(`SELECT id FROM providers WHERE name=?`);
+      const insProvider = db.prepare(
+        `INSERT INTO providers(name,specialty,phone,address,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`
+      );
+      for (const p of db.prepare(`SELECT * FROM asset_providers ORDER BY id`).all()) {
+        if (existingProvider.get(p.name)) continue;
+        insProvider.run(p.name, p.type || null, p.phone || null, p.address || null, p.note || null,
+          p.created_at || now, p.updated_at || now);
+      }
+
+      // 旧保养提醒对应的日程事项改挂到新保养计划；找不到对应关系的删掉，避免悬空
+      const updTodo = db.prepare(
+        `UPDATE todos SET source_type='maintenance', source_id=? WHERE source_type='asset' AND source_id=?`
+      );
+      const delTodo = db.prepare(`DELETE FROM todos WHERE source_type='asset' AND source_id=?`);
+      for (const t of db.prepare(`SELECT DISTINCT source_id FROM todos WHERE source_type='asset'`).all()) {
+        const nid = scheduleMap.get(t.source_id);
+        if (nid) updTodo.run(nid, t.source_id);
+        else delTodo.run(t.source_id);
+      }
+
+      db.prepare(`INSERT OR REPLACE INTO meta(key,value) VALUES('home_rebuild_v35','1')`).run();
+    },
+  ],
+
+  // 36：用品归属房屋（房屋详情里也有「用品」，一级「用品」仍是全部汇总）
+  [36]: [(db) => {
+    addColumnIfMissing(db, 'supplies', 'property_id', 'property_id INTEGER');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_supplies_property ON supplies(property_id)');
+    // 只有一处房屋时，把没有归属的旧用品直接挂到这处房屋上，避免房屋里看不到
+    const props = db.prepare('SELECT id FROM properties ORDER BY id').all();
+    if (props.length === 1) {
+      db.prepare('UPDATE supplies SET property_id=? WHERE property_id IS NULL').run(props[0].id);
+    }
+  }],
 };
 
 function close() {

@@ -24,21 +24,29 @@ export function parseHash(hash) {
     for (const [k, v] of new URLSearchParams(query)) params[k] = v;
   }
 
-  // 家庭·家居：#/family、#/family/assets|maintenance|warranty|spend、#/family/asset/:id
+  // 家庭·家居（v35 重构）：
+  //   #/family                        -> 仪表盘
+  //   #/family/properties|vehicles|equipment
+  //   #/family/properties/:id         -> 资产详情（?sub=rooms|records|...）
+  //   #/family/records|warranties|maintenance|spend|supplies|providers
   if (seg[0] === 'family') {
-    if (seg[1] === 'asset' && seg[2]) {
-      params.id = Number(seg[2]);
-      return { name: 'family', params };
-    }
     if (seg[1]) params.tab = seg[1];
+    if (seg[2]) params.id = Number(seg[2]);
+    if (seg[3]) params.sub = seg[3];
     return { name: 'family', params };
   }
 
-  // 家庭·健康：#/health、#/health/person/:id/:tab
+  // 家庭·健康：#/health（家人与宠物同一个列表）、#/health/person/:id/:tab、#/health/pet/:id/:tab
   if (seg[0] === 'health') {
     if (seg[1] === 'person' && seg[2]) {
       params.personId = Number(seg[2]);
       params.tab = seg[3] || 'overview';
+    } else if (seg[1] === 'pet' && seg[2]) {
+      // 宠物与家人用同一套详情页，旧链接继续可用
+      params.personId = Number(seg[2]);
+      params.tab = seg[3] || 'overview';
+    } else if (seg[1]) {
+      params.tab = seg[1];
     }
     return { name: 'health', params };
   }

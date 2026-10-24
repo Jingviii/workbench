@@ -367,7 +367,7 @@ const routes = async (app) => {
   });
 
   // ---------- 家庭模块开关（总开关 + 家居 / 健康子开关） ----------
-  const HOME_DEFAULT = { enabled: true, home: true, health: false };
+  const HOME_DEFAULT = { enabled: true, home: true, health: false, spend: true };
   app.get('/api/settings/home-modules', async () => {
     return { modules: { ...HOME_DEFAULT, ...(config.load().homeModules || {}) } };
   });
@@ -376,11 +376,28 @@ const routes = async (app) => {
     const body = req.body || {};
     const cur = { ...HOME_DEFAULT, ...(config.load().homeModules || {}) };
     const patch = {};
-    ['enabled', 'home', 'health'].forEach((k) => {
+    ['enabled', 'home', 'health', 'spend'].forEach((k) => {
       if (typeof body[k] === 'boolean') patch[k] = body[k];
     });
     config.save({ homeModules: { ...cur, ...patch } });
     return { modules: { ...HOME_DEFAULT, ...(config.load().homeModules || {}) } };
+  });
+
+  // ---------- 生活模块开关（超级日历 / 健身 / 休闲娱乐） ----------
+  const LIFE_DEFAULT = { 'super-calendar': true, fitness: true, leisure: true };
+  app.get('/api/settings/life-modules', async () => {
+    return { modules: { ...LIFE_DEFAULT, ...(config.load().lifeModules || {}) } };
+  });
+
+  app.put('/api/settings/life-modules', async (req, reply) => {
+    const body = req.body || {};
+    const cur = { ...LIFE_DEFAULT, ...(config.load().lifeModules || {}) };
+    const patch = {};
+    ['super-calendar', 'fitness', 'leisure'].forEach((k) => {
+      if (typeof body[k] === 'boolean') patch[k] = body[k];
+    });
+    config.save({ lifeModules: { ...cur, ...patch } });
+    return { modules: { ...LIFE_DEFAULT, ...(config.load().lifeModules || {}) } };
   });
 
   // ---------- 左侧导航分组排序（工作 / 工具 / 生活 / 家庭） ----------
@@ -404,6 +421,44 @@ const routes = async (app) => {
     }
     config.save({ navOrder: order });
     return { order };
+  });
+
+  // ---------- 分组内子项排序（日常 / 工作 / 工具 / 生活 / 家庭） ----------
+  const NAV_ITEM_KEYS = {
+    day: ['home', 'plan'],
+    work: ['projects', 'fees'],
+    tool: ['pomodoro', 'tools', 'notes', 'passwords', 'links'],
+    life: ['super-calendar', 'fitness', 'leisure'],
+    family: ['family-dashboard', 'family-home', 'family-spend', 'health'],
+  };
+  const navItemsOf = () => {
+    const saved = config.load().navItems || {};
+    const out = {};
+    Object.keys(NAV_ITEM_KEYS).forEach((g) => {
+      const known = NAV_ITEM_KEYS[g];
+      const arr = Array.isArray(saved[g]) ? saved[g].filter((k) => known.includes(k)) : [];
+      known.forEach((k) => { if (!arr.includes(k)) arr.push(k); });
+      out[g] = arr;
+    });
+    return out;
+  };
+  app.get('/api/settings/nav-items', async () => ({ items: navItemsOf() }));
+  app.put('/api/settings/nav-items', async (req, reply) => {
+    const input = (req.body || {}).items;
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      return reply.code(400).send({ error: '缺少排序数据' });
+    }
+    const out = {};
+    for (const g of Object.keys(NAV_ITEM_KEYS)) {
+      const known = NAV_ITEM_KEYS[g];
+      const arr = Array.isArray(input[g]) ? input[g].filter((k) => known.includes(k)) : [];
+      if (arr.length !== known.length || new Set(arr).size !== known.length) {
+        return reply.code(400).send({ error: `「${g}」的排序需包含全部子项各一次` });
+      }
+      out[g] = arr;
+    }
+    config.save({ navItems: out });
+    return { items: out };
   });
 
   // ---------- 安全设置（登录失败锁定开关） ----------

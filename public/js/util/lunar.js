@@ -85,18 +85,19 @@ export function solar2lunar(y, m, d) {
   }
   leap = leapMonth(cy);
   let i;
-  for (i = 1; i <= 12; i++) {
+  for (i = 1; i < 13; i++) {
+    let temp;
     if (leap > 0 && i === leap + 1 && !isLeap) {
       --i;
       isLeap = true;
-      const ld = leapDays(cy);
-      if (offset < ld) break;
-      offset -= ld;
+      temp = leapDays(cy);
     } else {
-      const md = monthDays(cy, i);
-      if (offset < md) break;
-      offset -= md;
+      temp = monthDays(cy, i);
     }
+    // 闰月只插在「leap 月」之后一次，处理完当轮即解除标记
+    if (isLeap && i === leap + 1) isLeap = false;
+    if (offset < temp) break;
+    offset -= temp;
   }
   const normMonth = isLeap ? leap : i;
   const cnYear = GAN[(cy - 4) % 10] + ZHI[(cy - 4) % 12];
@@ -111,3 +112,52 @@ function cnMonthNamed(m, isLeap) {
   const idx = m - 1;
   return (isLeap ? '闰' : '') + MONTH_CN[idx] + '月';
 }
+
+/** 农历 → 公历 'YYYY-MM-DD'；isLeap 表示闰月。非法返回 null */
+export function lunar2solar(y, m, day, isLeap = false) {
+  if (y < MIN_YEAR || y > 2100) return null;
+  if (m < 1 || m > 12) return null;
+  const leap = leapMonth(y);
+  if (isLeap && leap !== m) return null;
+  if (day < 1 || day > monthDays(y, m)) return null;
+  let offset = 0;
+  for (let i = MIN_YEAR; i < y; i++) offset += lYearDays(i);
+  for (let i = 1; i < m; i++) {
+    offset += monthDays(y, i);
+    if (leap && i === leap) offset += leapDays(y);
+  }
+  if (isLeap) offset += monthDays(y, m);
+  offset += day - 1;
+  return toDateStr(baseUtc() + offset * 86400000);
+}
+
+/** 下一个农历月日对应的公历日期（从 todayStr 起算） */
+export function nextLunarDate(month, day, todayStr) {
+  const today = String(todayStr || '').slice(0, 10);
+  const baseY = Number(today.slice(0, 4));
+  const cands = [];
+  for (let y = baseY - 1; y <= baseY + 2; y++) {
+    const s = lunar2solar(y, month, day);
+    if (s) cands.push(s);
+  }
+  cands.sort();
+  return cands.find((s) => s >= today) || cands[cands.length - 1] || null;
+}
+
+/** 农历某月天数（29 / 30） */
+export function lunarMonthDays(y, m) {
+  if (y < MIN_YEAR || y > 2100 || m < 1 || m > 12) return 30;
+  return monthDays(y, m);
+}
+
+/** 农历中文「X月初X」 */
+export function cnLunarDate(month, day) {
+  return `${(MONTH_CN[month - 1] || '') + '月'}${DAY_CN[day - 1] || ''}`;
+}
+
+function toDateStr(ts) {
+  const dt = new Date(ts);
+  const p2 = (n) => String(n).padStart(2, '0');
+  return `${dt.getUTCFullYear()}-${p2(dt.getUTCMonth() + 1)}-${p2(dt.getUTCDate())}`;
+}
+function baseUtc() { return Date.UTC(1900, 0, 31); }

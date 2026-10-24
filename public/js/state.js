@@ -25,6 +25,7 @@ export const state = {
   lifeEvents: [],
   lifeToday: null,
   lifeCategories: [],
+  lifeBirthdays: [],      // 家庭成员生日（日历标注用，虚拟数据）
 
   // 健身计划
   fitnessPlans: [],
@@ -38,6 +39,17 @@ export const state = {
 
   // 导航分组顺序（工作 / 工具 / 生活 / 家庭，可在设置里调整）
   navOrder: ['work', 'tool', 'life', 'family'],
+  // 各分组内部子项顺序
+  navItems: {
+    day: ['home', 'plan'],
+    work: ['projects', 'fees'],
+    tool: ['pomodoro', 'tools', 'notes', 'passwords', 'links'],
+    life: ['super-calendar', 'fitness', 'leisure'],
+    family: ['family-dashboard', 'family-home', 'family-spend', 'health'],
+  },
+
+  // 生活模块开关（超级日历 / 健身 / 休闲娱乐）
+  lifeModules: { 'super-calendar': true, fitness: true, leisure: true },
 
   // 家庭·家居
   assetOverview: null,

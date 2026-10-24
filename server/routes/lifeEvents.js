@@ -9,6 +9,20 @@
 // 两者在 UI 上明确区分，但底层用同一张表、同一套自动倒计时。
 
 const d = require('../lib/date.js');
+const lunar = require('../lib/lunar.js');
+
+// 家庭成员生日：只返回「月 + 日 + 类型」，由前端按显示年份换算成公历日期
+function getBirthdays(db) {
+  return db.prepare(
+    `SELECT id, name, birthday, birthday_type FROM health_people
+     WHERE kind='human' AND birthday IS NOT NULL AND birthday<>'' ORDER BY id`
+  ).all().map((p) => {
+    const mm = Number(String(p.birthday).slice(5, 7));
+    const dd = Number(String(p.birthday).slice(8, 10));
+    if (!mm || !dd) return null;
+    return { personId: p.id, name: p.name, type: p.birthday_type === 'lunar' ? 'lunar' : 'solar', month: mm, day: dd };
+  }).filter(Boolean);
+}
 
 // 新自定义分类的默认配色（按轮转分配，避免全灰）
 const COLOR_WHEEL = ['red', 'orange', 'green', 'purple', 'blue', 'gray'];
@@ -94,6 +108,17 @@ function nextOccurrence(ev, todayStr) {
     return { next_date: nextDate, days_left: d.diffDays(todayStr, nextDate) };
   }
 
+  // 农历每年：按农历月日找下一个对应的公历日期
+  if (mode === 'yearly_lunar') {
+    const mm = Number(ev.lunar_month || 0);
+    const dd = Number(ev.lunar_day || 0);
+    if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 30) {
+      const nextDate = lunar.nextLunarDate(mm, dd, todayStr);
+      if (nextDate) return { next_date: nextDate, days_left: d.diffDays(todayStr, nextDate) };
+    }
+    return { next_date: ev.event_date, days_left: d.diffDays(todayStr, ev.event_date) };
+  }
+
   // 每年：找下一个周年日
   const baseY = new Date(base).getUTCFullYear();
   const todayY = new Date(today).getUTCFullYear();
@@ -118,7 +143,13 @@ function validate(b) {
   const cat = checkCategoryExists(b.category);
   if (cat) return cat;
   const rep = String(b.repeat_mode || 'none');
-  if (!['none', 'daily', 'weekday', 'weekend', 'weekly', 'monthly', 'yearly'].includes(rep)) return '重复类型不合法';
+  if (!['none', 'daily', 'weekday', 'weekend', 'weekly', 'monthly', 'yearly', 'yearly_lunar'].includes(rep)) return '重复类型不合法';
+  if (rep === 'yearly_lunar') {
+    const mm = Number(b.lunar_month);
+    const dd = Number(b.lunar_day);
+    if (!(mm >= 1 && mm <= 12)) return '农历月份不合法';
+    if (!(dd >= 1 && dd <= 30)) return '农历日期不合法';
+  }
   return null;
 }
 
@@ -186,7 +217,7 @@ const routes = async (app) => {
       if (aPast === 0) return a.days_left - b.days_left;   // 未到：天数少的在前
       return b.days_left - a.days_left;                     // 已过：刚过不久的在前
     });
-    return { items, today, categories: getCategories(app.db) };
+    return { items, today, categories: getCategories(app.db), birthdays: getBirthdays(app.db) };
   });
 
   // 即将到来（首页用，默认未来 30 天内，最多 5 条）
@@ -212,13 +243,15 @@ const routes = async (app) => {
     if (err) return reply.code(400).send({ error: err });
     const max = app.db.prepare(`SELECT COALESCE(MAX(sort_order),-1) m FROM life_events WHERE deleted_at IS NULL`).get().m;
     const r = app.db.prepare(
-      `INSERT INTO life_events(title,event_date,category,repeat_mode,note,sort_order,created_at)
-       VALUES(?,?,?,?,?,?,?)`
+      `INSERT INTO life_events(title,event_date,category,repeat_mode,lunar_month,lunar_day,note,sort_order,created_at)
+       VALUES(?,?,?,?,?,?,?,?,?)`
     ).run(
       String(b.title).trim(),
       b.event_date,
       String(b.category).trim(),
       String(b.repeat_mode || 'none'),
+      String(b.repeat_mode) === 'yearly_lunar' ? Number(b.lunar_month) : null,
+      String(b.repeat_mode) === 'yearly_lunar' ? Number(b.lunar_day) : null,
       b.note ? String(b.note).trim().slice(0, 200) : null,
       max + 1,
       d.nowStr()
@@ -237,13 +270,17 @@ const routes = async (app) => {
       event_date: b.event_date !== undefined ? b.event_date : ev.event_date,
       category: b.category !== undefined ? String(b.category).trim() : ev.category,
       repeat_mode: b.repeat_mode !== undefined ? String(b.repeat_mode) : ev.repeat_mode,
+      lunar_month: b.lunar_month !== undefined ? Number(b.lunar_month) : ev.lunar_month,
+      lunar_day: b.lunar_day !== undefined ? Number(b.lunar_day) : ev.lunar_day,
       note: b.note !== undefined ? (b.note ? String(b.note).trim().slice(0, 200) : null) : ev.note,
     };
     const err = validate(next);
     if (err) return reply.code(400).send({ error: err });
+    const isLunar = next.repeat_mode === 'yearly_lunar';
     app.db.prepare(
-      `UPDATE life_events SET title=?,event_date=?,category=?,repeat_mode=?,note=? WHERE id=?`
-    ).run(next.title, next.event_date, next.category, next.repeat_mode, next.note, id);
+      `UPDATE life_events SET title=?,event_date=?,category=?,repeat_mode=?,lunar_month=?,lunar_day=?,note=? WHERE id=?`
+    ).run(next.title, next.event_date, next.category, next.repeat_mode,
+      isLunar ? next.lunar_month : null, isLunar ? next.lunar_day : null, next.note, id);
     return { ok: true };
   });
 

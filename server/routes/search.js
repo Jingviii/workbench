@@ -131,14 +131,30 @@ const routes = async (app) => {
       push('生活', '奖励', hit, '#/leisure');
     }
 
-    // ---------- 家庭：资产 / 保质期 / 健康 ----------
-    for (const r of app.db.prepare(`SELECT * FROM assets WHERE archived=0 AND (name LIKE ? OR location LIKE ? OR note LIKE ?) LIMIT 10`).all(like, like, like)) {
-      const hit = [r.name, r.location, r.note].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.name;
-      push('生活', `家居资产 · ${r.name}`, hit, `#/family/asset/${r.id}`);
+    // ---------- 家庭：房屋 / 车辆 / 设备 / 用品 / 服务商 / 健康 ----------
+    for (const r of app.db.prepare(`SELECT * FROM properties WHERE archived=0 AND (name LIKE ? OR address LIKE ? OR notes LIKE ?) LIMIT 10`).all(like, like, like)) {
+      const hit = [r.name, r.address, r.notes].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.name;
+      push('生活', `房屋 · ${r.name}`, hit, `#/family/properties/${r.id}`);
     }
-    for (const r of app.db.prepare(`SELECT * FROM asset_expiry WHERE (name LIKE ? OR location LIKE ? OR note LIKE ? OR category LIKE ?) LIMIT 10`).all(like, like, like, like)) {
-      const hit = [r.name, r.location, r.note, r.category].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.name;
-      push('生活', `保质期 · ${r.expire_date}`, hit, '#/family/expiry');
+    for (const r of app.db.prepare(`SELECT * FROM vehicles WHERE archived=0 AND (name LIKE ? OR make LIKE ? OR model LIKE ? OR vin LIKE ? OR notes LIKE ?) LIMIT 10`).all(like, like, like, like, like)) {
+      const hit = [r.name, r.make, r.model, r.vin, r.notes].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.name;
+      push('生活', `车辆 · ${r.name}`, hit, `#/family/vehicles/${r.id}`);
+    }
+    for (const r of app.db.prepare(`SELECT * FROM equipment WHERE archived=0 AND (name LIKE ? OR manufacturer LIKE ? OR model_number LIKE ? OR serial_number LIKE ? OR location LIKE ? OR notes LIKE ?) LIMIT 10`).all(like, like, like, like, like, like)) {
+      const hit = [r.name, r.manufacturer, r.model_number, r.serial_number, r.location, r.notes].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.name;
+      push('生活', `设备 · ${r.name}`, hit, `#/family/equipment/${r.id}`);
+    }
+    for (const r of app.db.prepare(`SELECT * FROM supplies WHERE (name LIKE ? OR location LIKE ? OR notes LIKE ? OR category LIKE ?) LIMIT 10`).all(like, like, like, like)) {
+      const hit = [r.name, r.location, r.notes, r.category].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.name;
+      push('生活', `用品 · ${r.expire_date}`, hit, '#/family/supplies');
+    }
+    for (const r of app.db.prepare(`SELECT * FROM providers WHERE (name LIKE ? OR specialty LIKE ? OR practice LIKE ? OR phone LIKE ? OR address LIKE ?) LIMIT 10`).all(like, like, like, like, like)) {
+      const hit = [r.name, r.specialty, r.practice, r.phone, r.address].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.name;
+      push('生活', `家政服务 · ${r.name}`, hit, '#/family/providers');
+    }
+    for (const r of app.db.prepare(`SELECT * FROM home_attachments WHERE (file_name LIKE ? OR doc_text LIKE ? OR category LIKE ?) LIMIT 10`).all(like, like, like)) {
+      const hit = [r.file_name, r.doc_text, r.category].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.file_name;
+      push('生活', '家庭文档', hit, '#/family/records');
     }
     for (const r of app.db.prepare(`SELECT * FROM health_people WHERE (name LIKE ? OR relation LIKE ? OR note LIKE ? OR blood_type LIKE ?) LIMIT 10`).all(like, like, like, like)) {
       const hit = [r.name, r.relation, r.note, r.blood_type].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.name;

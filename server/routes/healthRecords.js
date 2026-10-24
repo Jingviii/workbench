@@ -38,6 +38,30 @@ const KINDS = {
     },
     required: [],
   },
+  conditions: {
+    table: 'health_conditions',
+    fields: {
+      name: 'str', status: 'str', diagnosed_date: 'date', resolved_date: 'date',
+      provider_id: 'int', notes: 'text',
+    },
+    required: ['name'],
+    updatedAt: true,
+  },
+  allergies: {
+    table: 'health_allergies',
+    fields: { substance: 'str', reaction: 'str', severity: 'str', notes: 'text' },
+    required: ['substance'],
+    updatedAt: true,
+  },
+  observations: {
+    table: 'health_observations',
+    fields: {
+      date: 'date', time: 'str', type: 'str', severity: 'int',
+      duration_minutes: 'int', tags: 'str', notes: 'text',
+    },
+    required: ['date', 'type'],
+    updatedAt: true,
+  },
 };
 
 function norm(type, v) {
@@ -84,6 +108,21 @@ function valuesOf(kind, body, existing) {
   return out;
 }
 
+// 生日：公历走正常日期校验；农历存 'YYYY-MM-DD'（MM-DD 是农历月日），
+// 会出现 02-30 这类公历不存在的日期，所以只校验月 1~12、日 1~30。
+function normBirthday(v, isLunar) {
+  if (v === undefined) return undefined;
+  if (v === null || v === '') return null;
+  const s = String(v).slice(0, 10);
+  if (!isLunar) return d.isValidDate(s) ? s : null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return null;
+  const mo = Number(m[2]);
+  const dd = Number(m[3]);
+  if (!(mo >= 1 && mo <= 12) || !(dd >= 1 && dd <= 30)) return null;
+  return s;
+}
+
 function personOr404(app, reply, id) {
   const p = app.db.prepare(`SELECT * FROM health_people WHERE id=?`).get(Number(id));
   if (!p) { reply.code(404).send({ error: '成员不存在' }); return null; }
@@ -91,27 +130,32 @@ function personOr404(app, reply, id) {
 }
 
 const routes = async (app) => {
-  // 成员列表：附带记录数与最近的待办日期
+  // 成员列表：家人和宠物放在一起（宠物 kind='pet'，只记就诊 / 疫苗）
   app.get('/api/health-people', async () => {
     const db = app.db;
-    const people = db.prepare(`SELECT * FROM health_people ORDER BY id`).all();
+    const people = db.prepare(`SELECT * FROM health_people ORDER BY kind, id`).all();
     const today = d.today();
     return {
       today,
       people: people.map((p) => {
+        const isPet = p.kind === 'pet';
         const visits = db.prepare(`SELECT COUNT(*) c FROM health_visits WHERE person_id=?`).get(p.id).c;
-        const activeMeds = db.prepare(`SELECT COUNT(*) c FROM health_meds WHERE person_id=? AND active=1`).get(p.id).c;
+        const vaccines = db.prepare(`SELECT COUNT(*) c FROM health_vaccines WHERE person_id=?`).get(p.id).c;
+        const activeMeds = isPet ? 0 : db.prepare(`SELECT COUNT(*) c FROM health_meds WHERE person_id=? AND active=1`).get(p.id).c;
         const nextVisit = db.prepare(
           `SELECT MIN(next_date) d FROM health_visits WHERE person_id=? AND next_date IS NOT NULL AND next_date>=?`
         ).get(p.id, today).d;
         const nextVac = db.prepare(
           `SELECT MIN(next_date) d FROM health_vaccines WHERE person_id=? AND next_date IS NOT NULL AND next_date>=?`
         ).get(p.id, today).d;
-        const nextPremium = db.prepare(
+        const nextPremium = isPet ? null : db.prepare(
           `SELECT MIN(next_date) d FROM insurance_premiums WHERE person_id=? AND active=1 AND next_date IS NOT NULL`
         ).get(p.id).d;
         const upcoming = [nextVisit, nextVac, nextPremium].filter(Boolean).sort()[0] || null;
-        return { ...p, visit_count: visits, active_meds: activeMeds, next_date: upcoming };
+        return {
+          ...p, visit_count: visits, vaccine_count: vaccines,
+          active_meds: activeMeds, next_date: upcoming,
+        };
       }),
     };
   });
@@ -120,14 +164,17 @@ const routes = async (app) => {
     const b = req.body || {};
     const name = norm('str', b.name);
     if (!name) return reply.code(400).send({ error: '姓名不能为空' });
+    const kind = b.kind === 'pet' ? 'pet' : 'human';
+    const btype = b.birthday_type === 'lunar' ? 'lunar' : 'solar';
     const now = d.nowStr();
     const r = app.db.prepare(
-      `INSERT INTO health_people(name,relation,birthday,sex,blood_type,allergies,chronic,note,created_at,updated_at)
-       VALUES(?,?,?,?,?,?,?,?,?,?)`
+      `INSERT INTO health_people(name,kind,relation,birthday,birthday_type,sex,blood_type,allergies,chronic,provider_id,note,created_at,updated_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`
     ).run(
-      name, norm('str', b.relation), norm('date', b.birthday), norm('str', b.sex),
+      name, kind, norm('str', b.relation), normBirthday(b.birthday, btype === 'lunar'),
+      btype, norm('str', b.sex),
       norm('str', b.blood_type), norm('text', b.allergies), norm('text', b.chronic),
-      norm('text', b.note), now, now
+      norm('int', b.provider_id), norm('text', b.note), now, now
     );
     return { ok: true, id: Number(r.lastInsertRowid) };
   });
@@ -143,6 +190,9 @@ const routes = async (app) => {
       vaccines: db.prepare(`SELECT * FROM health_vaccines WHERE person_id=? ORDER BY date DESC, id DESC`).all(p.id),
       insurance: db.prepare(`SELECT * FROM health_insurance WHERE person_id=? ORDER BY end_date, id`).all(p.id),
       premiums: db.prepare(`SELECT * FROM insurance_premiums WHERE person_id=? ORDER BY active DESC, next_date, id`).all(p.id),
+      conditions: db.prepare(`SELECT * FROM health_conditions WHERE person_id=? ORDER BY status, id`).all(p.id),
+      allergies: db.prepare(`SELECT * FROM health_allergies WHERE person_id=? ORDER BY id`).all(p.id),
+      observations: db.prepare(`SELECT * FROM health_observations WHERE person_id=? ORDER BY date DESC, time DESC, id DESC`).all(p.id),
       payments: db.prepare(
         `SELECT pay.*, pr.name AS premium_name
            FROM insurance_payments pay JOIN insurance_premiums pr ON pr.id=pay.premium_id
@@ -157,17 +207,28 @@ const routes = async (app) => {
     const b = req.body || {};
     const name = b.name !== undefined ? norm('str', b.name) : p.name;
     if (!name) return reply.code(400).send({ error: '姓名不能为空' });
+    const btype = b.birthday_type !== undefined
+      ? (b.birthday_type === 'lunar' ? 'lunar' : 'solar')
+      : p.birthday_type;
+    // 公历/农历互相切换时，旧日期格式可能不再合法（如农历 02-30），按新类型重新校验
+    const birthday = b.birthday !== undefined
+      ? normBirthday(b.birthday, btype === 'lunar')
+      : normBirthday(p.birthday, btype === 'lunar');
+    const kind = b.kind !== undefined ? (b.kind === 'pet' ? 'pet' : 'human') : p.kind;
     app.db.prepare(
-      `UPDATE health_people SET name=?, relation=?, birthday=?, sex=?, blood_type=?,
-        allergies=?, chronic=?, note=?, updated_at=? WHERE id=?`
+      `UPDATE health_people SET name=?, kind=?, relation=?, birthday=?, birthday_type=?, sex=?, blood_type=?,
+        allergies=?, chronic=?, provider_id=?, note=?, updated_at=? WHERE id=?`
     ).run(
       name,
+      kind,
       b.relation !== undefined ? norm('str', b.relation) : p.relation,
-      b.birthday !== undefined ? norm('date', b.birthday) : p.birthday,
+      birthday,
+      btype,
       b.sex !== undefined ? norm('str', b.sex) : p.sex,
       b.blood_type !== undefined ? norm('str', b.blood_type) : p.blood_type,
       b.allergies !== undefined ? norm('text', b.allergies) : p.allergies,
       b.chronic !== undefined ? norm('text', b.chronic) : p.chronic,
+      b.provider_id !== undefined ? norm('int', b.provider_id) : p.provider_id,
       b.note !== undefined ? norm('text', b.note) : p.note,
       d.nowStr(), p.id
     );
@@ -207,12 +268,18 @@ const routes = async (app) => {
     const vals = valuesOf(kind, b, null);
     // 用药默认「在服用」，避免前端不传 active 时撞 NOT NULL 约束
     if (kind === 'meds' && vals.active == null) vals.active = 1;
+    if (kind === 'conditions' && vals.status == null) vals.status = 'ACTIVE';
+    if (kind === 'allergies' && vals.severity == null) vals.severity = 'MODERATE';
     const cols = Object.keys(vals);
+    const args = cols.map((c) => vals[c]);
+    cols.push('created_at');
+    args.push(d.nowStr());
+    if (KINDS[kind].updatedAt) { cols.push('updated_at'); args.push(d.nowStr()); }
     const marks = cols.map(() => '?').join(',');
     const r = app.db.prepare(
-      `INSERT INTO ${KINDS[kind].table}(person_id,${cols.join(',')},created_at)
-       VALUES(?,${marks},?)`
-    ).run(p.id, ...cols.map((c) => vals[c]), d.nowStr());
+      `INSERT INTO ${KINDS[kind].table}(person_id,${cols.join(',')})
+       VALUES(?,${marks})`
+    ).run(p.id, ...args);
     const newId = Number(r.lastInsertRowid);
     if (KINDS[kind].todo) family.syncHealthTodo(app.db, KINDS[kind].todo, newId);
     return { ok: true, id: newId };
@@ -225,9 +292,11 @@ const routes = async (app) => {
     if (!row) return reply.code(404).send({ error: '记录不存在' });
     const vals = valuesOf(kind, req.body || {}, row);
     const cols = Object.keys(vals);
+    const args = cols.map((c) => vals[c]);
+    if (KINDS[kind].updatedAt) { cols.push('updated_at'); args.push(d.nowStr()); }
     app.db.prepare(
       `UPDATE ${KINDS[kind].table} SET ${cols.map((c) => `${c}=?`).join(',')} WHERE id=?`
-    ).run(...cols.map((c) => vals[c]), row.id);
+    ).run(...args, row.id);
     if (KINDS[kind].todo) family.syncHealthTodo(app.db, KINDS[kind].todo, row.id);
     return { ok: true };
   });
