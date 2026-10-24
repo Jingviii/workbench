@@ -12,7 +12,7 @@ let checkpointTimer = null;
 
 // 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
 // 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
-const LATEST_VERSION = 28;
+const LATEST_VERSION = 31;
 // openMemory() 构造"结构完整但版本落后"的库，供测试从该版本一路补迁到最新（D4）。
 // 需始终 < LATEST_VERSION，否则迁移成为空跑而掩盖缺陷。
 const MIGRATE_SEED_VERSION = 7;
@@ -807,6 +807,195 @@ const MIGRATIONS = {
   28: [
     (db) => addColumnIfMissing(db, 'todos', 'end_time', 'end_time TEXT'),
   ],
+  // v28 -> v29：家庭模块（家居资产 + 健康记录）
+  29: [
+    (db) => db.exec(`
+      CREATE TABLE IF NOT EXISTS assets (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        name           TEXT NOT NULL,
+        category       TEXT NOT NULL DEFAULT '设备',
+        location       TEXT,
+        buy_date       TEXT,
+        price_cents    INTEGER,
+        warranty_until TEXT,
+        mileage_km     INTEGER,
+        note           TEXT,
+        archived       INTEGER NOT NULL DEFAULT 0,
+        created_at     TEXT NOT NULL,
+        updated_at     TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_assets_cat ON assets(archived, category);
+
+      CREATE TABLE IF NOT EXISTS asset_records (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        asset_id    INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+        date        TEXT NOT NULL,
+        type        TEXT NOT NULL DEFAULT '保养',
+        cost_cents  INTEGER,
+        vendor      TEXT,
+        mileage_km  INTEGER,
+        note        TEXT,
+        created_at  TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_asset_rec ON asset_records(asset_id, date DESC);
+
+      CREATE TABLE IF NOT EXISTS asset_reminders (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        asset_id      INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+        title         TEXT NOT NULL,
+        mode          TEXT NOT NULL DEFAULT 'date',
+        next_date     TEXT,
+        interval_days INTEGER,
+        next_mileage  INTEGER,
+        interval_km   INTEGER,
+        active        INTEGER NOT NULL DEFAULT 1,
+        note          TEXT,
+        created_at    TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_asset_rm ON asset_reminders(asset_id, active);
+
+      CREATE TABLE IF NOT EXISTS asset_files (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        asset_id    INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+        file_name   TEXT NOT NULL,
+        stored_path TEXT NOT NULL,
+        file_size   INTEGER NOT NULL,
+        file_type   TEXT NOT NULL,
+        category    TEXT,
+        uploaded_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_asset_files ON asset_files(asset_id, uploaded_at DESC);
+
+      CREATE TABLE IF NOT EXISTS health_people (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        name       TEXT NOT NULL,
+        relation   TEXT,
+        birthday   TEXT,
+        sex        TEXT,
+        blood_type TEXT,
+        allergies  TEXT,
+        chronic    TEXT,
+        note       TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS health_visits (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        person_id   INTEGER NOT NULL REFERENCES health_people(id) ON DELETE CASCADE,
+        date        TEXT NOT NULL,
+        hospital    TEXT,
+        department  TEXT,
+        doctor      TEXT,
+        diagnosis   TEXT,
+        cost_cents  INTEGER,
+        next_date   TEXT,
+        note        TEXT,
+        created_at  TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_hv_person ON health_visits(person_id, date DESC);
+
+      CREATE TABLE IF NOT EXISTS health_meds (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        person_id  INTEGER NOT NULL REFERENCES health_people(id) ON DELETE CASCADE,
+        name       TEXT NOT NULL,
+        dose       TEXT,
+        frequency  TEXT,
+        start_date TEXT,
+        end_date   TEXT,
+        active     INTEGER NOT NULL DEFAULT 1,
+        note       TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_hm_person ON health_meds(person_id, active);
+
+      CREATE TABLE IF NOT EXISTS health_vaccines (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        person_id  INTEGER NOT NULL REFERENCES health_people(id) ON DELETE CASCADE,
+        name       TEXT NOT NULL,
+        date       TEXT,
+        dose_no    TEXT,
+        next_date  TEXT,
+        note       TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_hvac_person ON health_vaccines(person_id, date DESC);
+
+      CREATE TABLE IF NOT EXISTS health_insurance (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        person_id    INTEGER NOT NULL REFERENCES health_people(id) ON DELETE CASCADE,
+        type         TEXT,
+        provider     TEXT,
+        policy_no    TEXT,
+        start_date   TEXT,
+        end_date     TEXT,
+        amount_cents INTEGER,
+        note         TEXT,
+        created_at   TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_hins_person ON health_insurance(person_id);
+
+      CREATE INDEX IF NOT EXISTS idx_todo_family ON todos(source_type, source_id);
+    `),
+  ],
+
+  // v30：保质期跟踪 + 服务商
+  30: [(db) => db.exec(`
+    CREATE TABLE IF NOT EXISTS asset_expiry (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      name        TEXT NOT NULL,
+      category    TEXT NOT NULL DEFAULT '食品',
+      quantity    TEXT,
+      expire_date TEXT NOT NULL,
+      location    TEXT,
+      note        TEXT,
+      created_at  TEXT NOT NULL,
+      updated_at  TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_expiry_date ON asset_expiry(expire_date);
+
+    CREATE TABLE IF NOT EXISTS asset_providers (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      name       TEXT NOT NULL,
+      type       TEXT NOT NULL DEFAULT '维修',
+      phone      TEXT,
+      address    TEXT,
+      note       TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `)],
+
+  // v31：长期保险定期缴费提醒 + 缴费流水（支出统计用）
+  31: [(db) => db.exec(`
+    CREATE TABLE IF NOT EXISTS insurance_premiums (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      person_id     INTEGER NOT NULL REFERENCES health_people(id) ON DELETE CASCADE,
+      insurance_id  INTEGER,
+      name          TEXT NOT NULL,
+      amount_cents  INTEGER,
+      interval_days INTEGER NOT NULL DEFAULT 365,
+      next_date     TEXT NOT NULL,
+      active        INTEGER NOT NULL DEFAULT 1,
+      note          TEXT,
+      created_at    TEXT NOT NULL,
+      updated_at    TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_ip_person ON insurance_premiums(person_id);
+    CREATE INDEX IF NOT EXISTS idx_ip_next ON insurance_premiums(active, next_date);
+
+    CREATE TABLE IF NOT EXISTS insurance_payments (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      premium_id   INTEGER NOT NULL REFERENCES insurance_premiums(id) ON DELETE CASCADE,
+      person_id    INTEGER NOT NULL,
+      pay_date     TEXT NOT NULL,
+      amount_cents INTEGER,
+      note         TEXT,
+      created_at   TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_ipay_premium ON insurance_payments(premium_id);
+    CREATE INDEX IF NOT EXISTS idx_ipay_date ON insurance_payments(pay_date);
+  `)],
 };
 
 function close() {

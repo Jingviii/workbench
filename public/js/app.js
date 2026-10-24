@@ -7,7 +7,7 @@
 import { api } from './api.js';
 import { state } from './state.js';
 import { icon, hydrateIcons } from './icons.js';
-import { qs, qsa, delegate } from './util/dom.js';
+import { qs, qsa, esc } from './util/dom.js';
 import { today } from './util/date.js';
 import { solar2lunar } from './util/lunar.js';
 // 模块引用一律不带 ?v= 版本号：缓存在服务端用 Cache-Control: no-cache + ETag 管理
@@ -25,6 +25,8 @@ import * as settingsView from './views/settings.js';
 import * as superCalendarView from './views/superCalendar.js';
 import * as fitnessView from './views/fitness.js';
 import * as leisureView from './views/leisure.js';
+import * as familyView from './views/family.js';
+import * as healthView from './views/health.js';
 import * as toolsView from './views/tools.js';
 import * as pomodoroView from './views/pomodoro.js';
 import * as notesView from './views/notes.js';
@@ -41,6 +43,8 @@ const views = {
   'super-calendar': superCalendarView,
   fitness: fitnessView,
   leisure: leisureView,
+  family: familyView,
+  health: healthView,
   tools: toolsView,
   pomodoro: pomodoroView,
   notes: notesView,
@@ -48,17 +52,16 @@ const views = {
   links: linksView,
 };
 
-// 手机端分组大入口：路由 -> 所属分组（work/life/me/home/tool）
-const GROUP_OF = {
-  home: 'home', plan: 'work', projects: 'work', fees: 'work',
-  tools: 'tool', pomodoro: 'tool', notes: 'tool', passwords: 'tool', links: 'tool',
-  'super-calendar': 'life', fitness: 'life', leisure: 'life', settings: 'me',
-};
-
 function renderShell() {
   const r = state.route;
   const navKey = r.name === 'projectDetail' ? 'projects' : r.name;
-  qsa('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === navKey));
+  // 家庭分「仪表板 / 家居」两个入口，靠 data-nav-sub 区分高亮
+  const sub = (r.params && (r.params.tab || r.params.id != null)) ? 'home' : 'dashboard';
+  qsa('[data-nav]').forEach((a) => {
+    let on = a.dataset.nav === navKey;
+    if (on && a.dataset.navSub) on = a.dataset.navSub === sub;
+    a.classList.toggle('active', on);
+  });
 
   // 工具分类模块开关：根据 state.toolModules 显隐导航项
   const tm = state.toolModules || {};
@@ -69,19 +72,38 @@ function renderShell() {
     if (show) anyToolVisible = true;
     qsa(`[data-nav="${k}"]`).forEach((a) => a.classList.toggle('hidden', !show));
   });
-  // 全部关闭时隐藏整个工具分组（桌面端 + 手机端）
+  // 全部关闭时隐藏整个工具分组
   qsa('[data-nav-group="tool"]').forEach((g) => g.classList.toggle('hidden', !anyToolVisible));
 
-  // 手机端：每次跳转收起二级菜单，并高亮当前分组大入口
-  const mm = qs('#mobileMenu');
-  if (mm && !mm.hidden) mm.hidden = true;
-  const grp = GROUP_OF[navKey] || 'home';
-  qsa('.bottom-group').forEach((b) => b.classList.toggle('active', b.dataset.gnav === grp));
+  // 家庭模块开关：总开关关闭时整组隐藏；子开关分别控制「家居」「健康」
+  const hm = state.homeModules || {};
+  const familyOn = hm.enabled !== false;
+  const showHome = familyOn && hm.home !== false;
+  const showHealth = familyOn && hm.health === true;   // 健康默认关闭
+  qsa('[data-home-mod="home"]').forEach((a) => a.classList.toggle('hidden', !showHome));
+  qsa('[data-home-mod="health"]').forEach((a) => a.classList.toggle('hidden', !showHealth));
+  // 仪表板不受子开关影响，整个家庭分组只跟总开关走
+  qsa('[data-home-group="family"]').forEach((g) => g.classList.toggle('hidden', !familyOn));
 
   // 附件目录不可用横幅（FR-BASE-10）
   const banner = qs('#attachBanner');
   if (state.attach && state.attach.ok === false) banner.classList.remove('hidden');
   else banner.classList.add('hidden');
+
+  applyNavOrder();
+}
+
+// 左侧分组排序：工作 / 工具 / 生活 / 家庭（设置里可调，日常与系统固定不动）
+function applyNavOrder() {
+  const nav = qs('.sidebar-nav');
+  if (!nav) return;
+  const anchor = nav.querySelector('[data-nav-anchor]');
+  const order = Array.isArray(state.navOrder) && state.navOrder.length
+    ? state.navOrder : ['work', 'tool', 'life', 'family'];
+  order.forEach((k) => {
+    const g = nav.querySelector(`.nav-group[data-nav-group="${k}"]`);
+    if (g && anchor && g !== anchor) nav.insertBefore(g, anchor);
+  });
 }
 
 /** 统一刷新入口 —— 同步渲染（只读 state，不发请求、不互调，见开发计划 5.2） */
@@ -106,24 +128,104 @@ export async function reloadAndRefresh() {
   state.route = parseHash();
   const view = views[state.route.name];
   if (view && typeof view.load === 'function') {
-    try { await view.load(state.route.params); } catch (e) { console.error(e); }
+    try { await view.load(state.route.params); }
+    catch (e) { toast('数据刷新失败：' + e.message); }   // 不再只打 console，用户能看到
   }
   refreshAll();
+  refreshTicker();
+}
+
+// ---------- 顶部临期提醒（项目 + 家庭） ----------
+/** 拉取临期提醒并渲染成可点击的滚动条；开关关闭时只留铃铛数字 */
+export async function refreshTicker() {
+  const box = qs('#noticeTicker');
+  const track = qs('#tickerTrack');
+  const badge = qs('#noticeCount');
+  if (!box || !track) return;
+  let data;
+  try { data = await api('/api/notifications/upcoming'); }
+  catch {
+    box.classList.add('hidden');
+    if (badge) badge.classList.add('hidden');
+    return;
+  }
+  const items = (data.items || []).slice(0, 30);
+  state.notices = data.items || [];
+  if (badge) {
+    badge.textContent = (data.total || 0) > 99 ? '99+' : String(data.total || 0);
+    badge.classList.toggle('hidden', !(data.total > 0));
+    badge.classList.toggle('overdue', (data.overdue || 0) > 0);
+  }
+  if (!items.length || (state.notify || {}).ticker === false) {
+    box.classList.add('hidden');
+    track.innerHTML = '';
+    return;
+  }
+  const one = (n) => {
+    const when = n.days < 0 ? `超期 ${-n.days} 天` : n.days === 0 ? '今天' : `还剩 ${n.days} 天`;
+    return `<a class="ticker-item ${n.level}" href="${esc(n.target)}">
+      <span class="ticker-tag">${n.level === 'overdue' ? '超期' : '临期'}</span>
+      <span class="ticker-title">${esc(n.title)}</span>
+      <span class="ticker-days">${when}</span>
+    </a>`;
+  };
+  const html = items.map(one).join('');
+  track.innerHTML = html + html;   // 复制一份首尾相接，滚动无缝
+  track.style.animationDuration = Math.max(24, items.length * 5) + 's';
+  box.classList.remove('hidden');
+}
+
+// 铃铛：点开看全部提醒（顶部滚动条只是概览，这里能看到每一条）
+function noticeWhen(n) {
+  return n.days < 0 ? `超期 ${-n.days} 天` : n.days === 0 ? '今天' : `还剩 ${n.days} 天`;
+}
+
+export async function showNoticePanel() {
+  await refreshTicker();
+  const items = state.notices || [];
+  const rows = items.map((n) => `
+    <a class="notice-row ${n.level}" href="${esc(n.target)}" data-notice-target="${esc(n.target)}">
+      <span class="ticker-tag">${n.level === 'overdue' ? '超期' : '临期'}</span>
+      <span class="notice-row-main">
+        <b>${esc(n.title)}</b>
+        <span>${esc(n.date || '')} · ${noticeWhen(n)}</span>
+      </span>
+      <span class="notice-row-arrow">${icon('chevR', { size: 14 })}</span>
+    </a>`).join('');
+  openModal({
+    title: items.length ? `全部提醒（${items.length} 条）` : '全部提醒',
+    width: 540,
+    body: items.length ? `<div class="notice-list">${rows}</div>` : '<div class="empty">暂无临期或超期提醒</div>',
+    onMount: (el, close) => {
+      el.querySelectorAll('[data-notice-target]').forEach((a) => a.addEventListener('click', (e) => {
+        e.preventDefault();
+        close();
+        location.hash = a.dataset.noticeTarget;
+      }));
+    },
+    footer: [
+      { text: '提醒设置', class: '', onClick: (close) => { close(); location.hash = '#/settings/notify'; } },
+      { text: '关闭', class: 'btn-primary' },
+    ],
+  });
 }
 
 // 暴露给视图事件回调使用（避免 app<->view 循环 import）
-window.__zj = { refreshAll, reloadAndRefresh, refreshShell: renderShell };
+window.__zj = { refreshAll, reloadAndRefresh, refreshShell: renderShell, refreshTicker, showNoticePanel };
 
 // ---------- 主题切换 + 明暗模式 ----------
 // 每个主题对应的明/暗主题色（用于 PWA 顶栏色 + 浏览器 UI）
+// 必须与 applyTheme 里的 VALID_THEMES、settings 页的主题卡片三处保持一致，
+// 否则新主题取不到颜色（回退到 paper），老主题则成了永远选不到的死配置。
 const THEME_PALETTES = {
-  paper:    { light: '#3F5BE3', dark: '#6E7FFF' },  // 简约日常（默认）
-  default:  { light: '#D6336C', dark: '#FF6B9D' },  // 暖橘拟物
-  google:   { light: '#4285F4', dark: '#8AB4F8' },
-  apple:    { light: '#1A6DD0', dark: '#0E4FAE' },
-  warm:     { light: '#8B2C1F', dark: '#C9482F' },
-  glass:    { light: '#0A84FF', dark: '#0A84FF' },
-  luxury:   { light: '#B8935A', dark: '#C9A96A' },
+  paper:     { light: '#3F5BE3', dark: '#6E7FFF' },  // 简约日常（默认）
+  default:   { light: '#D6336C', dark: '#FF6B9D' },  // 暖橘拟物
+  apple:     { light: '#1A6DD0', dark: '#0E4FAE' },
+  glass:     { light: '#0A84FF', dark: '#0A84FF' },
+  editorial: { light: '#B5483C', dark: '#E0705F' },
+  brutalist: { light: '#000000', dark: '#FFEB00' },
+  organic:   { light: '#2D5A3D', dark: '#6FA97F' },
+  morandi:   { light: '#8A9BA8', dark: '#B7C4CE' },
 };
 
 function refreshThemeColor() {
@@ -253,6 +355,7 @@ async function navigate() {
     if (view.load) await view.load(state.route.params);
     state.route = parseHash();
     refreshAll();
+    refreshTicker();   // 顶栏临期提醒随手刷新，不阻塞页面渲染
     window.scrollTo(0, 0);   // 切换页面回到顶部；数据刷新（refreshAll）本身不回顶部
   } catch (e) {
     viewEl.innerHTML = `<div class="card"><div class="empty">加载失败：${e.message}</div></div>`;
@@ -324,6 +427,21 @@ async function loadBootstrap() {
     const tm = await api('/api/settings/tool-modules');
     state.toolModules = tm.modules || {};
   } catch { state.toolModules = {}; }
+  // 家庭模块开关（导航栏「家庭」分组显隐）
+  try {
+    const hm = await api('/api/settings/home-modules');
+    state.homeModules = hm.modules || {};
+  } catch { state.homeModules = {}; }
+  // 顶部滚动提醒开关
+  try {
+    const nt = await api('/api/settings/notify');
+    state.notify = nt.notify || { ticker: true };
+  } catch { state.notify = { ticker: true }; }
+  // 左侧分组排序
+  try {
+    const no = await api('/api/settings/nav-order');
+    state.navOrder = Array.isArray(no.order) && no.order.length ? no.order : state.navOrder;
+  } catch { /* 用默认顺序 */ }
 }
 
 async function bootstrap() {
@@ -341,7 +459,17 @@ async function bootstrap() {
   // 点击版本号查看历史更新记录
   const verBox = qs('#sidebarVersion');
   if (verBox) verBox.addEventListener('click', showChangelog);
+  // 顶栏铃铛 → 弹出全部临期提醒
+  const noticeBtn = qs('#noticeBtn');
+  if (noticeBtn && !noticeBtn.dataset.bound) {
+    noticeBtn.dataset.bound = '1';
+    noticeBtn.addEventListener('click', () => { showNoticePanel(); });
+  }
   await navigate();
+  // 每 10 分钟刷一次临期提醒（页面切回来也刷）
+  if (!window.__tickerTimer) {
+    window.__tickerTimer = setInterval(refreshTicker, 10 * 60 * 1000);
+  }
   // 打开网页/登录成功 → 无感触发一次自动备份（后端有节流，不会频繁）
   fetch('/api/backups/auto', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
 }
@@ -372,7 +500,6 @@ async function showChangelog() {
 async function init() {
   // 注入图标占位
   qsa('[data-ic]').forEach((el) => { el.innerHTML = icon(el.dataset.ic); });
-  qs('#menuBtn').innerHTML = icon('menu');
   qs('#logoutBtn').innerHTML = icon('logout');
   applyBrand();   // 顶栏自定义图标 + 名字
 
@@ -424,38 +551,11 @@ async function init() {
     setInterval(updateClock, 30000);
   }
 
-  // 移动端侧边栏
-  qs('#menuBtn').addEventListener('click', () => qs('#sidebar').classList.toggle('open'));
-  delegate(qs('#sidebar'), 'click', '.nav-item', () => qs('#sidebar').classList.remove('open'));
-
-  // 手机端分组大入口：点「工作/生活/我的」开合对应二级菜单
-  const mm = qs('#mobileMenu');
-  if (mm) {
-    qsa('.bottom-group').forEach((btn) => btn.addEventListener('click', () => {
-      const g = btn.dataset.gnav;
-      const opening = mm.hidden || mm.dataset.group !== g;
-      mm.dataset.group = g;
-      if (opening) {
-        qsa('.mobile-menu-panel').forEach((pn) => { pn.hidden = pn.dataset.gpanel !== g; });
-        mm.hidden = false;
-        qsa('.bottom-group').forEach((x) => x.classList.toggle('active', x === btn));
-      } else {
-        mm.hidden = true;
-        qsa('.bottom-group').forEach((x) => x.classList.remove('active'));
-        renderShell();
-      }
-    }));
-    // 点二级菜单里的任一模块或遮罩 → 收起菜单
-    delegate(mm, 'click', '[data-nav]', () => { mm.hidden = true; });
-    mm.addEventListener('click', (e) => { if (e.target === mm) mm.hidden = true; });
-  }
-
   // 「开发中」占位项：拦截点击 + Enter 键，提示开发中，不跳转
   const comingHandler = (e) => {
     e.preventDefault();
     e.stopPropagation();
     toast('该功能开发中，敬请期待');
-    qs('#sidebar').classList.remove('open');
   };
   qsa('.nav-item-coming').forEach((el) => {
     el.addEventListener('click', comingHandler);

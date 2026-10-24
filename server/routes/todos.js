@@ -184,6 +184,10 @@ const routes = async (app) => {
       const rules = require('../lib/rules.js').get(app.db);
       if (rules.todo_writeback) completeStageTodo(app.db, t, b.done === true);
     }
+    // 家居保养提醒：完成后按间隔自动顺延下一次，并生成新的日程事项
+    if (t.source_type === 'asset' && b.done === true) {
+      require('../lib/family.js').advanceAssetReminder(app.db, t.source_id);
+    }
     return { ok: true };
   });
 

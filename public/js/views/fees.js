@@ -69,15 +69,15 @@ export function render(viewEl) {
   const shown = { receivable: sum('receivable', topRows), received: sum('received', topRows), unpaid: sum('unpaid', topRows) };
 
   const rowHtml = (r) => `<tr>
-    <td data-label="编号">${esc(r.code || '—')}</td>
-    <td data-label="名称"><a class="link" href="#/projects/${r.id}" data-opendetail="${r.id}">${esc(r.name)}</a></td>
-    <td data-label="类型">${esc(r.project_type || '—')}</td>
-    <td data-label="来源">${esc(r.source_category || '')}${r.source ? (r.source_category ? '·' : '') + esc(r.source) : ''}</td>
-    <td class="num num-ctr" data-label="笔数">${r.fee_count}</td>
-    <td class="num" data-label="应收">${r.receivable ? fmt(r.receivable) : '—'}</td>
-    <td class="num" data-label="已收">${r.received ? fmt(r.received) : '—'}</td>
-    <td class="num" data-label="未收" style="${r.unpaid > 0 ? 'color:var(--red);font-weight:500' : ''}">${r.receivable ? fmt(r.unpaid) : '—'}</td>
-    <td data-label="上次流水">${r.last_pay_date ? esc(String(r.last_pay_date).slice(0, 10)) : '—'}</td>
+    <td>${esc(r.code || '—')}</td>
+    <td><a class="link" href="#/projects/${r.id}" data-opendetail="${r.id}">${esc(r.name)}</a></td>
+    <td>${esc(r.project_type || '—')}</td>
+    <td>${esc(r.source_category || '')}${r.source ? (r.source_category ? '·' : '') + esc(r.source) : ''}</td>
+    <td class="num num-ctr">${r.fee_count}</td>
+    <td class="num">${r.receivable ? fmt(r.receivable) : '—'}</td>
+    <td class="num">${r.received ? fmt(r.received) : '—'}</td>
+    <td class="num" style="${r.unpaid > 0 ? 'color:var(--red);font-weight:500' : ''}">${r.receivable ? fmt(r.unpaid) : '—'}</td>
+    <td>${r.last_pay_date ? esc(String(r.last_pay_date).slice(0, 10)) : '—'}</td>
   </tr>`;
 
   // ---------- 筛选工具栏（时间 + 费用名称 + 来源多选） ----------

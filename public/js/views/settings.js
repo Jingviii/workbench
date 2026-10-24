@@ -8,6 +8,7 @@ import { esc } from '../util/dom.js';
 import { openModal, confirmDialog } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
 import { ensureDicts } from '../dicts.js';
+import { icon } from '../icons.js';
 
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
@@ -30,14 +31,15 @@ function bytes(n) { return n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' M
 export function render(viewEl, params) {
   // ---- 菜单合并：backup/import →「数据」(data)；storage/account →「账号与存储」(account)
   //           dict、recycle 保持不变。旧链接名做兼容映射。
-  const LEGACY_MAP = { backup: 'data', import: 'data', storage: 'account' };
+  const LEGACY_MAP = { backup: 'data', import: 'data', storage: 'account', tools: 'modules', family: 'modules' };
   let section = params.section || 'theme';
   if (LEGACY_MAP[section]) section = LEGACY_MAP[section];
 
   const nav = [
     ['theme',   '界面主题', '自定义配色 · 明暗偏好'],
     ['dict',    '字典',     '下拉值 · 模板 · 分类 · 单位'],
-    ['tools',   '工具模块', '导航栏工具分类显隐开关'],
+    ['modules', '模块',     '工具 / 家庭开关 · 导航排序'],
+    ['notify',  '提醒通知', '顶部滚动提醒 · 临期条目'],
     ['data',    '数据',     '备份 · 恢复 · 导入 · 示例数据'],
     ['rules',   '运行规则', '状态切换限制 · 固定规则说明'],
     ['account', '账号与储存', '密码 · 存储用量 · 附件路径'],
@@ -58,7 +60,8 @@ export function render(viewEl, params) {
   let bodyHTML;
   if (section === 'theme')   bodyHTML = captureHTML(renderTheme);
   else if (section === 'dict')    bodyHTML = captureHTML(renderDict);
-  else if (section === 'tools')   bodyHTML = captureHTML(renderToolModules);
+  else if (section === 'modules') bodyHTML = captureHTML(renderModules);
+  else if (section === 'notify')  bodyHTML = captureHTML(renderNotify);
   else if (section === 'rules')   bodyHTML = captureHTML(renderRules);
   else if (section === 'account') bodyHTML = captureHTML(renderAccountAndStorage);
   else if (section === 'recycle') bodyHTML = captureHTML(renderRecycle);
@@ -72,7 +75,8 @@ export function render(viewEl, params) {
   if (bodyEl && isDomNode(bodyEl)) {
     if (section === 'theme')   renderTheme(bodyEl);
     else if (section === 'dict')    renderDict(bodyEl);
-    else if (section === 'tools')   renderToolModules(bodyEl);
+    else if (section === 'modules') renderModules(bodyEl);
+    else if (section === 'notify')  renderNotify(bodyEl);
     else if (section === 'rules')   renderRules(bodyEl);
     else if (section === 'account') renderAccountAndStorage(bodyEl);
     else if (section === 'recycle') renderRecycle(bodyEl);
@@ -787,6 +791,76 @@ function renderRules(el) {
   }).catch(() => { /* 拉取失败时保持默认（全部开启）展示 */ });
 }
 
+// ---------- 模块：工具 + 家庭开关合并，外加导航排序 ----------
+function renderModules(el) {
+  const htmlTools = captureHTML(renderToolModules);
+  const htmlFamily = captureHTML(renderFamilyModules);
+  const htmlNav = captureHTML(renderNavOrder);
+  el.innerHTML = `
+    <div class="section-title"><h2>模块开关</h2><span class="subtitle">工具与家庭各模块是否出现在左侧导航</span></div>
+    <section class="__slot" data-slot="tools">${htmlTools}</section>
+    <section class="__slot" data-slot="family">${htmlFamily}</section>
+    <div class="section-title" style="margin-top:24px"><h2>导航排序</h2><span class="subtitle">工作 / 工具 / 生活 / 家庭四个分组的位置</span></div>
+    <section class="__slot" data-slot="nav">${htmlNav}</section>
+  `;
+  if (!isDomNode(el) || !el.querySelector) return;
+  const slot = (name) => {
+    const n = el.querySelector(`section[data-slot="${name}"]`);
+    return n && isDomNode(n) ? n : null;
+  };
+  const st = slot('tools'); if (st) renderToolModules(st);
+  const sf = slot('family'); if (sf) renderFamilyModules(sf);
+  const sn = slot('nav'); if (sn) renderNavOrder(sn);
+}
+
+const NAV_GROUP_DEFS = [
+  ['work', '工作', '项目台账 · 费用台账'],
+  ['tool', '工具', '番茄钟 · 快捷工具 · 知识库 · 密码 · 书签'],
+  ['life', '生活', '超级日历 · 健身 · 休闲娱乐'],
+  ['family', '家庭', '仪表盘 · 家居 · 健康'],
+];
+
+function renderNavOrder(el) {
+  const order = Array.isArray(state.navOrder) && state.navOrder.length
+    ? state.navOrder.slice() : ['work', 'tool', 'life', 'family'];
+  const def = (k) => NAV_GROUP_DEFS.find((x) => x[0] === k) || ['', k, ''];
+  el.innerHTML = `
+    <div class="card">
+      <div style="color:var(--text-2);font-size:var(--fs-sm);margin-bottom:8px">
+        「日常」「系统」固定在上下两端；工作、工具、生活、家庭可用上移 / 下移调整，保存后左侧导航立即生效。
+      </div>
+      ${order.map((k, i) => `
+        <div class="nav-order-row">
+          <span class="nav-order-idx">${i + 1}</span>
+          <span class="nav-order-main"><b>${def(k)[1]}</b><span>${def(k)[2]}</span></span>
+          <button class="icon-btn" data-nav-up="${k}" title="上移" ${i === 0 ? 'disabled' : ''}>${icon('chevU', { size: 16 })}</button>
+          <button class="icon-btn" data-nav-down="${k}" title="下移" ${i === order.length - 1 ? 'disabled' : ''}>${icon('chevD', { size: 16 })}</button>
+        </div>`).join('')}
+    </div>`;
+  if (!isDomNode(el) || !el.querySelector) return;
+
+  const save = async (next) => {
+    try {
+      const r = await api('/api/settings/nav-order', { method: 'PUT', body: { order: next } });
+      state.navOrder = r.order || next;
+      window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
+      renderNavOrder(el);
+    } catch (e) { err(e.message); }
+  };
+  const move = (key, delta) => {
+    const cur = (state.navOrder || order).slice();
+    const i = cur.indexOf(key);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= cur.length) return;
+    [cur[i], cur[j]] = [cur[j], cur[i]];
+    save(cur);
+  };
+  el.querySelectorAll('[data-nav-up]').forEach((b) =>
+    b.addEventListener('click', () => move(b.dataset.navUp, -1)));
+  el.querySelectorAll('[data-nav-down]').forEach((b) =>
+    b.addEventListener('click', () => move(b.dataset.navDown, 1)));
+}
+
 // ---------- 工具分类模块开关 ----------
 const TOOL_MODULE_DEFS = [
   ['pomodoro',  '番茄钟',     '专注计时与统计'],
@@ -838,6 +912,90 @@ function renderToolModules(el) {
       });
     });
   }).catch(() => { /* 拉取失败时保持 state 中的值 */ });
+}
+
+// ---------- 家庭模块开关（总开关 + 家居 / 健康） ----------
+const HOME_MODULE_DEFS = [
+  ['home',   '家居资产', '房屋 · 车辆 · 设备的保养、保修与支出'],
+  ['health', '健康记录', '家庭成员的就诊、用药、疫苗与保险'],
+];
+
+function renderFamilyModules(el) {
+  const hm = { enabled: true, home: true, health: false, ...(state.homeModules || {}) };
+  el.innerHTML = `
+    <div class="card">
+      <div class="card-head"><h2>家庭模块</h2></div>
+      <div style="color:var(--text-2);font-size:var(--fs-sm);margin-bottom:4px">
+        总开关关闭后整个「家庭」分组从导航栏移除（仍可通过地址栏直接访问）。「仪表板」只跟总开关走；下面两个子开关分别控制「家居」和「健康」入口。切换即时生效。
+      </div>
+      <label class="switch" style="display:flex;justify-content:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid var(--border-hair)">
+        <input type="checkbox" data-home="enabled" ${hm.enabled !== false ? 'checked' : ''}>
+        <span class="slider"></span>
+        <span style="flex:1;min-width:0">
+          <span style="display:block;font-weight:600;font-size:var(--fs-base);color:var(--text);line-height:1.6">启用家庭模块</span>
+          <span style="font-size:var(--fs-sm);color:var(--text-2);margin-top:4px;line-height:1.6">关闭后「家庭」分组整体隐藏</span>
+        </span>
+      </label>
+      ${HOME_MODULE_DEFS.map(([key, label, desc]) => `
+        <label class="switch" style="display:flex;justify-content:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid var(--border-hair)">
+          <input type="checkbox" data-home="${key}" ${hm[key] !== false ? 'checked' : ''} ${hm.enabled !== false ? '' : 'disabled'}>
+          <span class="slider"></span>
+          <span style="flex:1;min-width:0">
+            <span style="display:block;font-weight:600;font-size:var(--fs-base);color:var(--text);line-height:1.6">${label}</span>
+            <span style="font-size:var(--fs-sm);color:var(--text-2);margin-top:4px;line-height:1.6">${desc}</span>
+          </span>
+        </label>`).join('')}
+    </div>`;
+  if (!isDomNode(el) || !el.querySelector) return;
+
+  const master = el.querySelector('[data-home="enabled"]');
+  const subs = [...el.querySelectorAll('[data-home]')].filter((i) => i.dataset.home !== 'enabled');
+  const syncDisabled = () => subs.forEach((i) => { i.disabled = !master.checked; });
+
+  subs.forEach((inp) => inp.addEventListener('change', async () => {
+    try {
+      const r = await api('/api/settings/home-modules', { method: 'PUT', body: { [inp.dataset.home]: inp.checked } });
+      state.homeModules = r.modules || {};
+      window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
+    } catch (e) { err(e.message); inp.checked = !inp.checked; }
+  }));
+  master.addEventListener('change', async () => {
+    try {
+      const r = await api('/api/settings/home-modules', { method: 'PUT', body: { enabled: master.checked } });
+      state.homeModules = r.modules || {};
+      syncDisabled();
+      window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
+    } catch (e) { err(e.message); master.checked = !master.checked; }
+  });
+}
+
+// ---------- 顶部提醒通知 ----------
+function renderNotify(el) {
+  const nt = { ticker: true, ...(state.notify || {}) };
+  el.innerHTML = `
+    <div class="card">
+      <div class="card-head"><h2>顶部滚动提醒</h2></div>
+      <div style="color:var(--text-2);font-size:var(--fs-sm);margin-bottom:4px">
+        搜索框右侧会滚动显示 7 天内到期或已超期的项目应完成日、家庭保养 / 复诊 / 疫苗 / 保险缴费、食品保质期。点条目可直达对应页面。
+      </div>
+      <label class="switch" style="display:flex;justify-content:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid var(--border-hair)">
+        <input type="checkbox" data-notify="ticker" ${nt.ticker !== false ? 'checked' : ''}>
+        <span class="slider"></span>
+        <span style="flex:1;min-width:0">
+          <span style="display:block;font-weight:600;font-size:var(--fs-base);color:var(--text);line-height:1.6">启用顶部滚动条</span>
+          <span style="font-size:var(--fs-sm);color:var(--text-2);margin-top:4px;line-height:1.6">关闭后只保留铃铛数字角标，不再滚动</span>
+        </span>
+      </label>
+    </div>`;
+  if (!isDomNode(el) || !el.querySelector) return;
+  const inp = el.querySelector('[data-notify="ticker"]');
+  inp.addEventListener('change', async () => {
+    try {
+      const r = await api('/api/settings/notify', { method: 'PUT', body: { ticker: inp.checked } });
+      state.notify = r.notify || { ticker: inp.checked };
+      window.__zj && window.__zj.refreshTicker && window.__zj.refreshTicker();
+    } catch (e) { err(e.message); inp.checked = !inp.checked; }
+  });
 }
 
 // ---------- 回收站 ----------

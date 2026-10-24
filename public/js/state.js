@@ -36,12 +36,32 @@ export const state = {
   leisureRewards: [],
   leisureOverview: null,
 
+  // 导航分组顺序（工作 / 工具 / 生活 / 家庭，可在设置里调整）
+  navOrder: ['work', 'tool', 'life', 'family'],
+
+  // 家庭·家居
+  assetOverview: null,
+  assets: [],
+  assetsArchived: [],
+  familySpend: null,      // 家庭支出汇总（购置 / 保养 / 医疗 / 保险）
+  assetDetail: null,
+  expiryItems: [],      // 保质期跟踪
+  providers: [],        // 服务商
+
+  // 家庭·健康
+  healthToday: null,
+  healthPeople: [],
+  healthPerson: null,
+
   // 设置
   dicts: {},
   backups: [],
   storage: null,
   imports: [],
-  toolModules: null,   // 工具分类各模块开关（null=未加载）
+  toolModules: null,    // 工具分类各模块开关（null=未加载）
+  homeModules: null,    // 家庭模块总开关 + 家居/健康子开关（null=未加载）
+  notify: { ticker: true },   // 顶部滚动提醒开关
+  notices: [],                // 当前临期提醒条目
 
   // 工具·知识库
   kbNotes: [],

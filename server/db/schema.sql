@@ -452,3 +452,198 @@ CREATE TABLE IF NOT EXISTS pomodoro_history (
   ended_at    TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_pomo_hist_date ON pomodoro_history(ended_at);
+
+-- ========== 家庭模块·家居资产 ==========
+-- 资产：房屋 / 车辆 / 设备 / 其他
+CREATE TABLE IF NOT EXISTS assets (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  name           TEXT NOT NULL,
+  category       TEXT NOT NULL DEFAULT '设备',   -- 房屋/车辆/设备/其他
+  location       TEXT,
+  buy_date       TEXT,
+  price_cents    INTEGER,
+  warranty_until TEXT,                          -- 保修截止日
+  mileage_km     INTEGER,                       -- 车辆当前里程（其他类型留空）
+  note           TEXT,
+  archived       INTEGER NOT NULL DEFAULT 0,
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_assets_cat ON assets(archived, category);
+
+-- 保养 / 维修 / 年检记录
+CREATE TABLE IF NOT EXISTS asset_records (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  asset_id    INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  date        TEXT NOT NULL,
+  type        TEXT NOT NULL DEFAULT '保养',       -- 保养/维修/年检/其他
+  cost_cents  INTEGER,
+  vendor      TEXT,
+  mileage_km  INTEGER,                           -- 本次里程（车辆）
+  note        TEXT,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_asset_rec ON asset_records(asset_id, date DESC);
+
+-- 保养提醒：按日期或按里程
+CREATE TABLE IF NOT EXISTS asset_reminders (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  asset_id      INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  title         TEXT NOT NULL,
+  mode          TEXT NOT NULL DEFAULT 'date',    -- date=按日期 / mileage=按里程
+  next_date     TEXT,                            -- date 模式的下次日期
+  interval_days INTEGER,                         -- date 模式的间隔天数
+  next_mileage  INTEGER,                         -- mileage 模式的下次里程
+  interval_km   INTEGER,                         -- mileage 模式的间隔公里数
+  active        INTEGER NOT NULL DEFAULT 1,
+  note          TEXT,
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_asset_rm ON asset_reminders(asset_id, active);
+
+-- 资产票据 / 说明书（文件本体复用附件目录）
+CREATE TABLE IF NOT EXISTS asset_files (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  asset_id    INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  file_name   TEXT NOT NULL,
+  stored_path TEXT NOT NULL,
+  file_size   INTEGER NOT NULL,
+  file_type   TEXT NOT NULL,
+  category    TEXT,
+  uploaded_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_asset_files ON asset_files(asset_id, uploaded_at DESC);
+
+-- ========== 家庭模块·健康记录 ==========
+-- 家庭成员
+CREATE TABLE IF NOT EXISTS health_people (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT NOT NULL,
+  relation   TEXT,                          -- 本人/父亲/母亲/配偶/子女/其他
+  birthday   TEXT,
+  sex        TEXT,                          -- 男/女
+  blood_type TEXT,
+  allergies  TEXT,
+  chronic    TEXT,
+  note       TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- 就诊记录（next_date = 复诊日期，可生成日程提醒）
+CREATE TABLE IF NOT EXISTS health_visits (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  person_id   INTEGER NOT NULL REFERENCES health_people(id) ON DELETE CASCADE,
+  date        TEXT NOT NULL,
+  hospital    TEXT,
+  department  TEXT,
+  doctor      TEXT,
+  diagnosis   TEXT,
+  cost_cents  INTEGER,
+  next_date   TEXT,
+  note        TEXT,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_hv_person ON health_visits(person_id, date DESC);
+
+-- 用药记录
+CREATE TABLE IF NOT EXISTS health_meds (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  person_id  INTEGER NOT NULL REFERENCES health_people(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  dose       TEXT,
+  frequency  TEXT,
+  start_date TEXT,
+  end_date   TEXT,
+  active     INTEGER NOT NULL DEFAULT 1,
+  note       TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_hm_person ON health_meds(person_id, active);
+
+-- 疫苗记录（next_date = 下次接种日期，可生成日程提醒）
+CREATE TABLE IF NOT EXISTS health_vaccines (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  person_id  INTEGER NOT NULL REFERENCES health_people(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  date       TEXT,
+  dose_no    TEXT,
+  next_date  TEXT,
+  note       TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_hvac_person ON health_vaccines(person_id, date DESC);
+
+-- 保险
+CREATE TABLE IF NOT EXISTS health_insurance (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  person_id    INTEGER NOT NULL REFERENCES health_people(id) ON DELETE CASCADE,
+  type         TEXT,
+  provider     TEXT,
+  policy_no    TEXT,
+  start_date   TEXT,
+  end_date     TEXT,
+  amount_cents INTEGER,
+  note         TEXT,
+  created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_hins_person ON health_insurance(person_id);
+
+-- 保质期跟踪（食品/药品/日用品）
+CREATE TABLE IF NOT EXISTS asset_expiry (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT NOT NULL,
+  category    TEXT NOT NULL DEFAULT '食品',
+  quantity    TEXT,
+  expire_date TEXT NOT NULL,
+  location    TEXT,
+  note        TEXT,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_expiry_date ON asset_expiry(expire_date);
+
+-- 服务商（维修 / 保养 / 物业 / 医院等）
+CREATE TABLE IF NOT EXISTS asset_providers (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT NOT NULL,
+  type       TEXT NOT NULL DEFAULT '维修',
+  phone      TEXT,
+  address    TEXT,
+  note       TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- 长期保险的定期缴费提醒（如年缴重疾险），到期生成日程事项
+CREATE TABLE IF NOT EXISTS insurance_premiums (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  person_id    INTEGER NOT NULL REFERENCES health_people(id) ON DELETE CASCADE,
+  insurance_id INTEGER,
+  name         TEXT NOT NULL,
+  amount_cents INTEGER,
+  interval_days INTEGER NOT NULL DEFAULT 365,
+  next_date    TEXT NOT NULL,
+  active       INTEGER NOT NULL DEFAULT 1,
+  note         TEXT,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ip_person ON insurance_premiums(person_id);
+CREATE INDEX IF NOT EXISTS idx_ip_next ON insurance_premiums(active, next_date);
+
+-- 保险缴费流水（用于支出统计）
+CREATE TABLE IF NOT EXISTS insurance_payments (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  premium_id   INTEGER NOT NULL REFERENCES insurance_premiums(id) ON DELETE CASCADE,
+  person_id    INTEGER NOT NULL,
+  pay_date     TEXT NOT NULL,
+  amount_cents INTEGER,
+  note         TEXT,
+  created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ipay_premium ON insurance_payments(premium_id);
+CREATE INDEX IF NOT EXISTS idx_ipay_date ON insurance_payments(pay_date);
+
+-- 家庭提醒生成的日程事项：source_type = asset / vaccine / visit / insurance_premium
+CREATE INDEX IF NOT EXISTS idx_todo_family ON todos(source_type, source_id);
