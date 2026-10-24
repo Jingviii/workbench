@@ -664,7 +664,7 @@ CREATE INDEX IF NOT EXISTS idx_ipay_date ON insurance_payments(pay_date);
 -- 家庭提醒生成的日程事项：source_type = maintenance / vaccine / visit / insurance_premium
 CREATE INDEX IF NOT EXISTS idx_todo_family ON todos(source_type, source_id);
 
--- ========== 家庭模块·v35 重构（参照 home-center 的信息架构） ==========
+-- ========== 家庭模块·v35 重构 ==========
 -- 房屋 / 车辆 / 设备拆成独立表，养保、保修、记录、票据、服务商按资产类型+资产 id 关联
 
 CREATE TABLE IF NOT EXISTS properties (

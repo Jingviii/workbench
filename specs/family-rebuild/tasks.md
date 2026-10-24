@@ -57,5 +57,5 @@
 
 ## T8 收尾
 
-- 停掉原版 dev server（后台 job `job-d76ce020ac1c4fac931bef6406300073`）。
-- 经用户确认后清理 `home-center-main/node_modules`、`prisma/dev.db`、`uploads`。
+- 停掉外部参考项目的 dev server（后台 job `job-d76ce020ac1c4fac931bef6406300073`）。
+- 经用户确认后清理外部参考项目目录下的 `node_modules`、`prisma/dev.db`、`uploads`。
