@@ -286,7 +286,6 @@ test('分类校验：自定义分类不自动登记（一次性使用）', async
     method: 'POST', url: '/api/life-events', headers: H(cookie),
     payload: { title: '项目开标', event_date: dt.addDays(today, 3), category: '开标日', repeat_mode: 'none' },
   });
-  console.log('DEBUG create:', r.statusCode, JSON.stringify(r.json()));
 
   const cats = (await app.inject({ method: 'GET', url: '/api/life-categories', headers: H(cookie) })).json().items;
   assert.ok(!cats.some((c) => c.name === '开标日'), '自定义分类不应自动登记到字典');

@@ -208,7 +208,6 @@ const routes = async (app) => {
   // 新增
   app.post('/api/life-events', async (req, reply) => {
     const b = req.body || {};
-    if (process.env.DBG_LIFE) console.log('RECV body:', JSON.stringify(b));
     const err = validate(b);
     if (err) return reply.code(400).send({ error: err });
     const max = app.db.prepare(`SELECT COALESCE(MAX(sort_order),-1) m FROM life_events WHERE deleted_at IS NULL`).get().m;

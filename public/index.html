@@ -96,7 +96,6 @@
 
   <!-- 顶栏 -->
   <header class="topbar" role="banner">
-    <button id="menuBtn" class="icon-btn sidebar-toggle" aria-label="菜单"></button>
     <div class="brand">
       <span class="brand-mark" id="brandMark" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 32 32" fill="none"><path d="M9 23V11h3v9H20v2H9z" fill="currentColor"/></svg>
@@ -106,6 +105,14 @@
     <div class="search-wrap">
       <input id="globalSearch" class="search" type="search" placeholder="搜索项目 / 编号 / 生活…" autocomplete="off">
       <div id="searchResults" class="search-results" hidden></div>
+    </div>
+    <!-- 临期提醒：铃铛在前，点开看全部条目；右侧滚动条只做概览 -->
+    <button id="noticeBtn" class="icon-btn notice-btn" title="查看全部提醒" aria-label="查看全部提醒">
+      <span data-ic="bell"></span>
+      <span id="noticeCount" class="notice-count hidden">0</span>
+    </button>
+    <div id="noticeTicker" class="notice-ticker hidden" title="点击条目可直达对应页面">
+      <div class="ticker-viewport"><div class="ticker-track" id="tickerTrack"></div></div>
     </div>
     <!-- PC 顶栏：日期/农历 + 主题 + 明/暗 + 退出（视觉分组） -->
     <div class="topbar-actions">
@@ -139,7 +146,7 @@
         </div>
 
         <!-- 工作 -->
-        <div class="nav-group">
+        <div class="nav-group" data-nav-group="work">
           <div class="nav-group-title">工作</div>
           <a class="nav-item" href="#/projects" data-nav="projects">
             <span class="nav-ic" data-ic="projects"></span>
@@ -177,7 +184,7 @@
         </div>
 
         <!-- 生活（超级日历 / 健身 / 休闲娱乐） -->
-        <div class="nav-group">
+        <div class="nav-group" data-nav-group="life">
           <div class="nav-group-title">生活</div>
           <a class="nav-item" href="#/super-calendar" data-nav="super-calendar">
             <span class="nav-ic" data-ic="calendarHeart"></span>
@@ -193,8 +200,25 @@
           </a>
         </div>
 
-        <!-- 系统 -->
-        <div class="nav-group">
+        <!-- 家庭（仪表板 / 家居资产 / 健康记录，可在设置中关闭） -->
+        <div class="nav-group" data-nav-group="family" data-home-group="family">
+          <div class="nav-group-title">家庭</div>
+          <a class="nav-item" href="#/family" data-nav="family" data-nav-sub="dashboard">
+            <span class="nav-ic" data-ic="projects"></span>
+            <span class="nav-text"><span class="nav-title">仪表盘</span></span>
+          </a>
+          <a class="nav-item" href="#/family/assets" data-nav="family" data-nav-sub="home" data-home-mod="home">
+            <span class="nav-ic" data-ic="home"></span>
+            <span class="nav-text"><span class="nav-title">家居</span></span>
+          </a>
+          <a class="nav-item" href="#/health" data-nav="health" data-home-mod="health">
+            <span class="nav-ic" data-ic="heart"></span>
+            <span class="nav-text"><span class="nav-title">健康</span></span>
+          </a>
+        </div>
+
+        <!-- 系统：固定在底部，不参与排序 -->
+        <div class="nav-group" data-nav-anchor="1">
           <div class="nav-group-title">系统</div>
           <a class="nav-item nav-item-foot" href="#/settings" data-nav="settings">
             <span class="nav-ic" data-ic="settings"></span>
@@ -212,51 +236,6 @@
 
     <!-- 主内容区（外边距控制视觉分割） -->
     <main id="view" class="view" aria-live="polite"></main>
-  </div>
-
-  <!-- 移动端底部导航：分组大入口（首页 / 工作 / 生活 / 我的） -->
-  <nav class="bottom-tabs" aria-label="移动端导航">
-    <a href="#/home" data-nav="home"><span class="nav-ic" data-ic="home"></span><span>首页</span></a>
-    <button type="button" class="bottom-group" data-gnav="work"><span class="nav-ic" data-ic="work"></span><span>工作</span></button>
-    <button type="button" class="bottom-group" data-gnav="tool"><span class="nav-ic" data-ic="tools"></span><span>工具</span></button>
-    <button type="button" class="bottom-group" data-gnav="life"><span class="nav-ic" data-ic="heart"></span><span>生活</span></button>
-    <button type="button" class="bottom-group" data-gnav="me"><span class="nav-ic" data-ic="user"></span><span>我的</span></button>
-  </nav>
-
-  <!-- 手机端分组二级菜单（底栏上方滑出的网格） -->
-  <div class="mobile-menu" id="mobileMenu" hidden aria-label="模块菜单">
-    <div class="mobile-menu-panel" data-gpanel="work" hidden>
-      <div class="mobile-menu-title">工作</div>
-      <div class="mobile-menu-grid">
-        <a href="#/plan" data-nav="plan"><span class="nav-ic" data-ic="plan"></span><span>日程计划</span><small>今天要处理的事</small></a>
-        <a href="#/projects" data-nav="projects"><span class="nav-ic" data-ic="projects"></span><span>项目台账</span><small>项目与进度</small></a>
-        <a href="#/fees" data-nav="fees"><span class="nav-ic" data-ic="fees"></span><span>费用台账</span><small>应收与流水</small></a>
-      </div>
-    </div>
-    <div class="mobile-menu-panel" data-gpanel="tool" data-nav-group="tool" hidden>
-      <div class="mobile-menu-title">工具</div>
-      <div class="mobile-menu-list">
-        <a href="#/pomodoro" data-nav="pomodoro"><span class="nav-ic" data-ic="clock"></span><span>番茄钟</span><small>专注计时与统计</small></a>
-        <a href="#/tools" data-nav="tools"><span class="nav-ic" data-ic="tools"></span><span>快捷工具</span><small>换算 / 计算器</small></a>
-        <a href="#/notes" data-nav="notes"><span class="nav-ic" data-ic="notes"></span><span>知识库</span><small>Markdown 笔记</small></a>
-        <a href="#/passwords" data-nav="passwords"><span class="nav-ic" data-ic="passwords"></span><span>密码管理</span><small>账号密码集中管理</small></a>
-        <a href="#/links" data-nav="links"><span class="nav-ic" data-ic="links"></span><span>书签管理</span><small>网址收藏与导入</small></a>
-      </div>
-    </div>
-    <div class="mobile-menu-panel" data-gpanel="life" hidden>
-      <div class="mobile-menu-title">生活</div>
-      <div class="mobile-menu-grid">
-        <a href="#/super-calendar" data-nav="super-calendar"><span class="nav-ic" data-ic="calendarHeart"></span><span>超级日历</span><small>纪念日与倒数</small></a>
-        <a href="#/fitness" data-nav="fitness"><span class="nav-ic" data-ic="fitness"></span><span>健身计划</span><small>打卡与身体数据</small></a>
-        <a href="#/leisure" data-nav="leisure"><span class="nav-ic" data-ic="map"></span><span>休闲娱乐</span><small>出游与奖励</small></a>
-      </div>
-    </div>
-    <div class="mobile-menu-panel" data-gpanel="me" hidden>
-      <div class="mobile-menu-title">我的</div>
-      <div class="mobile-menu-grid">
-        <a href="#/settings" data-nav="settings"><span class="nav-ic" data-ic="settings"></span><span>设置与数据</span><small>主题 · 字典 · 备份</small></a>
-      </div>
-    </div>
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>

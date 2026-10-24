@@ -353,6 +353,59 @@ const routes = async (app) => {
     return { modules: config.load().toolModules };
   });
 
+  // ---------- 顶部提醒通知条 ----------
+  app.get('/api/settings/notify', async () => {
+    return { notify: { ticker: true, ...(config.load().notify || {}) } };
+  });
+
+  app.put('/api/settings/notify', async (req, reply) => {
+    const body = req.body || {};
+    const cur = { ticker: true, ...(config.load().notify || {}) };
+    if (typeof body.ticker === 'boolean') cur.ticker = body.ticker;
+    config.save({ notify: cur });
+    return { notify: cur };
+  });
+
+  // ---------- 家庭模块开关（总开关 + 家居 / 健康子开关） ----------
+  const HOME_DEFAULT = { enabled: true, home: true, health: false };
+  app.get('/api/settings/home-modules', async () => {
+    return { modules: { ...HOME_DEFAULT, ...(config.load().homeModules || {}) } };
+  });
+
+  app.put('/api/settings/home-modules', async (req, reply) => {
+    const body = req.body || {};
+    const cur = { ...HOME_DEFAULT, ...(config.load().homeModules || {}) };
+    const patch = {};
+    ['enabled', 'home', 'health'].forEach((k) => {
+      if (typeof body[k] === 'boolean') patch[k] = body[k];
+    });
+    config.save({ homeModules: { ...cur, ...patch } });
+    return { modules: { ...HOME_DEFAULT, ...(config.load().homeModules || {}) } };
+  });
+
+  // ---------- 左侧导航分组排序（工作 / 工具 / 生活 / 家庭） ----------
+  const NAV_KEYS = ['work', 'tool', 'life', 'family'];
+  const navOrderOf = () => {
+    const saved = config.load().navOrder;
+    const order = Array.isArray(saved) ? saved.filter((k) => NAV_KEYS.includes(k)) : [];
+    // 补上缺失的分组并按默认顺序兜底，保证永远返回完整的 4 项
+    NAV_KEYS.forEach((k) => { if (!order.includes(k)) order.push(k); });
+    return order;
+  };
+  app.get('/api/settings/nav-order', async () => ({ order: navOrderOf() }));
+  app.put('/api/settings/nav-order', async (req, reply) => {
+    const body = req.body || {};
+    const input = Array.isArray(body.order) ? body.order : null;
+    if (!input) return reply.code(400).send({ error: '缺少排序数组' });
+    const order = input.filter((k) => NAV_KEYS.includes(k));
+    // 必须且只能包含 4 个分组，避免排序数据残缺导致导航项丢失
+    if (order.length !== NAV_KEYS.length || new Set(order).size !== NAV_KEYS.length) {
+      return reply.code(400).send({ error: '排序需包含工作 / 工具 / 生活 / 家庭各一次' });
+    }
+    config.save({ navOrder: order });
+    return { order };
+  });
+
   // ---------- 安全设置（登录失败锁定开关） ----------
   app.get('/api/settings/security', async () => {
     return { securityLock: config.load().securityLock !== false };

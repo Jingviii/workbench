@@ -325,12 +325,12 @@ function renderList(container) {
         <div class="pj-name" data-opendetail="${p.id}">${esc(p.name)}</div>
         <div class="pj-meta">${esc(dash(p.code))}${p.is_lead ? '<span class="badge blue">主办</span>' : ''}${p.missing_docs > 0 ? `<span class="badge red">缺件 ${p.missing_docs}</span>` : ''}</div>
       </td>
-      <td class="col-ctr nw" data-label="类型"><span class="badge" style="background:var(--bg-2);color:var(--text-2)">${esc(dash(p.project_type))}</span></td>
-      <td data-label="来源">${esc(dash(p.source_category))}${p.source ? (p.source_category ? '·' : '') + esc(p.source) : ''}</td>
-      <td class="col-ctr" data-label="当前阶段"><span class="badge ${p.current_stage_status === '已完成' ? 'green' : (p.current_stage_status === '进行中' ? 'blue' : '')}">${esc(dash(p.current_stage_name))}</span></td>
-      <td class="nw" data-label="应完成">${deadlineHtml(p)}</td>
-      <td class="num" data-label="造价（元）">${amountHtml(p)}</td>
-      <td class="col-ctr nw" data-label="状态">${statusBadge(p)}
+      <td class="col-ctr nw"><span class="badge" style="background:var(--bg-2);color:var(--text-2)">${esc(dash(p.project_type))}</span></td>
+      <td>${esc(dash(p.source_category))}${p.source ? (p.source_category ? '·' : '') + esc(p.source) : ''}</td>
+      <td class="col-ctr"><span class="badge ${p.current_stage_status === '已完成' ? 'green' : (p.current_stage_status === '进行中' ? 'blue' : '')}">${esc(dash(p.current_stage_name))}</span></td>
+      <td class="nw">${deadlineHtml(p)}</td>
+      <td class="num">${amountHtml(p)}</td>
+      <td class="col-ctr nw">${statusBadge(p)}
         ${p.is_bad_debt ? '<br><span class="badge gray" style="margin-top:3px">坏账</span>' : ''}</td>
       <td style="text-align:right"><button class="btn btn-sm" data-opendetail="${p.id}">详情</button></td>
     </tr>`;

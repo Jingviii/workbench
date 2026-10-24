@@ -131,6 +131,20 @@ const routes = async (app) => {
       push('生活', '奖励', hit, '#/leisure');
     }
 
+    // ---------- 家庭：资产 / 保质期 / 健康 ----------
+    for (const r of app.db.prepare(`SELECT * FROM assets WHERE archived=0 AND (name LIKE ? OR location LIKE ? OR note LIKE ?) LIMIT 10`).all(like, like, like)) {
+      const hit = [r.name, r.location, r.note].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.name;
+      push('生活', `家居资产 · ${r.name}`, hit, `#/family/asset/${r.id}`);
+    }
+    for (const r of app.db.prepare(`SELECT * FROM asset_expiry WHERE (name LIKE ? OR location LIKE ? OR note LIKE ? OR category LIKE ?) LIMIT 10`).all(like, like, like, like)) {
+      const hit = [r.name, r.location, r.note, r.category].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.name;
+      push('生活', `保质期 · ${r.expire_date}`, hit, '#/family/expiry');
+    }
+    for (const r of app.db.prepare(`SELECT * FROM health_people WHERE (name LIKE ? OR relation LIKE ? OR note LIKE ? OR blood_type LIKE ?) LIMIT 10`).all(like, like, like, like)) {
+      const hit = [r.name, r.relation, r.note, r.blood_type].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.name;
+      push('生活', `健康成员 · ${r.name}`, hit, `#/health/person/${r.id}/overview`);
+    }
+
     // 工作类排在生活类前面
     out.sort((a, b) => (a.group === b.group ? 0 : (a.group === '工作' ? -1 : 1)));
     return { q, results: out.slice(0, 60) };

@@ -257,8 +257,6 @@
 .sch-view .btn-new:hover{background:var(--pine-deep)}
 .sch-view .btn-new:active{transform:scale(.97)}
 .sch-view .btn-new svg{width:15px;height:15px}
-@media (max-width:900px){.sch-view .today-body{grid-template-columns:1fr}.sch-view .today-side{flex-direction:row;flex-wrap:wrap}.sch-view .today-side .side-card{flex:1 1 calc(50% - 8px)}}
-@media (max-width:640px){.sch-view .panel{padding:20px 16px}.sch-view .tl-body{--tc:52px;--ax:18px;--gap:6px}.sch-view .item-row{grid-template-columns:44px auto minmax(0,1fr) auto auto}.sch-view .item-place{display:none}.sch-view .chips{width:100%}.sch-view .search-box{min-width:100%}.sch-view .today-side .side-card{flex:1 1 100%}.sch-view .arch-rate{max-width:none}}
 
 /* ---------------------------------------------------------------------------
    番茄钟（.pomo-page）
@@ -431,16 +429,6 @@
 
   /* 任务编辑弹窗已改用公共 components/modal.js，此处不再需要自建弹窗样式 */
 
-  @media (max-width: 860px) {
-    .pomo-main { grid-template-columns: 1fr; }
-    .pomo-stats-grid { grid-template-columns: repeat(2, 1fr); }
-    .pomo-chart-row { grid-template-columns: 1fr; }
-  }
-  @media (max-width: 500px) {
-    .pomo-stats-grid { grid-template-columns: 1fr 1fr; }
-    .pomo-big-ring { width: 180px; height: 180px; }
-    .pomo-big-time { font-size: 34px; }
-  }
 
 /* ---------------------------------------------------------------------------
    快捷工具（.tools-grid）
@@ -608,17 +596,6 @@
   .zj-clear:hover{background:var(--primary);border-color:var(--primary);color:#fff}
   .metal-empty{padding:16px;text-align:center;color:var(--text-3)}
 
-  @media(max-width:900px){
-    .tools-grid{grid-template-columns:1fr}
-    .tools-grid > .card:nth-child(n){grid-column:1;grid-row:auto}
-    /* 移动端单列：按显示顺序重排（电缆→造价→冷媒→五金） */
-    .tools-grid > .card:nth-child(4){order:7}
-    .tools-grid > .card:nth-child(5){order:5}
-    .tools-grid > .card:nth-child(6){order:4}
-    .tools-grid > .card:nth-child(7){order:6}
-    .cab-cols{grid-template-columns:1fr}
-    .mc-grid{grid-template-columns:1fr}
-  }
 
 /* ---------------------------------------------------------------------------
    健身计划（.lif-fit-layout）
@@ -708,8 +685,6 @@
 .lif-hist-item:hover .h-ops{opacity:1}
 .lif-fold-btn{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--text-3);padding:5px 10px;border-radius:8px;cursor:pointer}
 .lif-fold-btn:hover{color:var(--primary);background:var(--primary-soft)}
-@media(max-width:1080px){.lif-fit-layout{grid-template-columns:1fr}}
-@media(max-width:860px){.lif-stat-row{grid-template-columns:repeat(2,1fr)}.lif-metrics-grid{grid-template-columns:repeat(2,1fr)}}
 
 /* ---------------------------------------------------------------------------
    超级日历（.lif-cal-layout）
@@ -780,8 +755,6 @@
 .lif-archive-head h3{font-size:15.5px;font-weight:800;display:flex;align-items:center;gap:8px;margin:0}
 .lif-archive-head .lif-ah-sub{font-size:11.5px;color:var(--text-3);font-weight:600}
 .lif-archive-body{padding:4px 6px 8px}
-@media(max-width:1080px){.lif-cal-layout{grid-template-columns:1fr}}
-@media(max-width:860px){.lif-stat-row{grid-template-columns:repeat(2,1fr)}}
 
 /* ---------------------------------------------------------------------------
    休闲娱乐（.lif-leis-layout）
@@ -840,8 +813,6 @@
 .lif-filter-chip.on{background:var(--text);border-color:var(--text);color:var(--card)}
 .lif-fold-btn{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--text-3);padding:5px 10px;border-radius:8px;cursor:pointer}
 .lif-fold-btn:hover{color:var(--primary);background:var(--primary-soft)}
-@media(max-width:1080px){.lif-leis-layout{grid-template-columns:1fr}}
-@media(max-width:860px){.lif-stat-row{grid-template-columns:repeat(2,1fr)}}
 
 /* ---------------------------------------------------------------------------
    个人知识库 / 密码管理 / 书签管理（共享结构 + 各模块细化）
@@ -946,7 +917,6 @@
 .md-todo-box.done{background:var(--primary);color:#fff}
 .md-todo-text.done{text-decoration:line-through;color:var(--text-3)}
 
-@media(max-width:900px){.kb-layout{grid-template-columns:1fr}.kb-side{position:static;max-height:none}}
 
 /* ---------------------------------------------------------------------------
    密码管理（.pw-*）
@@ -988,7 +958,6 @@
 .pw-form label{font-size:13px;font-weight:600}
 .pw-form .pw-acc-row{display:flex;gap:8px;margin-bottom:8px;border:none;padding:0}
 .pw-form .pw-acc-label{width:auto}
-@media(max-width:900px){.kb-layout{grid-template-columns:1fr}}
 
 /* ---------------------------------------------------------------------------
    书签管理（.link-*）
@@ -1033,7 +1002,6 @@
 .link-row:hover .link-actions{opacity:1}
 .link-form{display:flex;flex-direction:column;gap:10px}
 .link-form label{font-size:13px;font-weight:600}
-@media(max-width:900px){.link-layout{grid-template-columns:1fr}.link-folders-col{position:static;max-height:none;flex-direction:row;flex-wrap:wrap}.link-actions{opacity:1}}
 
 /* =========================================================================
    冲突消解区（必须放在最后）

@@ -24,6 +24,25 @@ export function parseHash(hash) {
     for (const [k, v] of new URLSearchParams(query)) params[k] = v;
   }
 
+  // 家庭·家居：#/family、#/family/assets|maintenance|warranty|spend、#/family/asset/:id
+  if (seg[0] === 'family') {
+    if (seg[1] === 'asset' && seg[2]) {
+      params.id = Number(seg[2]);
+      return { name: 'family', params };
+    }
+    if (seg[1]) params.tab = seg[1];
+    return { name: 'family', params };
+  }
+
+  // 家庭·健康：#/health、#/health/person/:id/:tab
+  if (seg[0] === 'health') {
+    if (seg[1] === 'person' && seg[2]) {
+      params.personId = Number(seg[2]);
+      params.tab = seg[3] || 'overview';
+    }
+    return { name: 'health', params };
+  }
+
   // 项目详情
   if (seg[0] === 'projects' && seg[1]) {
     params.id = Number(seg[1]);
