@@ -66,7 +66,7 @@ for (const s of SPECS) {
       continue;
     }
     total++;
-    cssParts.push(`@font-face{font-family:'${fam}';font-style:${style};font-weight:${weight};unicode-range:${ur};src:url(/fonts/${name}) format('woff2');}`);
+    cssParts.push(`@font-face{font-display:swap;font-family:'${fam}';font-style:${style};font-weight:${weight};unicode-range:${ur};src:url(/fonts/${name}) format('woff2');}`);
   }
   console.log(`[ok] ${s.family} w${wl}: ${idx} blocks`);
 }

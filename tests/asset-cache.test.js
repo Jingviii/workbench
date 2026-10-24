@@ -129,3 +129,21 @@ test('静态缓存：不同文件的 ETag 互不相同', async () => {
     assert.notStrictEqual(a.headers.etag, b.headers.etag, '两个不同文件不应共用同一 ETag');
   } finally { await app.close(); }
 });
+
+// ---------- 字体加载：@font-face 必须声明 font-display ----------
+//
+// 背景：fonts.css 由 scripts/fonts-download.cjs 生成，原模板丢掉了 Google Fonts
+// 返回的 display=swap，导致 961 个 @font-face 全部用默认 auto（≈block）：
+// 字体没下完之前文字不显示，远程/弱网打开会出现短暂空白。
+
+test('静态资源：本地字体的每个 @font-face 都声明 font-display', () => {
+  const css = fs.readFileSync(path.join(PUBLIC_DIR, 'fonts', 'fonts.css'), 'utf8');
+  const faces = (css.match(/@font-face\s*\{/g) || []).length;
+  const withDisplay = (css.match(/font-display\s*:\s*(swap|fallback|optional|block)/g) || []).length;
+  assert.ok(faces > 0, 'fonts.css 应包含 @font-face');
+  assert.strictEqual(withDisplay, faces, `每个 @font-face 都应声明 font-display，实际 ${withDisplay}/${faces}`);
+
+  // 生成脚本模板也要带上，否则重新生成时会被覆盖回旧行为
+  const gen = fs.readFileSync(path.join(ROOT, 'scripts', 'fonts-download.cjs'), 'utf8');
+  assert.match(gen, /font-display:swap/, 'fonts-download.cjs 的生成模板必须包含 font-display:swap');
+});

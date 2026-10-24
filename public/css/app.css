@@ -1923,11 +1923,20 @@ html[data-mode="dark"] .datepicker-pop .dp-cell.dp-selected { color: #fff; }
 .wk-view .table tbody tr:last-child td { border-bottom: none; }
 .wk-view .table tbody tr:hover td { background: var(--card-hover); }
 .wk-view .col-ctr, .wk-view th.col-ctr, .wk-view td.col-ctr { text-align: center; }
-/* 虚拟滚动表格：固定行高与 JS 的 VIRT_ROW_H(=56) 一致，占位行不占视觉高度、无边框 */
-.wk-view .table-projects.virtual tbody tr { height: 56px; }
-.wk-view .table-projects.virtual tbody tr.vpad { border: 0; padding: 0; font-size: 0; line-height: 0; }
-.wk-view .table-projects.virtual tbody tr.vpad td { border: 0; padding: 0; height: 0; line-height: 0; }
-.wk-view .table-projects.virtual tbody td { overflow: hidden; white-space: nowrap; }
+/* 台账表格：列宽固定，项目名可换行，行高随内容自适应（不再锁死 56px） */
+/* 不设 min-width：表格始终吃满容器宽度，不会因为固定列宽之和超出而出现横向滚动条 */
+.wk-view .table-projects { table-layout: fixed; width: 100%; }
+.wk-view .table-projects td { overflow-wrap: anywhere; overflow: hidden; }
+.wk-view .table-projects td.nw { white-space: nowrap; overflow-wrap: normal; }
+/* 长类型/阶段名允许在徽标内换行，避免 nowrap 撑破单元格把表格撑宽 */
+.wk-view .table-projects .badge { max-width: 100%; white-space: normal; text-align: center; line-height: 1.35; }
+.wk-view .table-projects .pj-name { font-weight: 600; color: var(--text); cursor: pointer; word-break: break-word; line-height: 1.45; }
+.wk-view .table-projects .pj-name:hover { color: var(--primary); }
+.wk-view .table-projects .pj-meta { font-size: 11px; color: var(--text-3); margin-top: 3px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.wk-view .table-projects .pj-meta .badge { max-width: none; white-space: nowrap; }
+/* 应完成：日期与超期徽标上下两行 */
+.wk-view .table-projects .dl-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; line-height: 1.3; }
+.wk-view .table-projects .dl-cell .badge { max-width: none; white-space: nowrap; }
 
 /* 造价金额：标签固定列宽，数字右对齐，保证各行编制/审定标签在同一位置 */
 .wk-view .amt-two { display: grid; grid-template-columns: 30px 1fr; gap: 2px 6px; line-height: 1.25; }
