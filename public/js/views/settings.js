@@ -791,17 +791,19 @@ function renderRules(el) {
   }).catch(() => { /* 拉取失败时保持默认（全部开启）展示 */ });
 }
 
-// ---------- 模块：工具 + 家庭开关合并，外加导航排序 ----------
+// ---------- 模块：工具 / 生活 / 家庭开关合并，外加导航排序 ----------
 function renderModules(el) {
   const htmlTools = captureHTML(renderToolModules);
+  const htmlLife = captureHTML(renderLifeModules);
   const htmlFamily = captureHTML(renderFamilyModules);
   const htmlNav = captureHTML(renderNavOrder);
   el.innerHTML = `
-    <div class="section-title"><h2>模块开关</h2><span class="subtitle">工具与家庭各模块是否出现在左侧导航</span></div>
-    <section class="__slot" data-slot="tools">${htmlTools}</section>
-    <section class="__slot" data-slot="family">${htmlFamily}</section>
-    <div class="section-title" style="margin-top:24px"><h2>导航排序</h2><span class="subtitle">工作 / 工具 / 生活 / 家庭四个分组的位置</span></div>
+    <div class="section-title"><h2>导航排序</h2><span class="subtitle">工作 / 工具 / 生活 / 家庭四个分组的位置</span></div>
     <section class="__slot" data-slot="nav">${htmlNav}</section>
+    <div class="section-title" style="margin-top:24px"><h2>模块开关</h2><span class="subtitle">各模块是否出现在左侧导航，开关行右侧可调整子项顺序</span></div>
+    <section class="__slot" data-slot="tools">${htmlTools}</section>
+    <section class="__slot" data-slot="life">${htmlLife}</section>
+    <section class="__slot" data-slot="family">${htmlFamily}</section>
   `;
   if (!isDomNode(el) || !el.querySelector) return;
   const slot = (name) => {
@@ -809,16 +811,71 @@ function renderModules(el) {
     return n && isDomNode(n) ? n : null;
   };
   const st = slot('tools'); if (st) renderToolModules(st);
+  const sl = slot('life'); if (sl) renderLifeModules(sl);
   const sf = slot('family'); if (sf) renderFamilyModules(sf);
   const sn = slot('nav'); if (sn) renderNavOrder(sn);
+
+  bindItemMove(el);
+}
+
+// 子项上下移动（按钮直接放在各模块开关行里）
+function bindItemMove(el) {
+  if (!el || !el.querySelectorAll) return;
+  const saveItems = async (g, next) => {
+    const all = {};
+    Object.keys(NAV_ITEM_DEFS).forEach((key) => { all[key] = itemOrderOf(key); });
+    all[g] = next;
+    try {
+      const r = await api('/api/settings/nav-items', { method: 'PUT', body: { items: all } });
+      state.navItems = r.items || all;
+      window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
+      renderModules(el);
+    } catch (e) { err(e.message); }
+  };
+  const moveItem = (g, key, delta) => {
+    if (g === 'family' && key === 'family-dashboard') return;   // 仪表盘固定在最前
+    const cur = itemOrderOf(g);
+    const i = cur.indexOf(key);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= cur.length) return;
+    if (g === 'family' && j === 0) return;
+    [cur[i], cur[j]] = [cur[j], cur[i]];
+    saveItems(g, cur);
+  };
+  el.querySelectorAll('[data-item-up]').forEach((b) => b.addEventListener('click', (e) => {
+    e.preventDefault();
+    const [g, k] = b.dataset.itemUp.split('|');
+    moveItem(g, k, -1);
+  }));
+  el.querySelectorAll('[data-item-down]').forEach((b) => b.addEventListener('click', (e) => {
+    e.preventDefault();
+    const [g, k] = b.dataset.itemDown.split('|');
+    moveItem(g, k, 1);
+  }));
 }
 
 const NAV_GROUP_DEFS = [
   ['work', '工作', '项目台账 · 费用台账'],
   ['tool', '工具', '番茄钟 · 快捷工具 · 知识库 · 密码 · 书签'],
   ['life', '生活', '超级日历 · 健身 · 休闲娱乐'],
-  ['family', '家庭', '仪表盘 · 家居 · 健康'],
+  ['family', '家庭', '仪表盘 · 家居 · 支出 · 健康'],
 ];
+
+const NAV_ITEM_DEFS = {
+  day: [['home', '首页总览'], ['plan', '日程计划']],
+  work: [['projects', '项目台账'], ['fees', '费用台账']],
+  tool: [['pomodoro', '番茄钟'], ['tools', '快捷工具'], ['notes', '个人知识库'], ['passwords', '密码管理'], ['links', '书签管理']],
+  life: [['super-calendar', '超级日历'], ['fitness', '健身计划'], ['leisure', '休闲娱乐']],
+  family: [['family-dashboard', '仪表盘'], ['family-home', '家居'], ['family-spend', '支出'], ['health', '健康']],
+};
+
+function itemOrderOf(g) {
+  const known = NAV_ITEM_DEFS[g].map((x) => x[0]);
+  const saved = (state.navItems || {})[g];
+  const arr = Array.isArray(saved) ? saved.filter((k) => known.includes(k)) : [];
+  known.forEach((k) => { if (!arr.includes(k)) arr.push(k); });
+  return arr;
+}
 
 function renderNavOrder(el) {
   const order = Array.isArray(state.navOrder) && state.navOrder.length
@@ -873,21 +930,25 @@ const TOOL_MODULE_DEFS = [
 function renderToolModules(el) {
   // 用 state.toolModules 渲染初始状态，避免先开后关的闪烁动画
   const tm = state.toolModules || {};
+  const order = itemOrderOf('tool');
+  const def = (k) => TOOL_MODULE_DEFS.find((x) => x[0] === k) || [k, k, ''];
   el.innerHTML = `
     <div class="card">
       <div class="card-head"><h2>工具分类模块</h2></div>
-      <div style="color:var(--text-2);font-size:var(--fs-sm);margin-bottom:4px">
-        关闭后对应模块从导航栏移除（仍可通过地址栏直接访问）；全部关闭时整个「工具」分组隐藏。切换即时生效。
-      </div>
-      ${TOOL_MODULE_DEFS.map(([key, label, desc]) => `
-        <label class="switch" style="display:flex;justify-content:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid var(--border-hair)">
-          <input type="checkbox" data-tool="${key}" ${tm[key] !== false ? 'checked' : ''}>
-          <span class="slider"></span>
-          <span style="flex:1;min-width:0">
-            <span style="display:block;font-weight:600;font-size:var(--fs-base);color:var(--text);line-height:1.6">${label}</span>
-            <span style="font-size:var(--fs-sm);color:var(--text-2);margin-top:4px;line-height:1.6">${desc}</span>
-          </span>
-        </label>`).join('')}
+      <div class="card-hint">关闭后对应模块从导航栏移除（仍可通过地址栏直接访问）；全部关闭时整个「工具」分组隐藏。右侧箭头调整子项顺序。</div>
+      ${order.map((k, i) => `
+        <div class="mod-row">
+          <label class="switch mod-switch">
+            <input type="checkbox" data-tool="${k}" ${tm[k] !== false ? 'checked' : ''}>
+            <span class="slider"></span>
+            <span class="mod-main">
+              <span class="mod-name">${def(k)[1]}</span>
+              <span class="mod-desc">${def(k)[2]}</span>
+            </span>
+          </label>
+          <button class="icon-btn" data-item-up="tool|${k}" title="上移" ${i === 0 ? 'disabled' : ''}>${icon('chevU', { size: 14 })}</button>
+          <button class="icon-btn" data-item-down="tool|${k}" title="下移" ${i === order.length - 1 ? 'disabled' : ''}>${icon('chevD', { size: 14 })}</button>
+        </div>`).join('')}
     </div>`;
   if (!isDomNode(el) || !el.querySelector) return;
   const inputs = el.querySelectorAll('[data-tool]');
@@ -914,37 +975,101 @@ function renderToolModules(el) {
   }).catch(() => { /* 拉取失败时保持 state 中的值 */ });
 }
 
-// ---------- 家庭模块开关（总开关 + 家居 / 健康） ----------
-const HOME_MODULE_DEFS = [
-  ['home',   '家居资产', '房屋 · 车辆 · 设备的保养、保修与支出'],
-  ['health', '健康记录', '家庭成员的就诊、用药、疫苗与保险'],
+// ---------- 生活模块开关（超级日历 / 健身 / 休闲娱乐） ----------
+const LIFE_MODULE_DEFS = [
+  ['super-calendar', '超级日历', '日程 · 分类标记 · 一次性分类'],
+  ['fitness',        '健身计划', '训练安排与打卡'],
+  ['leisure',        '休闲娱乐', '出游计划与兴趣记录'],
 ];
 
+function renderLifeModules(el) {
+  const lm = { 'super-calendar': true, fitness: true, leisure: true, ...(state.lifeModules || {}) };
+  const order = itemOrderOf('life');
+  const def = (k) => LIFE_MODULE_DEFS.find((x) => x[0] === k) || [k, k, ''];
+  el.innerHTML = `
+    <div class="card">
+      <div class="card-head"><h2>生活模块</h2></div>
+      <div class="card-hint">关闭后对应模块从导航栏移除（仍可通过地址栏直接访问）；全部关闭时整个「生活」分组隐藏。右侧箭头调整子项顺序。</div>
+      ${order.map((k, i) => `
+        <div class="mod-row">
+          <label class="switch mod-switch">
+            <input type="checkbox" data-life="${k}" ${lm[k] !== false ? 'checked' : ''}>
+            <span class="slider"></span>
+            <span class="mod-main">
+              <span class="mod-name">${def(k)[1]}</span>
+              <span class="mod-desc">${def(k)[2]}</span>
+            </span>
+          </label>
+          <button class="icon-btn" data-item-up="life|${k}" title="上移" ${i === 0 ? 'disabled' : ''}>${icon('chevU', { size: 14 })}</button>
+          <button class="icon-btn" data-item-down="life|${k}" title="下移" ${i === order.length - 1 ? 'disabled' : ''}>${icon('chevD', { size: 14 })}</button>
+        </div>`).join('')}
+    </div>`;
+  if (!isDomNode(el) || !el.querySelector) return;
+  el.querySelectorAll('[data-life]').forEach((inp) => inp.addEventListener('change', async () => {
+    try {
+      const r = await api('/api/settings/life-modules', { method: 'PUT', body: { [inp.dataset.life]: inp.checked } });
+      state.lifeModules = r.modules || {};
+      window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
+    } catch (e) { err(e.message); inp.checked = !inp.checked; }
+  }));
+}
+
+// ---------- 家庭模块开关（总开关 + 仪表盘 / 家居 / 支出 / 健康） ----------
+const FAMILY_ITEM_DESC = {
+  'family-dashboard': '家庭总览 · 保养 / 保修 / 保质期提醒',
+  'family-home': '房屋 · 车辆 · 设备 · 用品 · 家政服务的保养、保修与记录',
+  'family-spend': '资产购置、保养维修、医疗、保险合并统计',
+  health: '家人、宠物的就诊、用药、疫苗与保险',
+};
+
 function renderFamilyModules(el) {
-  const hm = { enabled: true, home: true, health: false, ...(state.homeModules || {}) };
+  const hm = { enabled: true, home: true, health: false, spend: true, ...(state.homeModules || {}) };
+  const order = ['family-dashboard', ...itemOrderOf('family').filter((k) => k !== 'family-dashboard')];
+  const labelOf = (k) => ({
+    'family-dashboard': '仪表盘', 'family-home': '家居', 'family-spend': '支出', health: '健康',
+  })[k] || k;
+  // 导航项 key 与 homeModules 字段名不一致，开关要按模块字段存
+  const HOME_KEY = { 'family-home': 'home', 'family-spend': 'spend', health: 'health' };
+  // 仪表盘固定在最前，不参与开关和排序；其余子项都能单独开关、上下移动
+  const LOCKED = new Set(['family-dashboard']);
   el.innerHTML = `
     <div class="card">
       <div class="card-head"><h2>家庭模块</h2></div>
-      <div style="color:var(--text-2);font-size:var(--fs-sm);margin-bottom:4px">
-        总开关关闭后整个「家庭」分组从导航栏移除（仍可通过地址栏直接访问）。「仪表板」只跟总开关走；下面两个子开关分别控制「家居」和「健康」入口。切换即时生效。
-      </div>
-      <label class="switch" style="display:flex;justify-content:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid var(--border-hair)">
-        <input type="checkbox" data-home="enabled" ${hm.enabled !== false ? 'checked' : ''}>
-        <span class="slider"></span>
-        <span style="flex:1;min-width:0">
-          <span style="display:block;font-weight:600;font-size:var(--fs-base);color:var(--text);line-height:1.6">启用家庭模块</span>
-          <span style="font-size:var(--fs-sm);color:var(--text-2);margin-top:4px;line-height:1.6">关闭后「家庭」分组整体隐藏</span>
-        </span>
-      </label>
-      ${HOME_MODULE_DEFS.map(([key, label, desc]) => `
-        <label class="switch" style="display:flex;justify-content:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid var(--border-hair)">
-          <input type="checkbox" data-home="${key}" ${hm[key] !== false ? 'checked' : ''} ${hm.enabled !== false ? '' : 'disabled'}>
+      <div class="card-hint">总开关关闭后整个「家庭」分组从导航栏移除（仍可通过地址栏直接访问）。「仪表盘」固定在最前、不可移动；「家居 / 支出 / 健康」可单独开关，右侧箭头调整顺序。</div>
+      <div class="mod-row">
+        <label class="switch mod-switch">
+          <input type="checkbox" data-home="enabled" ${hm.enabled !== false ? 'checked' : ''}>
           <span class="slider"></span>
-          <span style="flex:1;min-width:0">
-            <span style="display:block;font-weight:600;font-size:var(--fs-base);color:var(--text);line-height:1.6">${label}</span>
-            <span style="font-size:var(--fs-sm);color:var(--text-2);margin-top:4px;line-height:1.6">${desc}</span>
+          <span class="mod-main">
+            <span class="mod-name">启用家庭模块</span>
+            <span class="mod-desc">关闭后「家庭」分组整体隐藏</span>
           </span>
-        </label>`).join('')}
+        </label>
+      </div>
+      ${order.map((k, i) => {
+        const arrows = `
+          <button class="icon-btn" data-item-up="family|${k}" title="上移" ${i === 0 ? 'disabled' : ''}>${icon('chevU', { size: 14 })}</button>
+          <button class="icon-btn" data-item-down="family|${k}" title="下移" ${i === order.length - 1 ? 'disabled' : ''}>${icon('chevD', { size: 14 })}</button>`;
+        if (LOCKED.has(k)) {
+          return `<div class="mod-row">
+            <span class="mod-main">
+              <span class="mod-name">${labelOf(k)} <span class="mod-tag">固定</span></span>
+              <span class="mod-desc">${FAMILY_ITEM_DESC[k] || ''}</span>
+            </span>
+          </div>`;
+        }
+        const modKey = HOME_KEY[k] || k;
+        return `<div class="mod-row">
+          <label class="switch mod-switch">
+            <input type="checkbox" data-home="${modKey}" ${hm[modKey] !== false ? 'checked' : ''} ${hm.enabled !== false ? '' : 'disabled'}>
+            <span class="slider"></span>
+            <span class="mod-main">
+              <span class="mod-name">${labelOf(k)}</span>
+              <span class="mod-desc">${FAMILY_ITEM_DESC[k] || ''}</span>
+            </span>
+          </label>${arrows}
+        </div>`;
+      }).join('')}
     </div>`;
   if (!isDomNode(el) || !el.querySelector) return;
 

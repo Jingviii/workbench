@@ -133,13 +133,13 @@
     <aside class="sidebar" id="sidebar" aria-label="主导航">
       <nav class="sidebar-section sidebar-nav">
         <!-- 日常 -->
-        <div class="nav-group">
+        <div class="nav-group" data-nav-group="day">
           <div class="nav-group-title">日常</div>
-          <a class="nav-item" href="#/home" data-nav="home">
+          <a class="nav-item" href="#/home" data-nav="home" data-nav-key="home">
             <span class="nav-ic" data-ic="home"></span>
             <span class="nav-text"><span class="nav-title">首页总览</span></span>
           </a>
-          <a class="nav-item" href="#/plan" data-nav="plan">
+          <a class="nav-item" href="#/plan" data-nav="plan" data-nav-key="plan">
             <span class="nav-ic" data-ic="plan"></span>
             <span class="nav-text"><span class="nav-title">日程计划</span></span>
           </a>
@@ -148,11 +148,11 @@
         <!-- 工作 -->
         <div class="nav-group" data-nav-group="work">
           <div class="nav-group-title">工作</div>
-          <a class="nav-item" href="#/projects" data-nav="projects">
+          <a class="nav-item" href="#/projects" data-nav="projects" data-nav-key="projects">
             <span class="nav-ic" data-ic="projects"></span>
             <span class="nav-text"><span class="nav-title">项目台账</span></span>
           </a>
-          <a class="nav-item" href="#/fees" data-nav="fees">
+          <a class="nav-item" href="#/fees" data-nav="fees" data-nav-key="fees">
             <span class="nav-ic" data-ic="fees"></span>
             <span class="nav-text"><span class="nav-title">费用台账</span></span>
           </a>
@@ -161,23 +161,23 @@
         <!-- 工具 -->
         <div class="nav-group" data-nav-group="tool">
           <div class="nav-group-title">工具</div>
-          <a class="nav-item" href="#/pomodoro" data-nav="pomodoro">
+          <a class="nav-item" href="#/pomodoro" data-nav="pomodoro" data-nav-key="pomodoro">
             <span class="nav-ic" data-ic="clock"></span>
             <span class="nav-text"><span class="nav-title">番茄钟</span></span>
           </a>
-          <a class="nav-item" href="#/tools" data-nav="tools">
+          <a class="nav-item" href="#/tools" data-nav="tools" data-nav-key="tools">
             <span class="nav-ic" data-ic="tools"></span>
             <span class="nav-text"><span class="nav-title">快捷工具</span></span>
           </a>
-          <a class="nav-item" href="#/notes" data-nav="notes">
+          <a class="nav-item" href="#/notes" data-nav="notes" data-nav-key="notes">
             <span class="nav-ic" data-ic="notes"></span>
             <span class="nav-text"><span class="nav-title">个人知识库</span></span>
           </a>
-          <a class="nav-item" href="#/passwords" data-nav="passwords">
+          <a class="nav-item" href="#/passwords" data-nav="passwords" data-nav-key="passwords">
             <span class="nav-ic" data-ic="passwords"></span>
             <span class="nav-text"><span class="nav-title">密码管理</span></span>
           </a>
-          <a class="nav-item" href="#/links" data-nav="links">
+          <a class="nav-item" href="#/links" data-nav="links" data-nav-key="links">
             <span class="nav-ic" data-ic="links"></span>
             <span class="nav-text"><span class="nav-title">书签管理</span></span>
           </a>
@@ -186,15 +186,15 @@
         <!-- 生活（超级日历 / 健身 / 休闲娱乐） -->
         <div class="nav-group" data-nav-group="life">
           <div class="nav-group-title">生活</div>
-          <a class="nav-item" href="#/super-calendar" data-nav="super-calendar">
+          <a class="nav-item" href="#/super-calendar" data-nav="super-calendar" data-nav-key="super-calendar" data-life-mod="super-calendar">
             <span class="nav-ic" data-ic="calendarHeart"></span>
             <span class="nav-text"><span class="nav-title">超级日历</span></span>
           </a>
-          <a class="nav-item" href="#/fitness" data-nav="fitness">
+          <a class="nav-item" href="#/fitness" data-nav="fitness" data-nav-key="fitness" data-life-mod="fitness">
             <span class="nav-ic" data-ic="fitness"></span>
             <span class="nav-text"><span class="nav-title">健身计划</span></span>
           </a>
-          <a class="nav-item" href="#/leisure" data-nav="leisure">
+          <a class="nav-item" href="#/leisure" data-nav="leisure" data-nav-key="leisure" data-life-mod="leisure">
             <span class="nav-ic" data-ic="map"></span>
             <span class="nav-text"><span class="nav-title">休闲娱乐</span></span>
           </a>
@@ -203,15 +203,19 @@
         <!-- 家庭（仪表板 / 家居资产 / 健康记录，可在设置中关闭） -->
         <div class="nav-group" data-nav-group="family" data-home-group="family">
           <div class="nav-group-title">家庭</div>
-          <a class="nav-item" href="#/family" data-nav="family" data-nav-sub="dashboard">
+          <a class="nav-item" href="#/family" data-nav="family" data-nav-sub="dashboard" data-nav-key="family-dashboard">
             <span class="nav-ic" data-ic="projects"></span>
             <span class="nav-text"><span class="nav-title">仪表盘</span></span>
           </a>
-          <a class="nav-item" href="#/family/assets" data-nav="family" data-nav-sub="home" data-home-mod="home">
+          <a class="nav-item" href="#/family/properties" data-nav="family" data-nav-sub="home" data-nav-key="family-home" data-home-mod="home">
             <span class="nav-ic" data-ic="home"></span>
             <span class="nav-text"><span class="nav-title">家居</span></span>
           </a>
-          <a class="nav-item" href="#/health" data-nav="health" data-home-mod="health">
+          <a class="nav-item" href="#/family/spend" data-nav="family" data-nav-sub="spend" data-nav-key="family-spend" data-home-mod="spend">
+            <span class="nav-ic" data-ic="money"></span>
+            <span class="nav-text"><span class="nav-title">支出</span></span>
+          </a>
+          <a class="nav-item" href="#/health" data-nav="health" data-nav-key="health" data-home-mod="health">
             <span class="nav-ic" data-ic="heart"></span>
             <span class="nav-text"><span class="nav-title">健康</span></span>
           </a>

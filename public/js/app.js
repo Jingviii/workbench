@@ -55,8 +55,9 @@ const views = {
 function renderShell() {
   const r = state.route;
   const navKey = r.name === 'projectDetail' ? 'projects' : r.name;
-  // 家庭分「仪表板 / 家居」两个入口，靠 data-nav-sub 区分高亮
-  const sub = (r.params && (r.params.tab || r.params.id != null)) ? 'home' : 'dashboard';
+  // 家庭分「仪表板 / 家居 / 支出」三个入口，靠 data-nav-sub 区分高亮
+  const tab = r.params && r.params.tab;
+  const sub = tab === 'spend' ? 'spend' : ((tab || (r.params && r.params.id != null)) ? 'home' : 'dashboard');
   qsa('[data-nav]').forEach((a) => {
     let on = a.dataset.nav === navKey;
     if (on && a.dataset.navSub) on = a.dataset.navSub === sub;
@@ -75,15 +76,27 @@ function renderShell() {
   // 全部关闭时隐藏整个工具分组
   qsa('[data-nav-group="tool"]').forEach((g) => g.classList.toggle('hidden', !anyToolVisible));
 
-  // 家庭模块开关：总开关关闭时整组隐藏；子开关分别控制「家居」「健康」
+  // 家庭模块开关：总开关关闭时整组隐藏；子开关分别控制「家居」「支出」「健康」
   const hm = state.homeModules || {};
   const familyOn = hm.enabled !== false;
   const showHome = familyOn && hm.home !== false;
+  const showSpend = familyOn && hm.spend !== false;
   const showHealth = familyOn && hm.health === true;   // 健康默认关闭
   qsa('[data-home-mod="home"]').forEach((a) => a.classList.toggle('hidden', !showHome));
+  qsa('[data-home-mod="spend"]').forEach((a) => a.classList.toggle('hidden', !showSpend));
   qsa('[data-home-mod="health"]').forEach((a) => a.classList.toggle('hidden', !showHealth));
   // 仪表板不受子开关影响，整个家庭分组只跟总开关走
   qsa('[data-home-group="family"]').forEach((g) => g.classList.toggle('hidden', !familyOn));
+
+  // 生活模块开关：控制「超级日历 / 健身 / 休闲娱乐」显隐，全部关闭时整个分组隐藏
+  const lm = state.lifeModules || {};
+  let anyLife = false;
+  ['super-calendar', 'fitness', 'leisure'].forEach((k) => {
+    const show = lm[k] !== false;
+    if (show) anyLife = true;
+    qsa(`[data-life-mod="${k}"]`).forEach((a) => a.classList.toggle('hidden', !show));
+  });
+  qsa('[data-nav-group="life"]').forEach((g) => g.classList.toggle('hidden', !anyLife));
 
   // 附件目录不可用横幅（FR-BASE-10）
   const banner = qs('#attachBanner');
@@ -104,6 +117,21 @@ function applyNavOrder() {
     const g = nav.querySelector(`.nav-group[data-nav-group="${k}"]`);
     if (g && anchor && g !== anchor) nav.insertBefore(g, anchor);
   });
+  // 分组内子项顺序
+  const itemOrder = state.navItems || {};
+  Object.keys(itemOrder).forEach((g) => {
+    const group = nav.querySelector(`.nav-group[data-nav-group="${g}"]`);
+    if (!group) return;
+    itemOrder[g].forEach((k) => {
+      const item = group.querySelector(`[data-nav-key="${k}"]`);
+      if (item) group.appendChild(item);
+    });
+  });
+  // 家庭分组：仪表盘固定排在最前，不参与排序
+  const famGroup = nav.querySelector('.nav-group[data-nav-group="family"]');
+  const dashItem = famGroup && famGroup.querySelector('[data-nav-key="family-dashboard"]');
+  const firstItem = famGroup && famGroup.querySelector('[data-nav-key]');
+  if (dashItem && firstItem && dashItem !== firstItem) famGroup.insertBefore(dashItem, firstItem);
 }
 
 /** 统一刷新入口 —— 同步渲染（只读 state，不发请求、不互调，见开发计划 5.2） */
@@ -356,7 +384,9 @@ async function navigate() {
     state.route = parseHash();
     refreshAll();
     refreshTicker();   // 顶栏临期提醒随手刷新，不阻塞页面渲染
-    window.scrollTo(0, 0);   // 切换页面回到顶部；数据刷新（refreshAll）本身不回顶部
+    // 主内容区是独立滚动容器（见 app.css 的 .view），切换页面要重置它的滚动位置；
+    // 数据刷新（refreshAll）本身不回顶部，删一条记录不会弹回顶端。
+    viewEl.scrollTop = 0;
   } catch (e) {
     viewEl.innerHTML = `<div class="card"><div class="empty">加载失败：${e.message}</div></div>`;
   }
@@ -442,6 +472,16 @@ async function loadBootstrap() {
     const no = await api('/api/settings/nav-order');
     state.navOrder = Array.isArray(no.order) && no.order.length ? no.order : state.navOrder;
   } catch { /* 用默认顺序 */ }
+  // 分组内子项排序
+  try {
+    const ni = await api('/api/settings/nav-items');
+    if (ni.items && typeof ni.items === 'object') state.navItems = ni.items;
+  } catch { /* 用默认顺序 */ }
+  // 生活模块开关
+  try {
+    const li = await api('/api/settings/life-modules');
+    state.lifeModules = li.modules || { 'super-calendar': true, fitness: true, leisure: true };
+  } catch { /* 默认全开 */ }
 }
 
 async function bootstrap() {

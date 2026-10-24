@@ -129,6 +129,71 @@ function advanceInsurancePremium(db, premiumId) {
   return next;
 }
 
+/** 取资产名称与地点（保养事项标题、日程地点都要用） */
+function assetMeta(db, type, id) {
+  if (type === 'PROPERTY') {
+    const r = db.prepare(`SELECT name, address AS place FROM properties WHERE id=?`).get(id);
+    return r ? { name: r.name, place: r.place } : { name: '房屋', place: null };
+  }
+  if (type === 'VEHICLE') {
+    const r = db.prepare(`SELECT name FROM vehicles WHERE id=?`).get(id);
+    return { name: r ? r.name : '车辆', place: null };
+  }
+  if (type === 'EQUIPMENT') {
+    const r = db.prepare(
+      `SELECT e.name, COALESCE(e.location, p.address) AS place
+         FROM equipment e LEFT JOIN properties p ON p.id = e.property_id WHERE e.id=?`
+    ).get(id);
+    return r ? { name: r.name, place: r.place } : { name: '设备', place: null };
+  }
+  if (type === 'PERSON') {
+    const r = db.prepare(`SELECT name FROM health_people WHERE id=?`).get(id);
+    return { name: r ? r.name : '家庭成员', place: null };
+  }
+  return { name: '家庭', place: null };
+}
+
+/** 同步一条保养计划到日程（只处理按日期的计划） */
+function syncScheduleTodo(db, scheduleId) {
+  const s = db.prepare(`SELECT * FROM maintenance_schedules WHERE id=?`).get(scheduleId);
+  if (!s || !s.is_active || !s.next_due_date) {
+    removeTodo(db, 'maintenance', scheduleId);
+    return;
+  }
+  const meta = assetMeta(db, s.asset_type, s.asset_id);
+  const title = `${meta.name} · ${s.title}`;
+  const ex = findTodo(db, 'maintenance', scheduleId);
+  if (ex) {
+    db.prepare(`UPDATE todos SET title=?, plan_date=?, place=? WHERE id=?`)
+      .run(title, s.next_due_date, meta.place || null, ex.id);
+  } else {
+    insertTodo(db, title, s.next_due_date, meta.place, 'maintenance', scheduleId);
+  }
+}
+
+/** 记一次保养：更新上次完成与下次到期，再同步日程 */
+function advanceSchedule(db, scheduleId, opts = {}) {
+  const s = db.prepare(`SELECT * FROM maintenance_schedules WHERE id=?`).get(scheduleId);
+  if (!s) return null;
+  const doneDate = opts.date || d.today();
+  const mileage = opts.mileage === undefined || opts.mileage === null || opts.mileage === ''
+    ? null : Math.round(Number(opts.mileage));
+  const days = Number(s.interval_days) || 0;
+  const miles = Number(s.interval_miles) || 0;
+  const nextDate = days ? d.addDays(doneDate, days) : s.next_due_date;
+  const nextMileage = (mileage != null && miles) ? mileage + miles : s.next_due_mileage;
+  db.prepare(
+    `UPDATE maintenance_schedules
+        SET last_completed_date=?, last_completed_mileage=COALESCE(?, last_completed_mileage),
+            next_due_date=?, next_due_mileage=?, updated_at=?
+      WHERE id=?`
+  ).run(doneDate, mileage, nextDate, nextMileage, d.nowStr(), scheduleId);
+  // 已完成的事项保留成历史记录，另起一条新的未完成事项
+  removeTodo(db, 'maintenance', scheduleId);
+  syncScheduleTodo(db, scheduleId);
+  return { next_due_date: nextDate, next_due_mileage: nextMileage };
+}
+
 /** 删除某个提醒对应的所有日程事项（含已完成的历史） */
 function dropFamilyTodos(db, sourceType, sourceIds) {
   if (!sourceIds || !sourceIds.length) return;
@@ -137,6 +202,9 @@ function dropFamilyTodos(db, sourceType, sourceIds) {
 }
 
 module.exports = {
+  assetMeta,
+  syncScheduleTodo,
+  advanceSchedule,
   syncAssetReminderTodo,
   advanceAssetReminder,
   syncHealthTodo,

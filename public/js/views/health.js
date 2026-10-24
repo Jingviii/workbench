@@ -7,6 +7,7 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc } from '../util/dom.js';
 import { today, diffDays } from '../util/date.js';
+import { cnLunarDate, lunarMonthDays } from '../util/lunar.js';
 import { statCard } from '../components/statCard.js';
 import { toast, err } from '../components/toast.js';
 import { openModal, confirmDialog } from '../components/modal.js';
@@ -21,10 +22,18 @@ const TABS = [
   ['visits', '就诊'],
   ['meds', '用药'],
   ['vaccines', '疫苗'],
+  ['conditions', '慢病'],
+  ['allergies', '过敏'],
+  ['observations', '观察'],
   ['insurance', '保险'],
 ];
 
-const KIND_LABEL = { visits: '就诊', meds: '用药', vaccines: '疫苗', insurance: '保险' };
+const KIND_LABEL = {
+  visits: '就诊', meds: '用药', vaccines: '疫苗', insurance: '保险',
+  conditions: '慢病', allergies: '过敏', observations: '观察',
+};
+const CONDITION_STATUS = { ACTIVE: '治疗中', MANAGED: '已控制', RESOLVED: '已痊愈' };
+const ALLERGY_LEVEL = { MILD: '轻微', MODERATE: '中度', SEVERE: '严重' };
 
 function yuan(cents) {
   if (cents === null || cents === undefined || cents === '') return '—';
@@ -38,6 +47,15 @@ function ageOf(birthday) {
   return `${new Date().getFullYear() - y} 岁`;
 }
 
+// 农历生日的展示文本（公历生日直接显示日期）
+function birthdayText(p) {
+  if (!p.birthday) return '';
+  const mm = Number(String(p.birthday).slice(5, 7));
+  const dd = Number(String(p.birthday).slice(8, 10));
+  if (p.birthday_type === 'lunar') return `农历 ${cnLunarDate(mm, dd)}`;
+  return String(p.birthday).slice(0, 10);
+}
+
 function dayLeft(dateStr) {
   if (!dateStr) return '';
   const n = diffDays(today(), dateStr);
@@ -48,7 +66,12 @@ function dayLeft(dateStr) {
 
 export async function load(params = {}) {
   if (params.personId) {
-    state.healthPerson = await api(`/api/health-people/${params.personId}`);
+    const [person, providers] = await Promise.all([
+      api(`/api/health-people/${params.personId}`),
+      api('/api/home/providers').catch(() => []),
+    ]);
+    state.healthPerson = person;
+    state.healthProviders = providers;
     return;
   }
   const r = await api('/api/health-people');
@@ -65,29 +88,37 @@ export function render(viewEl, params = {}) {
       <div class="wk-ic" style="background:#D6336C1A;color:#D6336C">${icon('heart', { size: 24 })}</div>
       <div>
         <div class="wk-tit">健康记录</div>
-        <div class="wk-desc">家庭成员的就诊、用药、疫苗与保险</div>
+        <div class="wk-desc">家人和宠物的就诊、用药、疫苗与保险</div>
       </div>
       <div class="wk-ops">
         <button class="btn btn-primary btn-sm" data-add-person>${icon('plus', { size: 15, stroke: 2 })}添加成员</button>
       </div>
     </div>
     <div class="wk-stat-row">
-      ${statCard(icon('users', { size: 15, stroke: 1.8 }), '#3B6EF5', people.length, '人', '家庭成员', '')}
+      ${statCard(icon('users', { size: 15, stroke: 1.8 }), '#3B6EF5', people.length, '个', '成员与宠物', '')}
       ${statCard(icon('cal', { size: 15, stroke: 1.8 }), '#D97706', people.filter((p) => p.next_date).length, '', '有待办日期', '复诊 / 疫苗')}
-      ${statCard(icon('heart', { size: 15, stroke: 1.8 }), '#D6336C', people.reduce((s, p) => s + (p.active_meds || 0), 0), '', '在服用药物', '')}
+      ${statCard(icon('heart', { size: 15, stroke: 1.8 }), '#D6336C', people.reduce((s, p) => s + (p.active_meds || 0), 0), '', '在服用药物', '仅家人')}
       ${statCard(icon('file', { size: 15, stroke: 1.8 }), '#6B8E23', people.reduce((s, p) => s + (p.visit_count || 0), 0), '', '累计就诊', '')}
     </div>
-    ${people.length ? `<div class="fam-grid">${people.map((p) => `
-      <a class="fam-card" href="#/health/person/${p.id}/overview">
+    ${people.length ? `<div class="fam-grid">${people.map((p) => {
+      const isPet = p.kind === 'pet';
+      const color = isPet ? '#D97706' : '#D6336C';
+      const href = `#/health/person/${p.id}/overview`;
+      const meta = [p.birthday ? (p.birthday_type === 'lunar' ? birthdayText(p) : ageOf(p.birthday)) : '', !isPet && p.blood_type ? `${esc(p.blood_type)}型` : '']
+        .filter(Boolean).join(' · ') || '暂无基础信息';
+      return `
+      <a class="fam-card" href="${href}">
         <div class="fam-card-top">
-          <span class="fam-card-ic" style="background:#D6336C1A;color:#D6336C">${icon('user', { size: 20 })}</span>
-          ${p.relation ? `<span class="badge" style="border-color:#D6336C;color:#D6336C">${esc(p.relation)}</span>` : ''}
+          <span class="fam-card-ic" style="background:${color}1A;color:${color}">${icon(isPet ? 'heart' : 'user', { size: 20 })}</span>
+          ${isPet ? `<span class="badge" style="border-color:${color};color:${color}">宠物${p.relation ? ' · ' + esc(p.relation) : ''}</span>`
+            : p.relation ? `<span class="badge" style="border-color:${color};color:${color}">${esc(p.relation)}</span>` : ''}
         </div>
         <div class="fam-card-name">${esc(p.name)}</div>
-        <div class="fam-card-meta">${[p.birthday ? `${ageOf(p.birthday)}` : '', p.blood_type ? `${esc(p.blood_type)}型` : ''].filter(Boolean).join(' · ') || '暂无基础信息'}</div>
-        <div class="fam-card-meta">就诊 ${p.visit_count || 0} 次 · 在用药 ${p.active_meds || 0} 种</div>
-        ${p.next_date ? `<div class="fam-card-price" style="color:#D97706">${ymd(p.next_date)} · ${dayLeft(p.next_date)}</div>` : ''}
-      </a>`).join('')}</div>` : '<div class="card"><div class="empty">还没有家庭成员，点击右上角「添加成员」开始记录</div></div>'}`;
+        <div class="fam-card-meta">${meta}</div>
+        <div class="fam-card-meta">就诊 ${p.visit_count || 0} 次 · ${isPet ? `疫苗 ${p.vaccine_count || 0} 针` : `在用药 ${p.active_meds || 0} 种`}</div>
+        ${p.next_date ? `<div class="fam-card-price" style="color:${color}">${ymd(p.next_date)} · ${dayLeft(p.next_date)}</div>` : ''}
+      </a>`;
+    }).join('')}</div>` : '<div class="card"><div class="empty">还没有家庭成员，点击右上角「添加成员」开始记录</div></div>'}`;
 
   bindList(viewEl);
 }
@@ -98,13 +129,15 @@ function renderPerson(viewEl, params) {
   if (!data || !data.person) { viewEl.innerHTML = '<div class="card"><div class="empty">成员不存在或已删除</div></div>'; return; }
   const p = data.person;
   const tab = params.tab || 'overview';
+  const isPet = p.kind === 'pet';
+  const color = isPet ? '#D97706' : '#D6336C';
 
   viewEl.innerHTML = `
     <div class="wk-pagehead">
-      <div class="wk-ic" style="background:#D6336C1A;color:#D6336C">${icon('user', { size: 24 })}</div>
+      <div class="wk-ic" style="background:${color}1A;color:${color}">${icon(isPet ? 'heart' : 'user', { size: 24 })}</div>
       <div>
         <div class="wk-tit">${esc(p.name)}</div>
-        <div class="wk-desc">${[p.relation, p.birthday ? ageOf(p.birthday) : ''].filter(Boolean).join(' · ') || '家庭成员'}</div>
+        <div class="wk-desc">${[isPet ? '宠物' : '', p.relation, p.birthday ? ageOf(p.birthday) : ''].filter(Boolean).join(' · ') || '家庭成员'}</div>
       </div>
       <div class="wk-ops">
         <a class="btn btn-sm" href="#/health">${icon('back', { size: 14 })}返回列表</a>
@@ -121,6 +154,9 @@ function renderPerson(viewEl, params) {
   if (tab === 'visits') body.innerHTML = renderKind('visits', data.visits, p.id);
   else if (tab === 'meds') body.innerHTML = renderKind('meds', data.meds, p.id);
   else if (tab === 'vaccines') body.innerHTML = renderKind('vaccines', data.vaccines, p.id);
+  else if (tab === 'conditions') body.innerHTML = renderSimpleKind('conditions', data.conditions, p.id);
+  else if (tab === 'allergies') body.innerHTML = renderSimpleKind('allergies', data.allergies, p.id);
+  else if (tab === 'observations') body.innerHTML = renderSimpleKind('observations', data.observations, p.id);
   else if (tab === 'insurance') body.innerHTML = renderInsurance(data, p.id);
   else body.innerHTML = renderPersonOverview(data);
 
@@ -131,7 +167,11 @@ function renderPersonOverview(data) {
   const p = data.person;
   const info = [
     ['关系', p.relation || '—'],
-    ['生日', p.birthday ? `${p.birthday}（${ageOf(p.birthday)}）` : '—'],
+    ['生日', p.birthday
+      ? (p.birthday_type === 'lunar'
+        ? `${birthdayText(p)}（${String(p.birthday).slice(0, 4)} 年生）`
+        : `${p.birthday}（${ageOf(p.birthday)}）`)
+      : '—'],
     ['性别', p.sex || '—'],
     ['血型', p.blood_type ? `${p.blood_type} 型` : '—'],
     ['过敏史', p.allergies || '—'],
@@ -180,6 +220,30 @@ function renderKind(kind, rows, personId) {
     return rowOf(r.id, kind, `${r.type || '保险'}${r.provider ? ' · ' + r.provider : ''}`, [r.policy_no ? `保单 ${r.policy_no}` : '', r.end_date ? `至 ${r.end_date}` : ''].filter(Boolean).join(' · '), '', yuan(r.amount_cents));
   };
 
+  return `<div class="card"><div class="card-head"><h2>${KIND_LABEL[kind]}记录</h2>${btn}</div>
+    <div class="card-body">${list.map(line).join('')}</div></div>`;
+}
+
+// 慢病 / 过敏 / 观察：结构与普通记录一致
+function renderSimpleKind(kind, rows, personId) {
+  const list = rows || [];
+  const btn = `<button class="btn btn-sm" data-add-kind="${kind}" data-person="${personId}">${icon('plus', { size: 14 })}添加${KIND_LABEL[kind]}</button>`;
+  if (!list.length) return `<div class="card"><div class="card-head"><h2>${KIND_LABEL[kind]}记录</h2>${btn}</div><div class="empty">暂无${KIND_LABEL[kind]}记录</div></div>`;
+  const line = (r) => {
+    if (kind === 'conditions') {
+      return rowOf(r.id, kind, r.name,
+        [r.diagnosed_date ? `确诊 ${r.diagnosed_date}` : '', r.resolved_date ? `痊愈 ${r.resolved_date}` : '', r.notes || ''].filter(Boolean).join(' · '),
+        CONDITION_STATUS[r.status] || r.status || '', '');
+    }
+    if (kind === 'allergies') {
+      return rowOf(r.id, kind, r.substance,
+        [r.reaction || '', r.notes || ''].filter(Boolean).join(' · '),
+        ALLERGY_LEVEL[r.severity] || r.severity || '', '');
+    }
+    return rowOf(r.id, kind, `${r.type} · ${r.date}${r.time ? ' ' + r.time : ''}`,
+      [r.severity != null ? `严重度 ${r.severity}` : '', r.duration_minutes ? `${r.duration_minutes} 分钟` : '', r.tags || '', r.notes || ''].filter(Boolean).join(' · '),
+      '', '');
+  };
   return `<div class="card"><div class="card-head"><h2>${KIND_LABEL[kind]}记录</h2>${btn}</div>
     <div class="card-body">${list.map(line).join('')}</div></div>`;
 }
@@ -255,10 +319,10 @@ function bindList(viewEl) {
   }));
 }
 
-function bindPerson(viewEl, body) {
+function bindPerson(viewEl, body, detail) {
   const root = body || viewEl;
+  const data = detail || state.healthPerson || {};
   const after = async () => { await load(state.route.params); refresh(); };
-  const data = state.healthPerson || {};
 
   root.querySelectorAll('[data-add-kind]').forEach((b) => b.addEventListener('click', () => {
     kindModal(b.dataset.addKind, Number(b.dataset.person), null, after);
@@ -299,11 +363,14 @@ function bindPerson(viewEl, body) {
     try { await api(`/api/insurance-payments/${b.dataset.delPayment}`, { method: 'DELETE' }); toast('已删除'); await after(); } catch (e) { err(e.message); }
   }));
 
-  const editBtn = root.querySelector('[data-edit-person]');
+  const isPet = data.person && data.person.kind === 'pet';
+  // 编辑 / 删除按钮在页头，不在正文 body 里，必须从整个视图查找（否则点了没反应）
+  const editBtn = viewEl.querySelector('[data-edit-person]');
   if (editBtn) editBtn.addEventListener('click', () => personModal(data.person, after));
-  const delBtn = root.querySelector('[data-del-person]');
+  const delBtn = viewEl.querySelector('[data-del-person]');
   if (delBtn) delBtn.addEventListener('click', async () => {
-    if (!await confirmDialog({ title: '删除成员', message: `确定删除「${data.person.name}」及其全部健康记录？对应日程事项也会移除。` })) return;
+    const what = isPet ? '宠物' : '成员';
+    if (!await confirmDialog({ title: `删除${what}`, message: `确定删除「${data.person.name}」及其全部${isPet ? '就诊、疫苗' : '健康'}记录？对应日程事项也会移除。` })) return;
     try {
       await api(`/api/health-people/${data.person.id}`, { method: 'DELETE' });
       toast('已删除');
@@ -329,28 +396,99 @@ function centsOf(v) { if (v === '' || v === null || v === undefined) return null
 function personModal(person, after) {
   const p = person || {};
   let bodyEl = null;
+  const isLunar = p.birthday_type === 'lunar';
+  const bY = p.birthday ? Number(String(p.birthday).slice(0, 4)) : 1990;
+  const bM = p.birthday ? Number(String(p.birthday).slice(5, 7)) : 1;
+  const bD = p.birthday ? Number(String(p.birthday).slice(8, 10)) : 1;
+  const years = [];
+  for (let y = new Date().getFullYear(); y >= 1900; y--) years.push(y);
+  const monthOpts = ['正', '二', '三', '四', '五', '六', '七', '八', '九', '十', '冬', '腊']
+    .map((name, i) => `<option value="${i + 1}" ${bM === i + 1 ? 'selected' : ''}>${name}月</option>`).join('');
+  const dayOpts = Array.from({ length: 30 }, (_, i) => `<option value="${i + 1}" ${bD === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('');
+
   openModal({
     title: person ? '编辑成员资料' : '添加家庭成员',
     width: 560,
     body: `<div class="form-grid">
       ${field('姓名', textInput('name', p.name, '如：妈妈'))}
       ${field('关系', textInput('relation', p.relation, '如：本人 / 配偶 / 子女'))}
-      ${field('生日', dateInput('birthday', p.birthday))}
+      ${field('生日类型', `<select class="input" data-f="birthday_type">
+        <option value="solar" ${isLunar ? '' : 'selected'}>公历</option>
+        <option value="lunar" ${isLunar ? 'selected' : ''}>农历</option>
+      </select>`)}
+      <div data-bday-solar style="${isLunar ? 'display:none' : ''}">${field('生日（公历）', dateInput('birthday', isLunar ? '' : p.birthday))}</div>
+      <div class="form-row" data-bday-lunar style="${isLunar ? '' : 'display:none'}">
+        <label>农历生日（按每年农历月日循环）</label>
+        <div style="display:flex;gap:6px">
+          <select class="input" data-f="lunar_year" title="出生农历年（用于算年龄）">${years.map((y) => `<option value="${y}" ${bY === y ? 'selected' : ''}>${y} 年</option>`).join('')}</select>
+          <select class="input" data-f="lunar_month">${monthOpts}</select>
+          <select class="input" data-f="lunar_day">${dayOpts}</select>
+        </div>
+      </div>
       ${field('性别', textInput('sex', p.sex, '男 / 女'))}
-      ${field('血型', textInput('blood_type', p.blood_type, 'A / B / O / AB'))}
+      <div class="form-row"><label>血型</label>${textInput('blood_type', p.blood_type, 'A / B / O / AB')}</div>
       ${field('过敏史', textInput('allergies', p.allergies, '如：青霉素'))}
-    </div>
-    ${field('慢性病', textInput('chronic', p.chronic, '如：高血压'))}
-    ${field('备注', textArea('note', p.note))}`,
-    onMount: (el) => { bodyEl = el; attachPickers(el); },
+      <div class="form-row">
+        <label>类型</label>
+        <label class="switch">
+          <input type="checkbox" data-kind-pet ${p.kind === 'pet' ? 'checked' : ''}>
+          <span class="slider"></span>
+          <span class="switch-label">这是宠物</span>
+        </label>
+      </div>
+      <div class="form-row" style="grid-column:1/-1"><label>慢性病</label>${textInput('chronic', p.chronic, '如：高血压')}</div>
+      <div class="form-row" style="grid-column:1/-1"><label>备注</label>${textArea('note', p.note)}</div>
+    </div>`,
+    onMount: (el) => {
+      bodyEl = el;
+      attachPickers(el);
+      const typeSel = el.querySelector('[data-f="birthday_type"]');
+      const solarBox = el.querySelector('[data-bday-solar]');
+      const lunarBox = el.querySelector('[data-bday-lunar]');
+      const ySel = el.querySelector('[data-f="lunar_year"]');
+      const mSel = el.querySelector('[data-f="lunar_month"]');
+      const dSel = el.querySelector('[data-f="lunar_day"]');
+      const syncDays = () => {
+        const max = lunarMonthDays(Number(ySel.value), Number(mSel.value));
+        const cur = Number(dSel.value) || 1;
+        dSel.innerHTML = Array.from({ length: max }, (_, i) => `<option value="${i + 1}" ${cur === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('');
+      };
+      typeSel.addEventListener('change', () => {
+        const lunarOn = typeSel.value === 'lunar';
+        solarBox.style.display = lunarOn ? 'none' : '';
+        lunarBox.style.display = lunarOn ? '' : 'none';
+        if (lunarOn) syncDays();
+      });
+      ySel.addEventListener('change', syncDays);
+      mSel.addEventListener('change', syncDays);
+
+      // 宠物开关：只换关系/性别的示例文案（血型等字段宠物同样要填，不能隐藏）
+      const petBox = el.querySelector('[data-kind-pet]');
+      const relInput = el.querySelector('[data-f="relation"]');
+      const sexInput = el.querySelector('[data-f="sex"]');
+      const syncPet = () => {
+        const pet = petBox.checked;
+        if (relInput) relInput.placeholder = pet ? '猫 / 狗 / 鸟 / 兔' : '如：本人 / 配偶 / 子女';
+        if (sexInput) sexInput.placeholder = pet ? '公 / 母' : '男 / 女';
+      };
+      petBox.addEventListener('change', syncPet);
+      syncPet();
+    },
     footer: [
       { text: '取消', class: '' },
       {
         text: '保存', class: 'btn-primary', onClick: async (close) => {
+          const type = fv(bodyEl, 'birthday_type') || 'solar';
+          const p2 = (n) => String(n).padStart(2, '0');
+          const birthday = type === 'lunar'
+            ? `${fv(bodyEl, 'lunar_year') || 1900}-${p2(fv(bodyEl, 'lunar_month'))}-${p2(fv(bodyEl, 'lunar_day'))}`
+            : fv(bodyEl, 'birthday');
           const body = {
-            name: fv(bodyEl, 'name'), relation: fv(bodyEl, 'relation'), birthday: fv(bodyEl, 'birthday'),
+            name: fv(bodyEl, 'name'), relation: fv(bodyEl, 'relation'),
+            birthday, birthday_type: type,
             sex: fv(bodyEl, 'sex'), blood_type: fv(bodyEl, 'blood_type'),
             allergies: fv(bodyEl, 'allergies'), chronic: fv(bodyEl, 'chronic'), note: fv(bodyEl, 'note'),
+            kind: bodyEl.querySelector('[data-kind-pet]').checked ? 'pet' : 'human',
           };
           if (!body.name) { err('姓名不能为空'); return; }
           try {
@@ -467,6 +605,33 @@ function kindModal(kind, personId, row, after) {
     </div>
     ${field('下次接种（会自动生成日程）', dateInput('next_date', r.next_date))}
     ${field('备注', textArea('note', r.note))}`;
+  } else if (kind === 'conditions') {
+    bodyHTML = `<div class="form-grid">
+      ${field('疾病名称', textInput('name', r.name, '如：高血压'))}
+      ${field('状态', `<select class="input" data-f="status">${Object.entries(CONDITION_STATUS).map(([k, v]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`)}
+      ${field('确诊日期', dateInput('diagnosed_date', r.diagnosed_date))}
+      ${field('痊愈日期', dateInput('resolved_date', r.resolved_date))}
+      ${field('主诊服务商', `<select class="input" data-f="provider_id"><option value="">未指定</option>
+        ${(state.healthProviders || []).map((x) => `<option value="${x.id}" ${Number(r.provider_id) === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`)}
+    </div>
+    ${field('备注', textArea('notes', r.notes))}`;
+  } else if (kind === 'allergies') {
+    bodyHTML = `<div class="form-grid">
+      ${field('过敏原', textInput('substance', r.substance, '如：花生 / 青霉素'))}
+      ${field('反应', textInput('reaction', r.reaction, '如：皮疹 / 呼吸困难'))}
+      ${field('严重程度', `<select class="input" data-f="severity">${Object.entries(ALLERGY_LEVEL).map(([k, v]) => `<option value="${k}" ${r.severity === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`)}
+    </div>
+    ${field('备注', textArea('notes', r.notes))}`;
+  } else if (kind === 'observations') {
+    bodyHTML = `<div class="form-grid">
+      ${field('观察日期', dateInput('date', r.date || today()))}
+      ${field('时间', textInput('time', r.time, '如：08:30'))}
+      ${field('类型', textInput('type', r.type, '如：血压 / 血糖 / 体温 / 症状'))}
+      ${field('严重度（1-10）', textInput('severity', r.severity, '不填可留空'))}
+      ${field('持续分钟', textInput('duration_minutes', r.duration_minutes))}
+      ${field('标签', textInput('tags', r.tags, '用逗号分隔'))}
+    </div>
+    ${field('备注', textArea('notes', r.notes))}`;
   } else {
     bodyHTML = `<div class="form-grid">
       ${field('险种', textInput('type', r.type, '如：医疗险'))}
@@ -495,7 +660,10 @@ function kindModal(kind, personId, row, after) {
             if (i.type === 'checkbox') body[k] = i.checked;
             else body[k] = i.value.trim();
           });
-          const req = { visits: 'date', meds: 'name', vaccines: 'name', insurance: null }[kind];
+          const req = {
+            visits: 'date', meds: 'name', vaccines: 'name', insurance: null,
+            conditions: 'name', allergies: 'substance', observations: 'date',
+          }[kind];
           if (req && !body[req]) { err('请填写必填项'); return; }
           try {
             if (row) await api(`/api/health/${kind}/${row.id}`, { method: 'PUT', body });

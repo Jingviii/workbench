@@ -1,817 +1,1447 @@
 ﻿'use strict';
 
-// 家庭·家居
-// 路由：#/family（仪表板）、#/family/assets|maintenance|warranty|expiry|spend|providers、#/family/asset/:id
-// 仪表板是独立入口，家居下面的页签只放资产相关的东西
+// 家庭·家居（参照 home-center 重构）：仪表盘 / 房屋 / 车辆 / 设备 / 用品 / 家政服务
+// 二级视图：记录 / 保修 / 保养 / 保质期；支出为家庭分组下独立入口
+// 约定：视图只读 S（load 阶段拉好的数据），事件 → 调接口 → reloadAndRefresh()
+
 import { api } from '../api.js';
-import { state } from '../state.js';
 import { esc } from '../util/dom.js';
-import { today, diffDays } from '../util/date.js';
-import { statCard } from '../components/statCard.js';
-import { toast, err } from '../components/toast.js';
+import { icon } from '../icons.js';
+import { toast } from '../components/toast.js';
 import { openModal, confirmDialog } from '../components/modal.js';
 import { toPicker } from '../components/datepicker.js';
-import { icon } from '../icons.js';
+import { today, diffDays } from '../util/date.js';
 
-const refresh = () => window.__zj && window.__zj.refreshAll();
-const ymd = (s) => (s ? String(s).slice(0, 10) : '');
+const TYPES = {
+  PROPERTY: { label: '房屋', route: 'properties', icon: 'home' },
+  VEHICLE: { label: '车辆', route: 'vehicles', icon: 'car' },
+  EQUIPMENT: { label: '设备', route: 'equipment', icon: 'tools' },
+};
+const PROPERTY_TYPES = { HOUSE: '住宅', CONDO: '公寓', TOWNHOUSE: '联排', LOT: '地块', OTHER: '其他' };
+const EQ_CATS = { APPLIANCE: '家电', HVAC: '暖通', WATER: '水暖', ELECTRONICS: '电子', TOOL: '工具', OUTDOOR: '户外', SECURITY: '安防', OTHER: '其他' };
+const REC_CATS = { ROUTINE: '保养', REPAIR: '维修', UPGRADE: '升级', INSPECTION: '检查', PARTS: '配件', OTHER: '其他' };
+const SUP_CATS = ['食品', '药品', '日用品', '其他'];
+// 「项目」输入示例按资产类型给，别拿车辆保养的词套房屋
+const TITLE_PH = {
+  PROPERTY: '如 空调清洗 / 管道疏通',
+  VEHICLE: '如 更换机油 / 轮胎换位',
+  EQUIPMENT: '如 滤芯更换 / 深度清洁',
+};
 
-// 家居页签：保养不再单独一栏，放到各资产详情里（用户口径：车的事归车）
-const TABS = [
-  ['assets', '资产'],
-  ['warranty', '保修'],
-  ['expiry', '保质期'],
-  ['spend', '支出'],
-  ['providers', '服务商'],
-];
+const S = { tab: 'dashboard', id: null, sub: 'overview', data: {} };
 
-const CATEGORIES = ['房屋', '车辆', '设备', '其他'];
-const RECORD_TYPES = ['保养', '维修', '年检', '其他'];
-const EXPIRY_CATEGORIES = ['食品', '药品', '日用品', '其他'];
-const PROVIDER_TYPES = ['维修', '保洁', '家政', '安装', '其他'];
-const CAT_GLYPH = { 房屋: 'home', 车辆: 'car', 设备: 'tools', 其他: 'archive' };
-const CAT_COLOR = { 房屋: '#3B6EF5', 车辆: '#0E8A8A', 设备: '#8B5CF6', 其他: '#D97706' };
-const ASSET_FILTERS = ['全部', ...CATEGORIES, '已归档'];
+// ---------- 小工具 ----------
 
-let spendYear = '';
-let assetFilter = '全部';
-let expiryFilter = '全部';
+const money = (cents) => (cents == null || cents === ''
+  ? '—'
+  : '¥' + (Number(cents) / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
-/** 分 -> '¥1,234.56'（无金额显示 —） */
-function yuan(cents) {
-  if (cents === null || cents === undefined || cents === '') return '—';
-  const n = Number(cents) / 100;
-  return '¥' + n.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
-}
-
-/** 距今天数文案（正数 = 还剩） */
-function dayLeft(dateStr) {
-  if (!dateStr) return '';
-  const n = diffDays(today(), dateStr);
-  if (n < 0) return `已超期 ${-n} 天`;
-  if (n === 0) return '今天';
-  return `还剩 ${n} 天`;
-}
-
-/** 保质期等级：过期红、7 天内橙、30 天内黄、其余灰 */
-function expiryLevel(dateStr) {
-  const n = diffDays(today(), dateStr);
-  if (n < 0) return { color: 'var(--red)', label: `已过期 ${-n} 天` };
-  if (n === 0) return { color: 'var(--red)', label: '今天到期' };
-  if (n <= 7) return { color: 'var(--orange)', label: `还剩 ${n} 天` };
-  if (n <= 30) return { color: '#D97706', label: `还剩 ${n} 天` };
-  return { color: 'var(--text-3)', label: `还剩 ${n} 天` };
-}
-
-/** 健康子模块是否开启（仪表板用它决定是否拉成员数据） */
-function healthOn() {
-  const hm = state.homeModules || {};
-  return hm.enabled !== false && hm.health === true;
-}
-
-export async function load(params = {}) {
-  if (params.id) {
-    state.assetDetail = await api(`/api/assets/${params.id}`);
-    return;
-  }
-  const tab = params.tab === 'maintenance' ? 'assets' : (params.tab || '');
-  state.assetOverview = await api('/api/assets/overview');
-
-  if (tab === 'assets') {
-    const [active, archived] = await Promise.all([api('/api/assets'), api('/api/assets?archived=1')]);
-    state.assets = active.assets || [];
-    state.assetsArchived = archived.assets || [];
-    return;
-  }
-
-  if (tab === 'spend') {
-    state.familySpend = await api('/api/family/spend' + (spendYear ? `?year=${encodeURIComponent(spendYear)}` : ''));
-    return;
-  }
-  if (tab === 'expiry') {
-    state.expiryItems = (await api('/api/expiry')).items || [];
-    return;
-  }
-  if (tab === 'providers') {
-    state.providers = (await api('/api/providers')).providers || [];
-    return;
-  }
-
-  // 仪表板
-  state.assets = (state.assetOverview && state.assetOverview.assets) || [];
-  state.familySpend = await api('/api/family/spend');
-  state.healthPeople = [];
-  if (healthOn()) {
-    try { state.healthPeople = (await api('/api/health-people')).people || []; }
-    catch { state.healthPeople = []; }
-  }
-}
-
-export function render(viewEl, params = {}) {
-  if (params.id) { renderAssetDetail(viewEl); return; }
-  const tab = params.tab === 'maintenance' ? 'assets' : (params.tab || '');
-  const ov = state.assetOverview
-    || { counts: {}, assets: [], upcoming: [], overdue: [], mileage: [], warranty: [], expirySoon: [], recentRecords: [] };
-
-  viewEl.innerHTML = `
-    <div class="wk-pagehead">
-      <div class="wk-ic" style="background:${CAT_COLOR.房屋}1A;color:${CAT_COLOR.房屋}">${icon(tab ? 'home' : 'projects', { size: 24 })}</div>
-      <div>
-        <div class="wk-tit">${tab ? '家居资产' : '仪表盘'}</div>
-        <div class="wk-desc">${tab ? '房屋 · 车辆 · 设备，保养、保修、保质期集中管理' : '资产、保养、保修、保质期一屏掌握'}</div>
-      </div>
-      <div class="wk-ops">
-        ${tab ? '' : `<button class="btn btn-sm" data-add-expiry>${icon('plus', { size: 14, stroke: 2 })}添加保质期</button>`}
-        <button class="btn btn-primary btn-sm" data-add-asset>${icon('plus', { size: 15, stroke: 2 })}添加资产</button>
-      </div>
-    </div>
-    ${tab ? `<div class="wk-tabs">${TABS.map(([k, label]) => `<a class="wk-tab ${tab === k ? 'on' : ''}" href="#/family/${k}">${label}</a>`).join('')}</div>` : ''}
-    <div id="famBody"></div>`;
-
-  const body = viewEl.querySelector('#famBody');
-  if (!tab) body.innerHTML = renderDashboard(ov);
-  else if (tab === 'assets') body.innerHTML = renderAssets();
-  else if (tab === 'warranty') body.innerHTML = renderWarranty();
-  else if (tab === 'expiry') body.innerHTML = renderExpiry();
-  else if (tab === 'spend') body.innerHTML = renderSpend();
-  else if (tab === 'providers') body.innerHTML = renderProviders();
-  else body.innerHTML = '<div class="card"><div class="empty">未知页签</div></div>';
-
-  bind(viewEl);
-}
-
-// ---------- 仪表板 ----------
-function renderDashboard(ov) {
-  const c = ov.counts || {};
-  const upcoming = ov.upcoming || [];
-  const overdue = ov.overdue || [];
-  const km = ov.mileage || [];
-  const nearKm = km.filter((r) => r.remain_km != null && r.remain_km <= 1000);
-  const warranty = ov.warranty || [];
-  const expiry = ov.expirySoon || [];
-  const recent = ov.recentRecords || [];
-  const dueCount = upcoming.length + overdue.length + nearKm.length;
-  const expired = expiry.filter((x) => diffDays(today(), x.expire_date) < 0).length;
-
-  const alertRow = (r, kind) => {
-    const color = kind === 'overdue' ? 'var(--red)' : kind === 'mileage' ? '#0E8A8A' : 'var(--orange)';
-    const tail = kind === 'mileage'
-      ? `距下次 ${Number(r.next_mileage).toLocaleString()} km（还差 ${Math.max(0, r.remain_km).toLocaleString()} km）`
-      : `${ymd(r.next_date)} · ${dayLeft(r.next_date)}`;
-    return `<div class="fam-alert-row">
-      <span class="fam-dot" style="background:${color}"></span>
-      <div class="fam-alert-main">
-        <b>${esc(r.asset_name)} · ${esc(r.title)}</b>
-        <span>${tail}</span>
-      </div>
-      <a class="btn btn-sm" href="#/family/asset/${r.asset_id}">查看</a>
-    </div>`;
-  };
-
-  const alerts = [
-    ...overdue.map((r) => alertRow(r, 'overdue')),
-    ...upcoming.map((r) => alertRow(r, 'upcoming')),
-    ...nearKm.map((r) => alertRow(r, 'mileage')),
-  ];
-
-  const expiryRow = (x) => {
-    const lv = expiryLevel(x.expire_date);
-    return `<div class="fam-alert-row">
-      <span class="fam-dot" style="background:${lv.color}"></span>
-      <div class="fam-alert-main">
-        <b>${esc(x.name)}${x.quantity ? ` <span class="fam-dim">${esc(x.quantity)}</span>` : ''}</b>
-        <span>${ymd(x.expire_date)} · ${lv.label}${x.location ? ' · ' + esc(x.location) : ''}</span>
-      </div>
-      <a class="btn btn-sm" href="#/family/expiry">管理</a>
-    </div>`;
-  };
-
-  const healthCard = healthOn() ? (() => {
-    const people = state.healthPeople || [];
-    const rows = people.slice().sort((a, b) => String(a.next_date || '9999').localeCompare(String(b.next_date || '9999')));
-    return `<div class="card">
-      <div class="card-head"><h2>健康摘要</h2><a class="btn btn-sm" href="#/health">进入健康</a></div>
-      <div class="card-body">${rows.length ? rows.map((p) => `
-        <div class="fam-row">
-          <span class="fam-dot" style="background:#D6336C"></span>
-          <div class="fam-row-main">
-            <div class="fam-row-title">${esc(p.name)}${p.relation ? ` <span class="fam-dim">${esc(p.relation)}</span>` : ''}</div>
-            <div class="fam-row-meta">就诊 ${p.visit_count || 0} 次 · 在用药 ${p.active_meds || 0} 种${p.next_date ? ` · 下次 ${ymd(p.next_date)}（${dayLeft(p.next_date)}）` : ''}</div>
-          </div>
-          <a class="btn btn-sm" href="#/health/person/${p.id}/overview">详情</a>
-        </div>`).join('') : '<div class="empty">还没有家庭成员，点「进入健康」添加</div>'}</div>
-    </div>`;
-  })() : '';
-
-  return `
-    <div class="wk-stat-row cols-5">
-      ${statCard(icon('home', { size: 15, stroke: 1.8 }), '#3B6EF5', c.total || 0, '', '资产总数', `房屋 ${c.house || 0} · 车辆 ${c.car || 0}`)}
-      ${statCard(icon('alert', { size: 15, stroke: 1.8 }), '#D97706', dueCount, '', '待办保养', `超期 ${overdue.length} 条`)}
-      ${statCard(icon('car', { size: 15, stroke: 1.8 }), '#0E8A8A', warranty.length, '', '保修临期', '90 天内')}
-      ${statCard(icon('food', { size: 15, stroke: 1.8 }), '#D6336C', expiry.length, '', '保质期临期', `已过期 ${expired} 项`)}
-      ${statCard(icon('money', { size: 15, stroke: 1.8 }), '#6B8E23', yuan((state.familySpend || {}).total_cents || 0), '', '今年支出', '购置 · 保养 · 医疗 · 保险')}
-    </div>
-    <div class="fam-two">
-      <div class="card">
-        <div class="card-head"><h2>保养提醒</h2><span class="fam-count">${alerts.length} 条</span></div>
-        <div class="card-body fam-dash-body">${alerts.length ? alerts.join('') : '<div class="empty">暂无临期或超期提醒</div>'}</div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>保修临期（90 天内）</h2><div class="fam-chips"><span class="fam-count">${warranty.length} 条</span><a class="btn btn-sm" href="#/family/warranty">全部</a></div></div>
-        <div class="card-body fam-dash-body">${warranty.length ? warranty.map((a) => `
-          <div class="fam-alert-row">
-            <span class="fam-dot" style="background:${CAT_COLOR[a.category] || CAT_COLOR.其他}"></span>
-            <div class="fam-alert-main"><b>${esc(a.name)}</b><span>保修至 ${ymd(a.warranty_until)} · ${dayLeft(a.warranty_until)}</span></div>
-            <a class="btn btn-sm" href="#/family/asset/${a.id}">查看</a>
-          </div>`).join('') : '<div class="empty">暂无临期保修</div>'}</div>
-      </div>
-    </div>
-    <div class="fam-two">
-      <div class="card">
-        <div class="card-head"><h2>保质期临期（30 天内）</h2><div class="fam-chips"><span class="fam-count">${expiry.length} 项</span><a class="btn btn-sm" href="#/family/expiry">全部</a></div></div>
-        <div class="card-body fam-dash-body">${expiry.length ? expiry.map(expiryRow).join('') : '<div class="empty">暂无临期食品 / 物品</div>'}</div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>最近保养 / 维修</h2><span class="fam-count">${recent.length} 条</span></div>
-        <div class="card-body fam-dash-body">${recent.length ? recent.map((r) => `
-          <div class="fam-row">
-            <span class="fam-dot" style="background:${r.type === '维修' ? 'var(--orange)' : CAT_COLOR[r.category] || CAT_COLOR.其他}"></span>
-            <div class="fam-row-main">
-              <div class="fam-row-title">${esc(r.asset_name)} · ${esc(r.type)}${r.vendor ? ` <span class="fam-dim">${esc(r.vendor)}</span>` : ''}</div>
-              <div class="fam-row-meta">${ymd(r.date)}${r.note ? ` · ${esc(r.note)}` : ''}</div>
-            </div>
-            <b class="fam-amount">${yuan(r.cost_cents)}</b>
-          </div>`).join('') : '<div class="empty">暂无记录</div>'}</div>
-      </div>
-    </div>
-    ${healthCard}`;
-}
-
-// ---------- 资产列表 ----------
-function renderAssets() {
-  const archivedView = assetFilter === '已归档';
-  const source = archivedView ? (state.assetsArchived || []) : (state.assets || []);
-  const list = assetFilter === '全部' || archivedView ? source : source.filter((a) => a.category === assetFilter);
-  const chips = `<div class="fam-filter-bar">
-    <span class="fam-filter-label">筛选</span>
-    ${ASSET_FILTERS.map((f) => `<button class="fam-filter ${assetFilter === f ? 'on' : ''}" data-asset-filter="${esc(f)}">${esc(f)}</button>`).join('')}
-  </div>`;
-  if (!list.length) {
-    return `${chips}<div class="card"><div class="empty">${archivedView ? '没有已归档的资产' : '还没有资产，点击右上角「添加资产」开始记录'}</div></div>`;
-  }
-  return `${chips}<div class="fam-grid">${list.map((a) => {
-    const color = CAT_COLOR[a.category] || CAT_COLOR.其他;
-    const meta = [a.location, a.mileage_km != null ? `${Number(a.mileage_km).toLocaleString()} km` : '', a.warranty_until ? `保修至 ${a.warranty_until}` : ''].filter(Boolean);
-    return `<a class="fam-card" href="#/family/asset/${a.id}">
-      <div class="fam-card-top">
-        <span class="fam-card-ic" style="background:${color}1A;color:${color}">${icon(CAT_GLYPH[a.category] || 'archive', { size: 20 })}</span>
-        ${a.archived ? '<span class="badge gray">已归档</span>' : `<span class="badge" style="border-color:${color};color:${color}">${esc(a.category)}</span>`}
-      </div>
-      <div class="fam-card-name">${esc(a.name)}</div>
-      <div class="fam-card-meta">${meta.length ? meta.map(esc).join(' · ') : '暂无补充信息'}</div>
-      ${a.price_cents != null ? `<div class="fam-card-price">${yuan(a.price_cents)}</div>` : ''}
-    </a>`;
-  }).join('')}</div>`;
-}
-
-// ---------- 保修 ----------
-function renderWarranty() {
-  const ov = state.assetOverview || {};
-  const list = (ov.assets || state.assets || []).filter((a) => a.warranty_until).slice()
-    .sort((a, b) => String(a.warranty_until).localeCompare(String(b.warranty_until)));
-  if (!list.length) return '<div class="card"><div class="empty">还没有登记保修期。在资产详情里填写「保修至」即可</div></div>';
-  return `<div class="card"><div class="card-body">${list.map((a) => {
-    const color = CAT_COLOR[a.category] || CAT_COLOR.其他;
-    const left = diffDays(today(), a.warranty_until);
-    const state0 = left < 0 ? '已过保' : left <= 90 ? `临期 · 还剩 ${left} 天` : `还剩 ${left} 天`;
-    return `<div class="fam-row">
-      <span class="fam-dot" style="background:${left < 0 ? 'var(--text-3)' : color}"></span>
-      <div class="fam-row-main">
-        <div class="fam-row-title">${esc(a.name)} <span class="badge" style="border-color:${color};color:${color}">${esc(a.category)}</span></div>
-        <div class="fam-row-meta">保修至 ${ymd(a.warranty_until)} · ${state0}</div>
-      </div>
-      <a class="btn btn-sm" href="#/family/asset/${a.id}">详情</a>
-    </div>`;
-  }).join('')}</div></div>`;
-}
-
-// ---------- 保质期 ----------
-function renderExpiry() {
-  const all = state.expiryItems || [];
-  const expired = all.filter((x) => diffDays(today(), x.expire_date) < 0).length;
-  const in7 = all.filter((x) => { const n = diffDays(today(), x.expire_date); return n >= 0 && n <= 7; }).length;
-  const in30 = all.filter((x) => { const n = diffDays(today(), x.expire_date); return n > 7 && n <= 30; }).length;
-  const list = (expiryFilter === '全部' ? all : all.filter((x) => x.category === expiryFilter))
-    .slice().sort((a, b) => String(a.expire_date).localeCompare(String(b.expire_date)));
-
-  const chips = `<div class="fam-filter-bar">
-    <span class="fam-filter-label">筛选</span>
-    ${['全部', ...EXPIRY_CATEGORIES].map((f) => `<button class="fam-filter ${expiryFilter === f ? 'on' : ''}" data-expiry-filter="${esc(f)}">${esc(f)}</button>`).join('')}
-    <span class="fam-total">已过期 ${expired} · 7 天内 ${in7} · 30 天内 ${in30}</span>
-  </div>`;
-
-  return `${chips}
-    <div class="card">
-      <div class="card-head"><h2>食品 / 物品保质期</h2>
-        <button class="btn btn-sm" data-add-expiry>${icon('plus', { size: 14 })}添加</button></div>
-      <div class="card-body">${list.length ? list.map((x) => {
-        const lv = expiryLevel(x.expire_date);
-        return `<div class="fam-row">
-          <span class="fam-dot" style="background:${lv.color}"></span>
-          <div class="fam-row-main">
-            <div class="fam-row-title">${esc(x.name)}
-              <span class="badge" style="border-color:${lv.color};color:${lv.color}">${esc(x.category)}</span>
-              ${x.quantity ? `<span class="fam-dim">${esc(x.quantity)}</span>` : ''}</div>
-            <div class="fam-row-meta">到期 ${ymd(x.expire_date)} · ${lv.label}${x.location ? ` · 存放 ${esc(x.location)}` : ''}${x.note ? ` · ${esc(x.note)}` : ''}</div>
-          </div>
-          <button class="icon-btn" data-edit-expiry="${x.id}" title="编辑">${icon('edit', { size: 16 })}</button>
-          <button class="icon-btn icon-del" data-del-expiry="${x.id}" title="删除">${icon('trash', { size: 16 })}</button>
-        </div>`;
-      }).join('') : '<div class="empty">还没有记录。添加后按到期日排序，过期和临期会标红</div>'}</div>
-    </div>`;
-}
-
-// ---------- 支出（家庭全口径） ----------
-const SPEND_COLOR = { asset: '#3B6EF5', maintain: '#0E8A8A', medical: '#D6336C', insurance: '#6B8E23' };
-
-function renderSpend() {
-  const data = state.familySpend || { year: '', years: [], total_cents: 0, groups: [] };
-  const years = data.years || [];
-  const year = data.year || '';
-  const groups = data.groups || [];
-  const total = data.total_cents || 0;
-
-  const yearChips = `<div class="fam-filter-bar">
-    <span class="fam-filter-label">年份</span>
-    ${years.map((y) => `<button class="fam-filter ${y === year ? 'on' : ''}" data-spend-year="${y}">${y} 年</button>`).join('')}
-    <span class="fam-total">全年合计 ${yuan(total)}</span>
-  </div>`;
-
-  const cards = `<div class="fam-spend-cards">${groups.map((g) => `
-    <div class="fam-spend-card">
-      <div class="fam-spend-label"><span class="fam-dot" style="background:${SPEND_COLOR[g.key] || '#8A9BA8'}"></span>${esc(g.label)}</div>
-      <div class="fam-spend-num">${yuan(g.total_cents)}</div>
-      <div class="fam-spend-pct">${total ? Math.round((g.total_cents / total) * 100) : 0}%</div>
-    </div>`).join('')}</div>`;
-
-  const sections = groups.map((g) => `
-    <div class="card">
-      <div class="card-head">
-        <h2>${esc(g.label)}</h2>
-        <div class="fam-chips"><span class="fam-count">${g.items.length} 笔</span><span class="fam-total">${yuan(g.total_cents)}</span></div>
-      </div>
-      <div class="card-body">${g.items.length ? g.items.slice(0, 20).map((x) => `
-        <div class="fam-row">
-          <span class="fam-dot" style="background:${SPEND_COLOR[g.key] || '#8A9BA8'}"></span>
-          <div class="fam-row-main">
-            <div class="fam-row-title">${esc(x.name)}</div>
-            <div class="fam-row-meta">${ymd(x.date)}${x.detail ? ` · ${esc(x.detail)}` : ''}</div>
-          </div>
-          <b class="fam-amount">${yuan(x.cost_cents)}</b>
-        </div>`).join('') : '<div class="empty">该年份暂无此类支出</div>'}</div>
-    </div>`).join('');
-
-  return `${yearChips}${cards}${sections}`;
-}
-
-// ---------- 服务商 ----------
-function renderProviders() {
-  const rows = state.providers || [];
-  return `<div class="card">
-    <div class="card-head"><h2>常用服务商</h2>
-      <button class="btn btn-sm" data-add-provider>${icon('plus', { size: 14 })}添加服务商</button></div>
-    <div class="card-body">${rows.length ? rows.map((p) => `
-      <div class="fam-row">
-        <span class="fam-dot" style="background:#3B6EF5"></span>
-        <div class="fam-row-main">
-          <div class="fam-row-title">${esc(p.name)} <span class="badge blue">${esc(p.type)}</span></div>
-          <div class="fam-row-meta">${p.phone ? `电话 ${esc(p.phone)}` : '未留电话'}${p.address ? ` · ${esc(p.address)}` : ''}${p.note ? ` · ${esc(p.note)}` : ''}</div>
-        </div>
-        <button class="icon-btn" data-edit-provider="${p.id}" title="编辑">${icon('edit', { size: 16 })}</button>
-        <button class="icon-btn icon-del" data-del-provider="${p.id}" title="删除">${icon('trash', { size: 16 })}</button>
-      </div>`).join('') : '<div class="empty">还没有服务商。把常约的维修、保洁、家政记下来，要用时不用翻手机</div>'}</div>
-  </div>`;
-}
-
-// ---------- 资产详情 ----------
-function renderAssetDetail(viewEl) {
-  const detail = state.assetDetail;
-  if (!detail || !detail.asset) { viewEl.innerHTML = '<div class="card"><div class="empty">资产不存在或已删除</div></div>'; return; }
-  const a = detail.asset;
-  const color = CAT_COLOR[a.category] || CAT_COLOR.其他;
-  const info = [
-    ['分类', a.category],
-    ['位置', a.location || '—'],
-    ['购入日期', a.buy_date ? ymd(a.buy_date) : '—'],
-    ['购入价格', yuan(a.price_cents)],
-    ['保修至', a.warranty_until ? `${ymd(a.warranty_until)}（${dayLeft(a.warranty_until)}）` : '—'],
-    ['当前里程', a.mileage_km != null ? `${Number(a.mileage_km).toLocaleString()} km` : '—'],
-  ];
-
-  viewEl.innerHTML = `
-    <div class="wk-pagehead">
-      <div class="wk-ic" style="background:${color}1A;color:${color}">${icon(CAT_GLYPH[a.category] || 'archive', { size: 24 })}</div>
-      <div>
-        <div class="wk-tit">${esc(a.name)} ${a.archived ? '<span class="badge gray">已归档</span>' : ''}</div>
-        <div class="wk-desc">${esc(a.category)}${a.location ? ' · ' + esc(a.location) : ''}</div>
-      </div>
-      <div class="wk-ops">
-        <a class="btn btn-sm" href="#/family/assets">${icon('back', { size: 14 })}返回列表</a>
-        <button class="btn btn-sm" data-edit-asset="${a.id}">${icon('edit', { size: 14 })}编辑</button>
-        <button class="btn btn-sm btn-danger" data-del-asset="${a.id}">${icon('trash', { size: 14 })}删除</button>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-head"><h2>基本信息</h2></div>
-      <div class="card-body"><div class="fam-info">${info.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
-        ${a.note ? `<div class="fam-note">${esc(a.note)}</div>` : ''}</div>
-    </div>
-    <div class="card">
-      <div class="card-head"><h2>保养提醒</h2>
-        <button class="btn btn-sm" data-add-reminder="${a.id}">${icon('plus', { size: 14 })}添加提醒</button></div>
-      <div class="card-body">${(detail.reminders || []).length ? (detail.reminders || []).map((r) => `
-        <div class="fam-row ${r.active ? '' : 'is-off'}">
-          <div class="fam-row-main">
-            <div class="fam-row-title">${esc(r.title)} ${r.mode === 'mileage' ? '<span class="badge" style="border-color:#0E8A8A;color:#0E8A8A">按里程</span>' : '<span class="badge blue">按日期</span>'}${r.active ? '' : '<span class="badge gray">已停用</span>'}</div>
-            <div class="fam-row-meta">${r.mode === 'date'
-              ? (r.next_date ? `下次 ${ymd(r.next_date)}（${dayLeft(r.next_date)}）` : '未设置下次日期') + (r.interval_days ? ` · 每 ${r.interval_days} 天` : '')
-              : (r.next_mileage != null ? `下次 ${Number(r.next_mileage).toLocaleString()} km` : '未设置下次里程') + (r.interval_km ? ` · 每 ${Number(r.interval_km).toLocaleString()} km` : '')}</div>
-          </div>
-          <button class="icon-btn" data-rec-reminder="${r.id}" title="记一次保养">${icon('check', { size: 16, stroke: 2.2 })}</button>
-          <button class="icon-btn" data-edit-reminder="${r.id}" title="编辑">${icon('edit', { size: 16 })}</button>
-          <button class="icon-btn icon-del" data-del-reminder="${r.id}" title="删除">${icon('trash', { size: 16 })}</button>
-        </div>`).join('') : '<div class="empty">暂无保养提醒</div>'}</div>
-    </div>
-    <div class="card">
-      <div class="card-head"><h2>保养 / 维修记录</h2>
-        <button class="btn btn-sm" data-add-record="${a.id}">${icon('plus', { size: 14 })}添加记录</button></div>
-      <div class="card-body">${(detail.records || []).length ? (detail.records || []).map((r) => `
-        <div class="fam-row">
-          <div class="fam-row-main">
-            <div class="fam-row-title">${esc(r.type)}${r.vendor ? ` <span class="fam-dim">${esc(r.vendor)}</span>` : ''}</div>
-            <div class="fam-row-meta">${ymd(r.date)}${r.mileage_km != null ? ` · ${Number(r.mileage_km).toLocaleString()} km` : ''}${r.note ? ` · ${esc(r.note)}` : ''}</div>
-          </div>
-          <b class="fam-amount">${yuan(r.cost_cents)}</b>
-          <button class="icon-btn" data-edit-record="${r.id}" title="编辑">${icon('edit', { size: 16 })}</button>
-          <button class="icon-btn icon-del" data-del-record="${r.id}" title="删除">${icon('trash', { size: 16 })}</button>
-        </div>`).join('') : '<div class="empty">暂无记录</div>'}</div>
-    </div>
-    <div class="card">
-      <div class="card-head"><h2>票据 / 说明书</h2>
-        <label class="btn btn-sm" style="cursor:pointer">${icon('upload', { size: 14 })}上传
-          <input type="file" hidden multiple data-file-input="${a.id}"></label></div>
-      <div class="card-body">${(detail.files || []).length ? (detail.files || []).map((f) => `
-        <div class="fam-row">
-          <div class="fam-row-main">
-            <div class="fam-row-title">${esc(f.file_name)}</div>
-            <div class="fam-row-meta">${(f.file_size / 1024).toFixed(0)} KB · ${String(f.uploaded_at || '').slice(0, 10)}</div>
-          </div>
-          <a class="icon-btn" href="/api/assets/files/${f.id}/raw" target="_blank" title="预览">${icon('eye', { size: 16 })}</a>
-          <a class="icon-btn" href="/api/assets/files/${f.id}/raw?download=1" title="下载">${icon('download', { size: 16 })}</a>
-          <button class="icon-btn icon-del" data-del-file="${f.id}" title="删除">${icon('trash', { size: 16 })}</button>
-        </div>`).join('') : '<div class="empty">暂无票据文件</div>'}</div>
-    </div>`;
-
-  bind(viewEl);
-}
-
-// ---------- 事件 ----------
-function bind(viewEl) {
-  // 必须从整页找按钮：页头里的「添加资产」不在 #famBody 里
-  const root = viewEl;
-  const after = async () => { await load(state.route.params); refresh(); };
-  const on = (sel, fn) => root.querySelectorAll(sel).forEach((b) => b.addEventListener('click', () => fn(b)));
-
-  const reminderOf = (id) => {
-    const d = state.assetDetail;
-    if (!d) return null;
-    const r = (d.reminders || []).find((x) => x.id === Number(id));
-    return r ? { ...r, asset_name: d.asset.name, category: d.asset.category, mileage_km: d.asset.mileage_km } : null;
-  };
-  const recordOf = (id) => ((state.assetDetail || {}).records || []).find((r) => r.id === Number(id));
-  const expiryOf = (id) => (state.expiryItems || []).find((x) => x.id === Number(id));
-  const providerOf = (id) => (state.providers || []).find((x) => x.id === Number(id));
-
-  on('[data-spend-year]', async (b) => {
-    spendYear = b.dataset.spendYear;
-    await load(state.route.params);
-    refresh();
-  });
-  on('[data-asset-filter]', (b) => { assetFilter = b.dataset.assetFilter; refresh(); });
-  on('[data-expiry-filter]', (b) => { expiryFilter = b.dataset.expiryFilter; refresh(); });
-  on('[data-add-asset]', () => assetModal(null, after));
-  on('[data-edit-asset]', (b) => {
-    const fromDetail = (state.assetDetail || {}).asset;
-    const fromList = [...(state.assets || []), ...(state.assetsArchived || [])]
-      .find((a) => a.id === Number(b.dataset.editAsset));
-    assetModal(fromDetail || fromList || null, after);
-  });
-  on('[data-del-asset]', async (b) => {
-    const a = (state.assetDetail || {}).asset;
-    if (!await confirmDialog({ title: '删除资产', message: `确定删除「${a ? a.name : ''}」？相关保养记录、提醒和票据会一并删除。` })) return;
-    try {
-      await api(`/api/assets/${b.dataset.delAsset}`, { method: 'DELETE' });
-      toast('已删除');
-      location.hash = '#/family/assets';
-    } catch (e) { err(e.message); }
-  });
-  on('[data-add-record]', (b) => recordModal(Number(b.dataset.addRecord), null, null, after));
-  on('[data-rec-reminder]', (b) => {
-    const rm = reminderOf(b.dataset.recReminder);
-    if (!rm) return;
-    recordModal(rm.asset_id, rm, null, after);
-  });
-  on('[data-edit-record]', (b) => {
-    const rec = recordOf(b.dataset.editRecord);
-    const a = (state.assetDetail || {}).asset;
-    if (rec && a) recordModal(a.id, null, rec, after);
-  });
-  on('[data-del-record]', async (b) => {
-    if (!await confirmDialog({ title: '删除记录', message: '确定删除这条保养 / 维修记录？' })) return;
-    try { await api(`/api/assets/records/${b.dataset.delRecord}`, { method: 'DELETE' }); toast('已删除'); await after(); } catch (e) { err(e.message); }
-  });
-  on('[data-add-reminder]', (b) => reminderModal(Number(b.dataset.addReminder), null, after));
-  on('[data-edit-reminder]', (b) => {
-    const rm = reminderOf(b.dataset.editReminder);
-    const a = (state.assetDetail || {}).asset;
-    if (rm && a) reminderModal(a.id, rm, after);
-  });
-  on('[data-del-reminder]', async (b) => {
-    if (!await confirmDialog({ title: '删除提醒', message: '确定删除这条保养提醒？对应日程事项也会移除。' })) return;
-    try { await api(`/api/assets/reminders/${b.dataset.delReminder}`, { method: 'DELETE' }); toast('已删除'); await after(); } catch (e) { err(e.message); }
-  });
-  on('[data-del-file]', async (b) => {
-    if (!await confirmDialog({ title: '删除文件', message: '确定删除这个票据文件？' })) return;
-    try { await api(`/api/assets/files/${b.dataset.delFile}`, { method: 'DELETE' }); toast('已删除'); await after(); } catch (e) { err(e.message); }
-  });
-
-  // 保质期
-  on('[data-add-expiry]', () => expiryModal(null, after));
-  on('[data-edit-expiry]', (b) => { const x = expiryOf(b.dataset.editExpiry); if (x) expiryModal(x, after); });
-  on('[data-del-expiry]', async (b) => {
-    const x = expiryOf(b.dataset.delExpiry);
-    if (!await confirmDialog({ title: '删除保质期记录', message: `确定删除「${x ? x.name : ''}」？` })) return;
-    try { await api(`/api/expiry/${b.dataset.delExpiry}`, { method: 'DELETE' }); toast('已删除'); await after(); } catch (e) { err(e.message); }
-  });
-
-  // 服务商
-  on('[data-add-provider]', () => providerModal(null, after));
-  on('[data-edit-provider]', (b) => { const p = providerOf(b.dataset.editProvider); if (p) providerModal(p, after); });
-  on('[data-del-provider]', async (b) => {
-    const p = providerOf(b.dataset.delProvider);
-    if (!await confirmDialog({ title: '删除服务商', message: `确定删除「${p ? p.name : ''}」？` })) return;
-    try { await api(`/api/providers/${b.dataset.delProvider}`, { method: 'DELETE' }); toast('已删除'); await after(); } catch (e) { err(e.message); }
-  });
-
-  root.querySelectorAll('[data-file-input]').forEach((inp) => inp.addEventListener('change', async () => {
-    const assetId = inp.dataset.fileInput;
-    const files = [...inp.files];
-    if (!files.length) return;
-    const fd = new FormData();
-    files.forEach((f) => fd.append('file', f));
-    try {
-      const r = await api(`/api/assets/${assetId}/files`, { method: 'POST', formData: fd });
-      const bad = (r.results || []).find((x) => x.error);
-      if (bad) err(bad.error); else toast('已上传');
-      await after();
-    } catch (e) { err(e.message); }
-  }));
-}
-
-// ---------- 表单 ----------
-const field = (label, html) => `<div class="form-row"><label>${label}</label>${html}</div>`;
-const textInput = (name, value, placeholder = '') =>
-  `<input class="input" data-f="${name}" value="${esc(value ?? '')}" placeholder="${esc(placeholder)}">`;
-const dateInput = (name, value) => `<input class="input" data-f="${name}" data-date value="${esc(value ?? '')}" placeholder="YYYY-MM-DD">`;
-const moneyInput = (name, cents) =>
-  `<input class="input" data-f="${name}" type="number" step="0.01" value="${cents != null ? (cents / 100).toFixed(2) : ''}" placeholder="元">`;
-const selectInput = (name, options, value) =>
-  `<select class="input" data-f="${name}">${options.map((o) => `<option ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
-
-function attachPickers(el) {
-  el.querySelectorAll('[data-date]').forEach((i) => toPicker(i));
-}
-function fv(el, name) {
-  const i = el.querySelector(`[data-f="${name}"]`);
-  return i ? String(i.value || '').trim() : '';
-}
-function centsOf(v) {
-  if (v === '' || v === null || v === undefined) return null;
+function yuanToCents(v) {
+  if (v === undefined || v === null || String(v).trim() === '') return null;
   const n = Number(v);
   return Number.isFinite(n) ? Math.round(n * 100) : null;
 }
-function intOf(v) {
-  if (v === '' || v === null || v === undefined) return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.round(n) : null;
+const centsToYuan = (c) => (c == null ? '' : String(Number(c) / 100));
+
+function relDate(date) {
+  if (!date) return '<span class="fam-dim">未设置</span>';
+  const n = diffDays(today(), date);
+  if (n < 0) return `<span class="badge red">超期 ${-n} 天</span>`;
+  if (n === 0) return '<span class="badge orange">今天</span>';
+  if (n <= 30) return `<span class="badge orange">还剩 ${n} 天</span>`;
+  return `<span class="fam-dim">还剩 ${n} 天</span>`;
 }
 
-function assetModal(asset, after) {
-  const a = asset || {};
-  let bodyEl = null;
-  openModal({
-    title: asset ? '编辑资产' : '添加资产',
-    width: 560,
-    body: `<div class="form-grid">
-      ${field('名称', textInput('name', a.name, '如：家里的小车'))}
-      ${field('分类', selectInput('category', CATEGORIES, a.category || '设备'))}
-      ${field('位置', textInput('location', a.location, '如：主卧 / 车库'))}
-      ${field('购入日期', dateInput('buy_date', a.buy_date))}
-      ${field('购入价格', moneyInput('price_cents', a.price_cents))}
-      ${field('保修至', dateInput('warranty_until', a.warranty_until))}
-      ${field('当前里程（km）', textInput('mileage_km', a.mileage_km, '仅车辆需要'))}
+function mileageText(n) {
+  return n == null ? '—' : Number(n).toLocaleString('zh-CN') + ' 公里';
+}
+
+function opts(map, cur) {
+  return Object.entries(map).map(([k, v]) => `<option value="${esc(k)}"${k === cur ? ' selected' : ''}>${esc(v)}</option>`).join('');
+}
+
+function dateInput(name, value = '', ph = '') {
+  return `<input class="input" name="${name}" data-date value="${esc(value || '')}" placeholder="${esc(ph || '选择日期')}">`;
+}
+
+function bindDates(root) {
+  root.querySelectorAll('[data-date]').forEach((el) => toPicker(el));
+}
+
+function val(root, name) {
+  const el = root.querySelector(`[name="${name}"]`);
+  return el ? String(el.value || '').trim() : '';
+}
+
+function pageHead(ic, title, desc, actions = '') {
+  return `<div class="page-head">
+    <span class="page-ic">${icon(ic, { size: 22 })}</span>
+    <div style="min-width:0">
+      <div class="page-tit">${esc(title)}</div>
+      <div class="page-desc">${esc(desc)}</div>
     </div>
-    ${field('备注', `<textarea class="input" data-f="note" rows="3">${esc(a.note ?? '')}</textarea>`)}
-    ${asset ? `<label class="fam-check"><input type="checkbox" data-f="archived" ${a.archived ? 'checked' : ''}> 归档（不在资产列表显示，资料保留）</label>` : ''}`,
-    onMount: (el) => { bodyEl = el; attachPickers(el); },
-    footer: [
-      { text: '取消', class: '' },
-      {
-        text: '保存', class: 'btn-primary', onClick: async (close) => {
-          const body = {
-            name: fv(bodyEl, 'name'),
-            category: fv(bodyEl, 'category'),
-            location: fv(bodyEl, 'location'),
-            buy_date: fv(bodyEl, 'buy_date'),
-            price_cents: centsOf(fv(bodyEl, 'price_cents')),
-            warranty_until: fv(bodyEl, 'warranty_until'),
-            mileage_km: intOf(fv(bodyEl, 'mileage_km')),
-            note: fv(bodyEl, 'note'),
-          };
-          if (asset) {
-            const box = bodyEl.querySelector('[data-f="archived"]');
-            body.archived = box && box.checked ? 1 : 0;
-          }
-          if (!body.name) { err('名称不能为空'); return; }
-          try {
-            if (asset) await api(`/api/assets/${asset.id}`, { method: 'PUT', body });
-            else await api('/api/assets', { method: 'POST', body });
-            close(); toast(asset ? '已保存' : '已添加'); await after();
-          } catch (e) { err(e.message); }
-        },
-      },
-    ],
+    <div class="btn-cluster" style="margin-left:auto">${actions}</div>
+  </div>`;
+}
+
+function homeTabs() {
+  const first = [
+    ['properties', '房屋'], ['vehicles', '车辆'], ['equipment', '全部设备'],
+    ['supplies', '全部用品'], ['providers', '家政服务'],
+  ].map(([k, t]) => `<a class="wk-tab${S.tab === k ? ' on' : ''}" href="#/family/${k}">${t}</a>`).join('');
+  const second = [
+    ['records', '记录'], ['warranties', '保修'], ['maintenance', '保养'], ['expiry', '保质期'],
+  ].map(([k, t]) => `<a class="wk-tab${S.tab === k ? ' on' : ''}" href="#/family/${k}">${t}</a>`).join('');
+  return `<div class="wk-tabs">${first}</div><div class="wk-tabs sub">${second}</div>`;
+}
+
+function empty(text) {
+  return `<div class="empty">${esc(text)}</div>`;
+}
+
+// ---------- 数据加载 ----------
+
+export async function load(params = {}) {
+  const tab = params.tab || 'dashboard';
+  const id = Number(params.id) || null;
+  S.tab = tab;
+  S.id = id;
+  S.sub = params.sub || 'overview';
+  S.data = {};
+
+  if (tab === 'dashboard') {
+    S.data.overview = await api('/api/home/overview');
+  } else if (tab === 'properties') {
+    if (id) S.data.detail = await api(`/api/home/properties/${id}`);
+    else S.data.list = await api('/api/home/properties');
+  } else if (tab === 'vehicles') {
+    if (id) S.data.detail = await api(`/api/home/vehicles/${id}`);
+    else S.data.list = await api('/api/home/vehicles');
+  } else if (tab === 'equipment') {
+    if (id) S.data.detail = await api(`/api/home/equipment/${id}`);
+    else S.data.list = await api('/api/home/equipment');
+  } else if (tab === 'records') {
+    S.data.rows = await api('/api/home/records');
+  } else if (tab === 'warranties') {
+    S.data.rows = await api('/api/home/warranties');
+  } else if (tab === 'maintenance') {
+    S.data.rows = await api('/api/home/maintenance');
+    S.data.type = String(params.type || 'ALL').toUpperCase();
+  } else if (tab === 'spend') {
+    S.data.spend = await api(`/api/home/spend${params.year ? '?year=' + encodeURIComponent(params.year) : ''}`);
+  } else if (tab === 'supplies' || tab === 'expiry') {
+    S.data.rows = await api('/api/home/supplies');
+  } else if (tab === 'providers') {
+    S.data.rows = await api('/api/home/providers');
+  }
+}
+
+// ---------- 渲染 ----------
+
+export function render(viewEl, params) {
+  S.tab = (params || {}).tab || S.tab;
+  S.id = Number((params || {}).id) || null;
+  S.sub = (params || {}).sub || 'overview';
+
+  let html = '';
+  if (S.tab === 'dashboard') html = dashboardHtml();
+  else if (S.tab === 'properties') html = S.id ? propertyDetailHtml() : propertyListHtml();
+  else if (S.tab === 'vehicles') html = S.id ? vehicleDetailHtml() : vehicleListHtml();
+  else if (S.tab === 'equipment') html = S.id ? equipmentDetailHtml() : equipmentListHtml();
+  else if (S.tab === 'records') html = recordsHtml();
+  else if (S.tab === 'warranties') html = warrantiesHtml();
+  else if (S.tab === 'maintenance') html = maintenanceHtml();
+  else if (S.tab === 'spend') html = spendHtml();
+  else if (S.tab === 'supplies') html = suppliesHtml();
+  else if (S.tab === 'expiry') html = expiryHtml();
+  else if (S.tab === 'providers') html = providersHtml();
+  else html = dashboardHtml();
+
+  viewEl.innerHTML = html;
+  if (!viewEl.dataset.famBound) {
+    viewEl.dataset.famBound = '1';
+    viewEl.addEventListener('click', onClick);
+    viewEl.addEventListener('change', onChange);
+  }
+}
+
+async function onChange(e) {
+  if (!e.target) return;
+  if (e.target.id === 'spendYear') {
+    location.hash = `#/family/spend?year=${encodeURIComponent(e.target.value)}`;
+  } else if (e.target.id === 'mtType') {
+    const v = e.target.value;
+    location.hash = '#/family/maintenance' + (v === 'ALL' ? '' : `?type=${v}`);
+  }
+}
+
+async function onClick(e) {
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const act = btn.dataset.act;
+  const id = Number(btn.dataset.id) || null;
+  const type = btn.dataset.type || null;
+  try {
+    switch (act) {
+      case 'add-property': await propertyForm(null); break;
+      case 'edit-property': await propertyForm(S.data.detail.property); break;
+      case 'del-property': await delAsset('properties', id, '房屋'); break;
+      case 'add-room': await roomForm(S.data.detail.property.id, null); break;
+      case 'edit-room': await roomForm(S.data.detail.property.id, (S.data.detail.rooms || []).find((r) => r.id === id)); break;
+      case 'del-room': await delRoom(id); break;
+      case 'add-vehicle': await vehicleForm(null); break;
+      case 'edit-vehicle': await vehicleForm(S.data.detail.vehicle); break;
+      case 'del-vehicle': await delAsset('vehicles', id, '车辆'); break;
+      case 'add-equipment': await equipmentForm(null, type, id); break;
+      case 'edit-equipment': await equipmentForm(findAsset('equipment', id)); break;
+      case 'del-equipment': await delAsset('equipment', id, '设备'); break;
+      case 'add-record': await recordForm(null, btn.dataset.assetType, Number(btn.dataset.assetId) || null); break;
+      case 'edit-record': await recordForm(findInDetail('records', id), null, null); break;
+      case 'del-record': await delRow('records', id, '记录'); break;
+      case 'add-warranty': await warrantyForm(null, btn.dataset.assetType, Number(btn.dataset.assetId) || null); break;
+      case 'edit-warranty': await warrantyForm(findInDetail('warranties', id), null, null); break;
+      case 'del-warranty': await delRow('warranties', id, '保修'); break;
+      case 'add-maintenance': await maintenanceForm(null, btn.dataset.assetType, Number(btn.dataset.assetId) || null); break;
+      case 'edit-maintenance': await maintenanceForm(findInDetail('maintenance', id), null, null); break;
+      case 'del-maintenance': await delRow('maintenance', id, '保养计划'); break;
+      case 'complete-maintenance': await completeForm(id); break;
+      case 'add-supply': await supplyForm(null, btn.dataset.propertyId); break;
+      case 'edit-supply': await supplyForm(findAsset('supplies', id) || (S.data.rows || []).find((r) => r.id === id)); break;
+      case 'del-supply': await delRow('supplies', id, '用品'); break;
+      case 'add-provider': await providerForm(null); break;
+      case 'edit-provider': await providerForm(S.data.rows.find((r) => r.id === id)); break;
+      case 'del-provider': await delRow('providers', id, '家政服务'); break;
+      case 'upload': await uploadAttachment(btn.dataset.assetType, Number(btn.dataset.assetId), btn.dataset.category); break;
+      case 'del-attachment': await delAttachment(id); break;
+      default: break;
+    }
+  } catch (err) {
+    toast(err.message || '操作失败');
+  }
+}
+
+function findInDetail(key, id) {
+  return (S.data.detail && (S.data.detail[key] || []).find((r) => r.id === id)) || null;
+}
+
+/** 详情里的资产可能是数组（房屋详情带设备列表），也可能是单个对象（设备详情） */
+function findAsset(key, id) {
+  const v = S.data.detail && S.data.detail[key];
+  if (Array.isArray(v)) return v.find((x) => x.id === id) || null;
+  return v && v.id === id ? v : null;
+}
+
+// ---------- 仪表盘 ----------
+
+function dashboardHtml() {
+  const o = S.data.overview || {};
+  const c = o.counts || {};
+  const cards = [
+    ['properties', '房屋', c.properties || 0, 'home'],
+    ['vehicles', '车辆', c.vehicles || 0, 'car'],
+    ['equipment', '设备', c.equipment || 0, 'tools'],
+    ['supplies', '用品', c.supplies || 0, 'food'],
+  ].map(([k, label, n, ic]) => `
+    <a class="stat-card" href="#/family/${k}">
+      <span class="stat-ic">${icon(ic, { size: 20 })}</span>
+      <span class="stat-num">${n}</span>
+      <span class="stat-label">${label}</span>
+    </a>`).join('');
+
+  const dueRows = (o.dueDate || []).map((s) => `
+    <a class="fam-alert-row" href="${esc(s.asset_route)}?sub=maintenance">
+      <span class="fam-dot" style="background:${diffDays(today(), s.next_due_date) < 0 ? 'var(--red)' : 'var(--orange)'}"></span>
+      <span class="fam-alert-main"><b>${esc(s.asset_name)} · ${esc(s.title)}</b><span>${esc(s.next_due_date)}</span></span>
+      ${relDate(s.next_due_date)}
+    </a>`).join('') || '<div class="empty" style="padding:20px 0">暂无到期的保养</div>';
+
+  const HEALTH_KIND = { visit: '复诊', vaccine: '疫苗', insurance: '保险' };
+  const healthRows = (o.healthTodos || []).map((t) => `
+    <a class="fam-alert-row" href="${esc(t.target)}">
+      <span class="fam-dot" style="background:${diffDays(today(), t.plan_date) < 0 ? 'var(--red)' : 'var(--orange)'}"></span>
+      <span class="fam-alert-main"><b>${esc(t.title)}</b><span>${HEALTH_KIND[t.kind] || ''} · ${esc(t.plan_date)}${t.place ? ' · ' + esc(t.place) : ''}</span></span>
+      ${relDate(t.plan_date)}
+    </a>`).join('') || '<div class="empty" style="padding:20px 0">近期没有复诊、疫苗或保险待办</div>';
+
+  const warrantyRows = (o.warranties || []).map((w) => `
+    <a class="fam-alert-row" href="${esc(w.asset_route)}?sub=warranties">
+      <span class="fam-alert-main"><b>${esc(w.product_name)}</b><span>${esc(w.asset_name)}</span></span>
+      ${relDate(w.expiration_date)}
+    </a>`).join('') || '<div class="empty" style="padding:20px 0">近 90 天没有到期的保修</div>';
+
+  const supplyRows = (o.supplies || []).map((s) => `
+    <a class="fam-alert-row" href="#/family/supplies">
+      <span class="fam-alert-main"><b>${esc(s.name)}</b><span>${esc(s.category)}${s.location ? ' · ' + esc(s.location) : ''}</span></span>
+      ${relDate(s.expire_date)}
+    </a>`).join('') || '<div class="empty" style="padding:20px 0">近 30 天没有到期的用品</div>';
+
+  const recordRows = (o.records || []).map((r) => `
+    <a class="fam-alert-row" href="${esc(r.asset_route)}?sub=records">
+      <span class="fam-alert-main"><b>${esc(r.title)}</b><span>${esc(r.asset_name)} · ${esc(r.date)}</span></span>
+      <span class="fam-amount">${money(r.cost_cents)}</span>
+    </a>`).join('') || '<div class="empty" style="padding:20px 0">还没有服务记录</div>';
+
+  return `
+    ${pageHead('home', '家庭仪表盘', '房屋、车辆的保养保修、用品到期与健康待办，一屏看全',
+      '<a class="btn" href="#/family/properties">进入家居</a>')}
+    <div class="fam-dash">
+      <div class="stat-grid">${cards}</div>
+      <div class="fam-two">
+        <div class="card">
+          <div class="card-head"><h2>用品临期（30 天）</h2><a class="btn btn-sm" href="#/family/supplies">全部</a></div>
+          <div class="card-body fam-dash-body">${supplyRows}</div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>健康待办</h2><a class="btn btn-sm" href="#/health">全部</a></div>
+          <div class="card-body fam-dash-body">${healthRows}</div>
+        </div>
+      </div>
+      <div class="fam-two">
+        <div class="card">
+          <div class="card-head"><h2>保修临期（90 天）</h2><a class="btn btn-sm" href="#/family/warranties">全部</a></div>
+          <div class="card-body fam-dash-body">${warrantyRows}</div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>待办保养</h2><a class="btn btn-sm" href="#/family/maintenance">全部</a></div>
+          <div class="card-body fam-dash-body">${dueRows}</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>最近服务记录</h2>
+          <span class="fam-total">今年保养维修支出 ${money(o.spend_total_cents)}</span>
+        </div>
+        <div class="card-body">${recordRows}</div>
+      </div>
+    </div>`;
+}
+
+// ---------- 房屋 ----------
+
+function propertyListHtml() {
+  const rows = S.data.list || [];
+  const cards = rows.map((p) => `
+    <a class="fam-card" href="#/family/properties/${p.id}">
+      <div class="fam-card-top">
+        <span class="fam-card-ic" style="background:var(--primary-soft);color:var(--primary)">${icon('home', { size: 20 })}</span>
+        <span class="badge gray">${esc(PROPERTY_TYPES[p.type] || p.type || '房屋')}</span>
+      </div>
+      <div class="fam-card-name">${esc(p.name)}</div>
+      <div class="fam-card-meta">
+        ${p.address ? esc(p.address) : '未填地址'}<br>
+        ${p.area_sqm ? esc(p.area_sqm) + ' ㎡ · ' : ''}${p.rooms_count} 个房间 · ${p.equipment_count} 台设备
+      </div>
+      <div class="fam-card-price">${money(p.purchase_price_cents)}</div>
+    </a>`).join('') || empty('还没有房屋，点右上角新增');
+  return `${pageHead('home', '房屋', '房屋信息、房间、墙漆、设备归属与保养记录',
+    '<button class="btn btn-primary" data-act="add-property">' + icon('plus', { size: 16 }) + ' 新增房屋</button>')}
+    ${homeTabs()}
+    <div class="fam-grid">${cards}</div>`;
+}
+
+function assetSubTabs(extra) {
+  const items = [
+    ['overview', '概览'], ...(extra || []), ['records', '记录'], ['warranties', '保修'],
+    ['maintenance', '保养'], ['attachments', '票据'],
+  ];
+  const base = `#/family/${TYPES[S.data.detail.property ? 'PROPERTY' : S.data.detail.vehicle ? 'VEHICLE' : 'EQUIPMENT'].route}/${S.id}`;
+  return `<div class="detail-tabs">${items.map(([k, t]) => `
+    <a class="detail-tab${S.sub === k ? ' active' : ''}" href="${base}?sub=${k}">${esc(t)}</a>`).join('')}</div>`;
+}
+
+// 详情页页签说明：统一放进固定高度的方框，切换页签时内容不会上下弹跳
+function hintBox(text) {
+  return `<div class="card" style="margin-bottom:12px"><div class="card-body" style="min-height:40px;display:flex;align-items:center"><div class="fam-row-meta">${esc(text)}</div></div></div>`;
+}
+
+function propertyDetailHtml() {
+  const d = S.data.detail || {};
+  const p = d.property || {};
+  const body = (() => {
+    switch (S.sub) {
+      case 'rooms':
+        return `${hintBox('按房间登记面积、地板和墙漆色号，方便以后补漆对色、算用量。')}
+          <div class="card">
+          <div class="card-head"><h2>房间（${(d.rooms || []).length}）</h2>
+            <button class="btn btn-sm btn-primary" data-act="add-room">${icon('plus', { size: 15 })} 新增房间</button></div>
+          <div class="card-body">${roomsHtml(d.rooms || [])}</div></div>`;
+      case 'equipment':
+        return `${hintBox('安装或摆放在这间房屋里的家电、家具等；每台设备的保修、保养和票据在设备详情里单独记。')}
+          <div class="card">
+          <div class="card-head"><h2>本房屋的设备（${(d.equipment || []).length}）</h2>
+            <button class="btn btn-sm" data-act="add-equipment" data-type="PROPERTY" data-id="${p.id}">新增设备</button></div>
+          <div class="card-body">${equipmentTableHtml(d.equipment || [])}</div></div>`;
+      case 'supplies':
+        return `${hintBox('放在这间房屋里的食品、药品、日用品，按到期日排序；家居一级的「用品」是全部房屋加起来的汇总。')}
+          <div class="card">
+          <div class="card-head"><h2>本房屋的用品（${(d.supplies || []).length}）</h2>
+            <button class="btn btn-sm btn-primary" data-act="add-supply" data-property-id="${p.id}">${icon('plus', { size: 15 })} 新增用品</button></div>
+          <div class="card-body">${supplyTableHtml(d.supplies || [])}</div></div>`;
+      case 'records':
+        return `${hintBox('这间房屋的维修、保养、检查等记录，车辆记录不会出现在这里。')}
+          <div class="card"><div class="card-head"><h2>服务记录</h2>
+          <button class="btn btn-sm btn-primary" data-act="add-record" data-asset-type="PROPERTY" data-asset-id="${p.id}">新增记录</button></div>
+          <div class="card-body">${recordsTableHtml(d.records || [], false)}</div></div>`;
+      case 'warranties':
+        return `${hintBox('这里只放房屋本身的保修（防水、门窗、结构等）；家电设备的保修在对应设备详情里，两者是同一套保修记录，按所属资产区分。')}
+          <div class="card"><div class="card-head"><h2>保修</h2>
+          <button class="btn btn-sm btn-primary" data-act="add-warranty" data-asset-type="PROPERTY" data-asset-id="${p.id}">新增保修</button></div>
+          <div class="card-body">${warrantyTableHtml(d.warranties || [], false)}</div></div>`;
+      case 'maintenance':
+        return maintenanceBlockHtml(d.maintenance || [], 'PROPERTY', p.id);
+      case 'attachments':
+        return `${hintBox('合同、发票、说明书、验收单等文件，传上来就能随时下载。')}
+          <div class="card"><div class="card-head"><h2>票据与文档</h2>
+          <button class="btn btn-sm btn-primary" data-act="upload" data-asset-type="PROPERTY" data-asset-id="${p.id}">上传文件</button></div>
+          <div class="card-body">${attachmentsHtml(d.attachments || [])}</div></div>`;
+      default:
+        return `${hintBox('概览：这间房屋的基本信息、房间一览、设备数量，以及票据份数。')}
+          <div class="fam-two">
+          <div class="card"><div class="card-head"><h2>基本信息</h2></div><div class="card-body">
+            <div class="fam-info">
+              <div><span>类型</span><b>${esc(PROPERTY_TYPES[p.type] || p.type || '—')}</b></div>
+              <div><span>地址</span><b>${esc(p.address || '—')}</b></div>
+              <div><span>购买日期</span><b>${esc(p.purchase_date || '—')}</b></div>
+              <div><span>购买价格</span><b>${money(p.purchase_price_cents)}</b></div>
+              <div><span>建成年份</span><b>${esc(p.year_built || '—')}</b></div>
+              <div><span>面积</span><b>${p.area_sqm ? esc(p.area_sqm) + ' ㎡' : '—'}</b></div>
+              <div><span>票据</span><b><a href="#/family/properties/${p.id}?sub=attachments">${(d.attachments || []).length} 份</a></b></div>
+            </div>
+            ${p.notes ? `<div class="fam-note">${esc(p.notes)}</div>` : ''}
+          </div></div>
+          <div class="card"><div class="card-head"><h2>房间</h2></div><div class="card-body">
+            ${(d.rooms || []).length ? (d.rooms || []).map((r) => `<div class="fam-row">
+              <div class="fam-row-main"><div class="fam-row-title">${esc(r.name)}</div>
+              <div class="fam-row-meta">${[r.level, r.area ? r.area + ' ㎡' : '', r.dimensions, r.flooring_type].filter(Boolean).map(esc).join(' · ') || '—'}</div></div>
+            </div>`).join('') : '<div class="empty">还没有房间</div>'}
+          </div></div>
+        </div>`;
+    }
+  })();
+
+  return `${pageHead('home', p.name || '房屋详情', p.address || '房屋档案',
+    `<a class="btn" href="#/family/properties">返回列表</a>
+     <button class="btn" data-act="edit-property" data-id="${p.id}">编辑</button>
+     <button class="btn btn-danger" data-act="del-property" data-id="${p.id}">删除</button>`)}
+    ${homeTabs()}
+    ${assetSubTabs([['rooms', '房间'], ['equipment', '设备'], ['supplies', '用品']])}
+    <div style="margin-top:14px">${body}</div>`;
+}
+
+function roomsHtml(rooms) {
+  if (!rooms.length) return '<div class="empty">还没有房间，先新增房间再记录墙漆</div>';
+  return rooms.map((r) => {
+    const paints = r.paints || [];
+    return `<div class="fam-row">
+      <div class="fam-row-main">
+        <div class="fam-row-title">${esc(r.name)}
+          ${r.level ? `<span class="badge gray">${esc(r.level)}</span>` : ''}
+          ${r.area ? `<span class="fam-dim">${esc(r.area)} ㎡</span>` : ''}</div>
+        <div class="fam-row-meta">${[r.dimensions, r.flooring_type, r.flooring_product, r.flooring_installed].filter(Boolean).map(esc).join(' · ') || '未填地板信息'}</div>
+        ${paints.length ? `<div class="fam-row-meta" style="margin-top:6px">${paints.map((p) => `
+          <span class="badge gray" style="margin:2px 4px 2px 0">${esc(p.surface)}${p.color_name ? ' · ' + esc(p.color_name) : ''}${p.color_code ? ' · ' + esc(p.color_code) : ''}</span>`).join('')}</div>` : ''}
+        ${r.notes ? `<div class="fam-row-meta">${esc(r.notes)}</div>` : ''}
+      </div>
+      <button class="icon-btn" data-act="edit-room" data-id="${r.id}" title="编辑">${icon('edit', { size: 16 })}</button>
+      <button class="icon-btn icon-del" data-act="del-room" data-id="${r.id}" title="删除">${icon('trash', { size: 16 })}</button>
+    </div>`;
+  }).join('');
+}
+
+// ---------- 车辆 ----------
+
+function vehicleListHtml() {
+  const rows = S.data.list || [];
+  const cards = rows.map((v) => `
+    <a class="fam-card" href="#/family/vehicles/${v.id}">
+      <div class="fam-card-top">
+        <span class="fam-card-ic" style="background:var(--green-bg);color:var(--green)">${icon('car', { size: 20 })}</span>
+        <span class="badge gray">${esc([v.make, v.model].filter(Boolean).join(' ') || '车辆')}</span>
+      </div>
+      <div class="fam-card-name">${esc(v.name)}</div>
+      <div class="fam-card-meta">${v.year ? esc(v.year) + ' 年 · ' : ''}${mileageText(v.current_mileage)}${v.color ? '<br>' + esc(v.color) : ''}</div>
+      <div class="fam-card-price">${money(v.purchase_price_cents)}</div>
+    </a>`).join('') || empty('还没有车辆，点右上角新增');
+  return `${pageHead('car', '车辆', '里程、保养、维修与保修记录',
+    '<button class="btn btn-primary" data-act="add-vehicle">' + icon('plus', { size: 16 }) + ' 新增车辆</button>')}
+    ${homeTabs()}
+    <div class="fam-grid">${cards}</div>`;
+}
+
+function vehicleDetailHtml() {
+  const d = S.data.detail || {};
+  const v = d.vehicle || {};
+  const body = (() => {
+    switch (S.sub) {
+      case 'records':
+        return `<div class="card"><div class="card-head"><h2>服务记录</h2>
+          <button class="btn btn-sm btn-primary" data-act="add-record" data-asset-type="VEHICLE" data-asset-id="${v.id}">新增记录</button></div>
+          <div class="card-body">${recordsTableHtml(d.records || [], false)}</div></div>`;
+      case 'warranties':
+        return `<div class="card"><div class="card-head"><h2>保修</h2>
+          <button class="btn btn-sm btn-primary" data-act="add-warranty" data-asset-type="VEHICLE" data-asset-id="${v.id}">新增保修</button></div>
+          <div class="card-body">${warrantyTableHtml(d.warranties || [], false)}</div></div>`;
+      case 'maintenance':
+        return maintenanceBlockHtml(d.maintenance || [], 'VEHICLE', v.id);
+      case 'attachments':
+        return `<div class="card"><div class="card-head"><h2>票据与文档</h2>
+          <button class="btn btn-sm btn-primary" data-act="upload" data-asset-type="VEHICLE" data-asset-id="${v.id}">上传文件</button></div>
+          <div class="card-body">${attachmentsHtml(d.attachments || [])}</div></div>`;
+      default:
+        return `<div class="fam-two">
+          <div class="card"><div class="card-head"><h2>基本信息</h2></div><div class="card-body">
+            <div class="fam-info">
+              <div><span>品牌</span><b>${esc(v.make || '—')}</b></div>
+              <div><span>型号</span><b>${esc(v.model || '—')}</b></div>
+              <div><span>年份</span><b>${esc(v.year || '—')}</b></div>
+              <div><span>颜色</span><b>${esc(v.color || '—')}</b></div>
+              <div><span>车牌/车架号</span><b>${esc(v.vin || '—')}</b></div>
+              <div><span>当前里程</span><b>${mileageText(v.current_mileage)}</b></div>
+              <div><span>购买日期</span><b>${esc(v.purchase_date || '—')}</b></div>
+              <div><span>购买价格</span><b>${money(v.purchase_price_cents)}</b></div>
+            </div>
+            ${v.notes ? `<div class="fam-note">${esc(v.notes)}</div>` : ''}
+          </div></div>
+          <div class="card"><div class="card-head"><h2>保养计划</h2></div><div class="card-body">
+            ${(d.maintenance || []).length ? (d.maintenance || []).map((s) => `<div class="fam-row">
+              <div class="fam-row-main"><div class="fam-row-title">${esc(s.title)}</div>
+                <div class="fam-row-meta">${s.next_due_date ? '下次 ' + esc(s.next_due_date) : ''}${s.next_due_mileage ? ' · ' + mileageText(s.next_due_mileage) : ''}</div></div>
+              ${relDate(s.next_due_date)}
+            </div>`).join('') : '<div class="empty">还没有保养计划</div>'}
+          </div></div>
+        </div>`;
+    }
+  })();
+
+  return `${pageHead('car', v.name || '车辆详情', [v.make, v.model, v.year].filter(Boolean).join(' ') || '车辆档案',
+    `<a class="btn" href="#/family/vehicles">返回列表</a>
+     <button class="btn" data-act="edit-vehicle" data-id="${v.id}">编辑</button>
+     <button class="btn btn-danger" data-act="del-vehicle" data-id="${v.id}">删除</button>`)}
+    ${homeTabs()}
+    ${assetSubTabs()}
+    <div style="margin-top:14px">${body}</div>`;
+}
+
+// ---------- 设备 ----------
+
+function equipmentListHtml() {
+  const rows = S.data.list || [];
+  const cards = rows.map((x) => `
+    <a class="fam-card" href="#/family/equipment/${x.id}">
+      <div class="fam-card-top">
+        <span class="fam-card-ic" style="background:var(--orange-bg);color:var(--orange)">${icon('tools', { size: 20 })}</span>
+        <span class="badge gray">${esc(EQ_CATS[x.category] || x.category)}</span>
+      </div>
+      <div class="fam-card-name">${esc(x.name)}</div>
+      <div class="fam-card-meta">${[x.manufacturer, x.model_number].filter(Boolean).map(esc).join(' ') || '—'}
+        ${x.property_name ? '<br>' + esc(x.property_name) + (x.room_name ? ' · ' + esc(x.room_name) : '') : ''}</div>
+      <div class="fam-card-price">${money(x.purchase_price_cents)}</div>
+    </a>`).join('') || empty('还没有设备，点右上角新增');
+  return `${pageHead('tools', '全部设备', '所有房屋里的家电、暖通、工具等设备汇总，按资产类型查看',
+    '<button class="btn btn-primary" data-act="add-equipment">' + icon('plus', { size: 16 }) + ' 新增设备</button>')}
+    ${homeTabs()}
+    <div class="fam-grid">${cards}</div>`;
+}
+
+function equipmentDetailHtml() {
+  const d = S.data.detail || {};
+  const x = d.equipment || {};
+  const body = (() => {
+    switch (S.sub) {
+      case 'records':
+        return `<div class="card"><div class="card-head"><h2>服务记录</h2>
+          <button class="btn btn-sm btn-primary" data-act="add-record" data-asset-type="EQUIPMENT" data-asset-id="${x.id}">新增记录</button></div>
+          <div class="card-body">${recordsTableHtml(d.records || [], false)}</div></div>`;
+      case 'warranties':
+        return `<div class="card"><div class="card-head"><h2>保修</h2>
+          <button class="btn btn-sm btn-primary" data-act="add-warranty" data-asset-type="EQUIPMENT" data-asset-id="${x.id}">新增保修</button></div>
+          <div class="card-body">${warrantyTableHtml(d.warranties || [], false)}</div></div>`;
+      case 'maintenance':
+        return maintenanceBlockHtml(d.maintenance || [], 'EQUIPMENT', x.id);
+      case 'attachments':
+        return `<div class="card"><div class="card-head"><h2>票据与文档</h2>
+          <button class="btn btn-sm btn-primary" data-act="upload" data-asset-type="EQUIPMENT" data-asset-id="${x.id}">上传文件</button></div>
+          <div class="card-body">${attachmentsHtml(d.attachments || [])}</div></div>`;
+      default:
+        return `<div class="fam-two">
+          <div class="card"><div class="card-head"><h2>基本信息</h2></div><div class="card-body">
+            <div class="fam-info">
+              <div><span>类别</span><b>${esc(EQ_CATS[x.category] || x.category || '—')}</b></div>
+              <div><span>品牌</span><b>${esc(x.manufacturer || '—')}</b></div>
+              <div><span>型号</span><b>${esc(x.model_number || '—')}</b></div>
+              <div><span>序列号</span><b>${esc(x.serial_number || '—')}</b></div>
+              <div><span>安装位置</span><b>${esc([x.property_name, x.room_name, x.location].filter(Boolean).join(' · ') || '—')}</b></div>
+              <div><span>安装日期</span><b>${esc(x.install_date || '—')}</b></div>
+              <div><span>购买日期</span><b>${esc(x.purchase_date || '—')}</b></div>
+              <div><span>购买价格</span><b>${money(x.purchase_price_cents)}</b></div>
+            </div>
+            ${x.notes ? `<div class="fam-note">${esc(x.notes)}</div>` : ''}
+          </div></div>
+          <div class="card"><div class="card-head"><h2>保修</h2></div><div class="card-body">
+            ${(d.warranties || []).length ? (d.warranties || []).map((w) => `<div class="fam-row">
+              <div class="fam-row-main"><div class="fam-row-title">${esc(w.product_name)}</div>
+                <div class="fam-row-meta">${esc(w.vendor || '')}${w.vendor_phone ? ' · ' + esc(w.vendor_phone) : ''}</div></div>
+              ${relDate(w.expiration_date)}
+            </div>`).join('') : '<div class="empty">还没有保修记录</div>'}
+          </div></div>
+        </div>`;
+    }
+  })();
+
+  return `${pageHead('tools', x.name || '设备详情', [x.manufacturer, x.model_number].filter(Boolean).join(' ') || '设备档案',
+    `<a class="btn" href="#/family/equipment">返回列表</a>
+     <button class="btn" data-act="edit-equipment" data-id="${x.id}">编辑</button>
+     <button class="btn btn-danger" data-act="del-equipment" data-id="${x.id}">删除</button>`)}
+    ${homeTabs()}
+    ${assetSubTabs()}
+    <div style="margin-top:14px">${body}</div>`;
+}
+
+// ---------- 记录 / 保修 / 保养 ----------
+
+function equipmentTableHtml(rows) {
+  if (!rows.length) return '<div class="empty">这间房屋下还没有设备</div>';
+  return `<div class="table-wrap"><table class="table">
+    <thead><tr><th>设备</th><th>类别</th><th>安装位置</th><th>购买日期</th><th class="num">价格</th><th></th></tr></thead>
+    <tbody>${rows.map((x) => `<tr>
+      <td><a href="#/family/equipment/${x.id}">${esc(x.name)}</a>
+        ${x.manufacturer || x.model_number ? `<div class="fam-row-meta">${esc([x.manufacturer, x.model_number].filter(Boolean).join(' '))}</div>` : ''}</td>
+      <td><span class="badge gray">${esc(EQ_CATS[x.category] || x.category || '其他')}</span></td>
+      <td>${esc(x.room_name || x.location || '—')}</td>
+      <td class="nw">${esc(x.purchase_date || '—')}</td>
+      <td class="num">${money(x.purchase_price_cents)}</td>
+      <td class="nw">
+        <button class="icon-btn" data-act="edit-equipment" data-id="${x.id}" title="编辑">${icon('edit', { size: 15 })}</button>
+        <button class="icon-btn icon-del" data-act="del-equipment" data-id="${x.id}" title="删除">${icon('trash', { size: 15 })}</button>
+      </td>
+    </tr>`).join('')}</tbody></table></div>`;
+}
+
+function recordsTableHtml(rows, withAsset) {
+  if (!rows.length) return '<div class="empty">暂无记录</div>';
+  return `<div class="table-wrap"><table class="table">
+    <thead><tr><th>日期</th>${withAsset ? '<th>资产</th>' : ''}<th>项目</th><th>类别</th><th class="num">费用</th><th>商家</th><th></th></tr></thead>
+    <tbody>${rows.map((r) => `<tr>
+      <td class="nw">${esc(r.date)}</td>
+      ${withAsset ? `<td><a href="${esc(r.asset_route)}">${esc(r.asset_name)}</a></td>` : ''}
+      <td>${esc(r.title)}${r.description ? `<div class="fam-row-meta">${esc(r.description)}</div>` : ''}</td>
+      <td><span class="badge gray">${esc(REC_CATS[r.category] || r.category || '其他')}</span></td>
+      <td class="num">${money(r.cost_cents)}</td>
+      <td>${esc(r.vendor || '—')}</td>
+      <td class="nw">
+        <button class="icon-btn" data-act="edit-record" data-id="${r.id}" title="编辑">${icon('edit', { size: 15 })}</button>
+        <button class="icon-btn icon-del" data-act="del-record" data-id="${r.id}" title="删除">${icon('trash', { size: 15 })}</button>
+      </td>
+    </tr>`).join('')}</tbody></table></div>`;
+}
+
+function recordsHtml() {
+  const rows = S.data.rows || [];
+  const total = rows.reduce((s, r) => s + (r.cost_cents || 0), 0);
+  return `${pageHead('file', '服务记录', '保养、维修、检查统一在这里查',
+    '<button class="btn btn-primary" data-act="add-record">' + icon('plus', { size: 16 }) + ' 新增记录</button>')}
+    ${homeTabs()}
+    <div class="card">
+      <div class="card-head"><h2>全部记录（${rows.length}）</h2><span class="fam-total">合计 ${money(total)}</span></div>
+      <div class="card-body">${recordsTableHtml(rows, true)}</div>
+    </div>`;
+}
+
+function warrantyTableHtml(rows, withAsset) {
+  if (!rows.length) return '<div class="empty">暂无保修</div>';
+  return `<div class="table-wrap"><table class="table">
+    <thead><tr><th>产品</th>${withAsset ? '<th>资产</th>' : ''}<th>购买日期</th><th>到期日期</th><th>剩余</th><th>商家</th><th></th></tr></thead>
+    <tbody>${rows.map((w) => `<tr>
+      <td>${esc(w.product_name)}</td>
+      ${withAsset ? `<td><a href="${esc(w.asset_route)}">${esc(w.asset_name)}</a></td>` : ''}
+      <td class="nw">${esc(w.purchase_date || '—')}</td>
+      <td class="nw">${esc(w.expiration_date || '—')}</td>
+      <td>${relDate(w.expiration_date)}</td>
+      <td>${esc(w.vendor || '—')}${w.vendor_phone ? `<div class="fam-row-meta">${esc(w.vendor_phone)}</div>` : ''}</td>
+      <td class="nw">
+        <button class="icon-btn" data-act="edit-warranty" data-id="${w.id}" title="编辑">${icon('edit', { size: 15 })}</button>
+        <button class="icon-btn icon-del" data-act="del-warranty" data-id="${w.id}" title="删除">${icon('trash', { size: 15 })}</button>
+      </td>
+    </tr>`).join('')}</tbody></table></div>`;
+}
+
+// 统计条：与「保质期」页一致的样式，给保修 / 保养用
+function summaryBar(items) {
+  return `<div class="card" style="margin-bottom:12px"><div class="card-body" style="display:flex;gap:32px">
+    ${items.map(([label, value, color]) => `<div><b style="font-size:22px;${color ? 'color:' + color : ''}">${value}</b>
+      <div class="fam-row-meta">${label}</div></div>`).join('')}
+  </div></div>`;
+}
+
+function warrantiesHtml() {
+  const rows = S.data.rows || [];
+  const expired = rows.filter((w) => w.expiration_date && diffDays(today(), w.expiration_date) < 0).length;
+  const soon = rows.filter((w) => {
+    const n = w.expiration_date ? diffDays(today(), w.expiration_date) : null;
+    return n !== null && n >= 0 && n <= 90;
+  }).length;
+  return `${pageHead('shield', '保修', '家电、车辆、房屋相关保修到期提醒',
+    '<button class="btn btn-primary" data-act="add-warranty">' + icon('plus', { size: 16 }) + ' 新增保修</button>')}
+    ${homeTabs()}
+    ${summaryBar([['全部保修', rows.length], ['已过期', expired, 'var(--red)'], ['90 天内到期', soon, 'var(--orange)']])}
+    <div class="card"><div class="card-head"><h2>全部保修（${rows.length}）</h2></div>
+      <div class="card-body">${warrantyTableHtml(rows, true)}</div></div>`;
+}
+
+function maintenanceBlockHtml(rows, assetType, assetId) {
+  const hint = assetType === 'VEHICLE'
+    ? '车辆可按天数或里程提醒，记一次自动顺延下次日期/里程。'
+    : `这里只显示${assetType === 'PROPERTY' ? '房屋本身' : '设备本身'}的保养（按天数周期），车辆保养请到车辆详情里。`;
+  return `${hintBox(hint)}
+    <div class="card">
+    <div class="card-head"><h2>保养计划（${rows.length}）</h2>
+      <button class="btn btn-sm btn-primary" data-act="add-maintenance" data-asset-type="${assetType}" data-asset-id="${assetId}">新增计划</button></div>
+    <div class="card-body">${maintenanceTableHtml(rows, false)}</div></div>`;
+}
+
+function maintenanceTableHtml(rows, withAsset) {
+  if (!rows.length) return '<div class="empty">暂无保养计划</div>';
+  return `<div class="table-wrap"><table class="table">
+    <thead><tr><th>项目</th>${withAsset ? '<th>资产</th>' : ''}<th>周期</th><th>上次</th><th>下次</th><th>状态</th><th></th></tr></thead>
+    <tbody>${rows.map((s) => {
+      // 里程只属于车辆；房屋/设备即使库里残留了里程字段也不显示
+      const isCar = s.asset_type === 'VEHICLE';
+      const cyc = [s.interval_days ? `每 ${s.interval_days} 天` : '', isCar && s.interval_miles ? `每 ${Number(s.interval_miles).toLocaleString('zh-CN')} 公里` : ''].filter(Boolean).join(' / ');
+      const last = [s.last_completed_date || '', isCar && s.last_completed_mileage != null ? mileageText(s.last_completed_mileage) : ''].filter(Boolean).join(' · ');
+      const next = [s.next_due_date || '', isCar && s.next_due_mileage != null ? mileageText(s.next_due_mileage) : ''].filter(Boolean).join(' · ');
+      return `<tr>
+        <td>${esc(s.title)}${s.description ? `<div class="fam-row-meta">${esc(s.description)}</div>` : ''}</td>
+        ${withAsset ? `<td><a href="${esc(s.asset_route)}">${esc(s.asset_name)}</a></td>` : ''}
+        <td>${esc(cyc || '—')}</td>
+        <td class="nw">${esc(last || '—')}</td>
+        <td class="nw">${esc(next || '—')}</td>
+        <td>${s.is_active ? (s.next_due_date ? relDate(s.next_due_date) : (isCar && s.remain_miles != null ? `<span class="badge ${s.remain_miles < 0 ? 'red' : 'orange'}">${s.remain_miles < 0 ? '已超' : '还剩'} ${Math.abs(s.remain_miles).toLocaleString('zh-CN')} 公里</span>` : '<span class="fam-dim">—</span>')) : '<span class="badge gray">已停用</span>'}</td>
+        <td class="nw"><span class="table-actions">
+          <button class="btn btn-sm btn-primary" data-act="complete-maintenance" data-id="${s.id}">记一次</button>
+          <button class="icon-btn" data-act="edit-maintenance" data-id="${s.id}" title="编辑">${icon('edit', { size: 15 })}</button>
+          <button class="icon-btn icon-del" data-act="del-maintenance" data-id="${s.id}" title="删除">${icon('trash', { size: 15 })}</button>
+        </span></td>
+      </tr>`;
+    }).join('')}</tbody></table></div>`;
+}
+
+function maintenanceHtml() {
+  const rows = S.data.rows || [];
+  const type = ['PROPERTY', 'VEHICLE', 'EQUIPMENT'].includes(S.data.type) ? S.data.type : 'ALL';
+  const list = type === 'ALL' ? rows : rows.filter((r) => r.asset_type === type);
+  const count = (k) => (k === 'ALL' ? rows.length : rows.filter((r) => r.asset_type === k).length);
+  const opt = (k, t) => `<option value="${k}"${type === k ? ' selected' : ''}>${t}（${count(k)}）</option>`;
+  const expired = list.filter((s) => s.is_active && s.next_due_date && diffDays(today(), s.next_due_date) < 0).length;
+  const soon = list.filter((s) => {
+    if (!s.is_active || !s.next_due_date) return false;
+    const n = diffDays(today(), s.next_due_date);
+    return n >= 0 && n <= 30;
+  }).length;
+  return `${pageHead('clock', '保养', '车辆按里程，房屋和设备按天数；默认显示全部资产',
+    `<select class="input" id="mtType" style="width:140px">${opt('ALL', '全部资产')}${opt('PROPERTY', '房屋')}${opt('VEHICLE', '车辆')}${opt('EQUIPMENT', '设备')}</select>
+     <button class="btn btn-primary" data-act="add-maintenance">${icon('plus', { size: 16 })} 新增计划</button>`)}
+    ${homeTabs()}
+    ${summaryBar([['计划总数', list.length], ['已过期', expired, 'var(--red)'], ['30 天内到期', soon, 'var(--orange)']])}
+    <div class="card"><div class="card-head"><h2>保养计划（${list.length}）</h2></div>
+      <div class="card-body">${maintenanceTableHtml(list, true)}</div></div>`;
+}
+
+// ---------- 支出 ----------
+
+function spendHtml() {
+  const sp = S.data.spend || { groups: [], years: [], year: '' };
+  const yearOpts = (sp.years || []).map((y) => `<option value="${esc(y)}"${y === sp.year ? ' selected' : ''}>${esc(y)} 年</option>`).join('');
+  const cards = (sp.groups || []).map((g) => `
+    <div class="fam-spend-card">
+      <div class="fam-spend-label">${esc(g.label)}</div>
+      <div class="fam-spend-num">${money(g.total_cents)}</div>
+      <div class="fam-spend-pct">${sp.total_cents ? Math.round((g.total_cents / sp.total_cents) * 100) : 0}% · ${g.items.length} 笔</div>
+    </div>`).join('');
+  const tables = (sp.groups || []).map((g) => `
+    <div class="card" style="margin-top:12px">
+      <div class="card-head"><h2>${esc(g.label)}</h2><span class="fam-total">${money(g.total_cents)}</span></div>
+      <div class="card-body">${g.items.length ? `<div class="table-wrap"><table class="table">
+        <thead><tr><th>日期</th><th>项目</th><th>说明</th><th class="num">金额</th></tr></thead>
+        <tbody>${g.items.map((x) => `<tr>
+          <td class="nw">${esc(x.date || '—')}</td>
+          <td>${x.target ? `<a href="${esc(x.target)}">${esc(x.name)}</a>` : esc(x.name)}</td>
+          <td>${esc(x.detail || x.kind || '—')}</td>
+          <td class="num">${money(x.cost_cents)}</td>
+        </tr>`).join('')}</tbody></table></div>` : '<div class="empty">这一年没有记录</div>'}</div>
+    </div>`).join('');
+
+  return `${pageHead('money', '家庭支出', '资产购置、保养维修、医疗、保险合并统计',
+    `<select class="input" data-act="year" style="width:120px" id="spendYear">${yearOpts}</select>`)}
+    <div class="fam-spend-cards">${cards}</div>
+    <div class="card"><div class="card-head"><h2>${esc(sp.year)} 年合计</h2><span class="fam-total">${money(sp.total_cents)}</span></div></div>
+    ${tables}`;
+}
+
+// ---------- 用品 ----------
+
+function supplyCardsHtml(rows, showProperty = true) {
+  return rows.map((s) => `
+    <div class="fam-card" style="cursor:pointer" data-act="edit-supply" data-id="${s.id}">
+      <div class="fam-card-top">
+        <span class="fam-card-ic" style="background:var(--orange-bg);color:var(--orange)">${icon('food', { size: 20 })}</span>
+        <span class="btn-cluster">
+          <span class="badge gray">${esc(s.category || '其他')}</span>
+          <button class="icon-btn icon-del" data-act="del-supply" data-id="${s.id}" title="删除">${icon('trash', { size: 15 })}</button>
+        </span>
+      </div>
+      <div class="fam-card-name">${esc(s.name)}</div>
+      <div class="fam-card-meta">${[s.quantity ? '数量 ' + s.quantity : '', s.location].filter(Boolean).map(esc).join(' · ') || '未填存放信息'}
+        ${showProperty && s.property_name ? '<br>' + esc(s.property_name) : ''}
+        <br>到期 ${esc(s.expire_date || '—')}</div>
+      <div class="fam-card-price">${relDate(s.expire_date)}</div>
+    </div>`).join('') || empty('还没有用品，点右上角新增');
+}
+
+function supplyTableHtml(rows) {
+  if (!rows.length) return '<div class="empty">这间房屋下还没有用品</div>';
+  return `<div class="table-wrap"><table class="table">
+    <thead><tr><th>用品</th><th>分类</th><th class="num">数量</th><th>存放位置</th><th>到期日</th><th>剩余</th><th></th></tr></thead>
+    <tbody>${rows.map((s) => `<tr>
+      <td>${esc(s.name)}${s.notes ? `<div class="fam-row-meta">${esc(s.notes)}</div>` : ''}</td>
+      <td><span class="badge gray">${esc(s.category || '其他')}</span></td>
+      <td class="num">${esc(s.quantity || '—')}</td>
+      <td>${esc(s.location || '—')}</td>
+      <td class="nw">${esc(s.expire_date || '—')}</td>
+      <td>${relDate(s.expire_date)}</td>
+      <td class="nw"><span class="table-actions">
+        <button class="icon-btn" data-act="edit-supply" data-id="${s.id}" title="编辑">${icon('edit', { size: 15 })}</button>
+        <button class="icon-btn icon-del" data-act="del-supply" data-id="${s.id}" title="删除">${icon('trash', { size: 15 })}</button>
+      </span></td>
+    </tr>`).join('')}</tbody></table></div>`;
+}
+
+function suppliesHtml() {
+  return `${pageHead('food', '全部用品', '所有房屋的食品、药品、日用品汇总，按保质期提醒',
+    '<button class="btn btn-primary" data-act="add-supply">' + icon('plus', { size: 16 }) + ' 新增用品</button>')}
+    ${homeTabs()}
+    <div class="fam-grid">${supplyCardsHtml(S.data.rows || [])}</div>`;
+}
+
+// ---------- 保质期 ----------
+
+function expiryHtml() {
+  const rows = (S.data.rows || []).slice().sort((a, b) =>
+    String(a.expire_date || '9999-12-31').localeCompare(String(b.expire_date || '9999-12-31')));
+  const left = (s) => (s.expire_date ? diffDays(today(), s.expire_date) : null);
+  const expired = rows.filter((s) => left(s) !== null && left(s) < 0).length;
+  const soon = rows.filter((s) => { const n = left(s); return n !== null && n >= 0 && n <= 30; }).length;
+  const body = rows.length ? `<div class="table-wrap"><table class="table">
+    <thead><tr><th>名称</th><th>分类</th><th>到期日</th><th>剩余</th><th>存放位置</th><th></th></tr></thead>
+    <tbody>${rows.map((s) => {
+      const n = left(s);
+      const level = n === null ? 'gray' : n < 0 ? 'red' : n <= 30 ? 'orange' : 'gray';
+      return `<tr>
+        <td>${esc(s.name)}${s.notes ? `<div class="fam-row-meta">${esc(s.notes)}</div>` : ''}</td>
+        <td><span class="badge gray">${esc(s.category || '其他')}</span></td>
+        <td class="nw">${esc(s.expire_date || '—')}</td>
+        <td class="nw"><span class="badge ${level}">${n === null ? '未填' : n < 0 ? `超期 ${-n} 天` : n === 0 ? '今天到期' : `还剩 ${n} 天`}</span></td>
+        <td>${esc(s.location || '—')}</td>
+        <td class="nw">
+          <button class="icon-btn" data-act="edit-supply" data-id="${s.id}" title="编辑">${icon('edit', { size: 15 })}</button>
+          <button class="icon-btn icon-del" data-act="del-supply" data-id="${s.id}" title="删除">${icon('trash', { size: 15 })}</button>
+        </td>
+      </tr>`;
+    }).join('')}</tbody></table></div>` : empty('还没有登记保质期');
+  return `${pageHead('cal', '保质期', '按到期日排序，临期 30 天内和已超期的排在最前面',
+    '<button class="btn btn-primary" data-act="add-supply">' + icon('plus', { size: 16 }) + ' 新增用品</button>')}
+    ${homeTabs()}
+    <div class="card"><div class="card-body" style="display:flex;gap:32px">
+      <div><b style="font-size:22px">${rows.length}</b><div class="fam-row-meta">登记物品</div></div>
+      <div><b style="font-size:22px;color:var(--red)">${expired}</b><div class="fam-row-meta">已超期</div></div>
+      <div><b style="font-size:22px;color:var(--orange)">${soon}</b><div class="fam-row-meta">30 天内到期</div></div>
+    </div></div>
+    <div style="margin-top:16px">${body}</div>`;
+}
+
+// ---------- 家政服务 ----------
+
+function providersHtml() {
+  const rows = S.data.rows || [];
+  const cards = rows.map((p) => `
+    <div class="fam-card" style="cursor:default">
+      <div class="fam-card-top">
+        <span class="fam-card-ic" style="background:var(--primary-soft);color:var(--primary)">${icon('users', { size: 20 })}</span>
+        <span class="btn-cluster">
+          <button class="icon-btn" data-act="edit-provider" data-id="${p.id}" title="编辑">${icon('edit', { size: 15 })}</button>
+          <button class="icon-btn icon-del" data-act="del-provider" data-id="${p.id}" title="删除">${icon('trash', { size: 15 })}</button>
+        </span>
+      </div>
+      <div class="fam-card-name">${esc(p.name)}</div>
+      <div class="fam-card-meta">${esc([p.specialty, p.practice].filter(Boolean).join(' · ') || '—')}
+        ${p.phone ? '<br>' + esc(p.phone) : ''}${p.address ? '<br>' + esc(p.address) : ''}</div>
+    </div>`).join('') || empty('还没有家政服务记录');
+  return `${pageHead('users', '家政服务', '维修、保洁、医疗等常用上门服务目录',
+    '<button class="btn btn-primary" data-act="add-provider">' + icon('plus', { size: 16 }) + ' 新增家政服务</button>')}
+    ${homeTabs()}
+    <div class="fam-grid">${cards}</div>`;
+}
+
+function attachmentsHtml(rows) {
+  if (!rows.length) return '<div class="empty">还没有上传票据或文档</div>';
+  return rows.map((f) => `<div class="fam-row">
+    <span class="fam-row-main">
+      <div class="fam-row-title">${esc(f.file_name)} <span class="badge gray">${esc(f.category || '文档')}</span></div>
+      <div class="fam-row-meta">${(f.file_size / 1024).toFixed(0)} KB · ${esc(String(f.uploaded_at).slice(0, 10))}</div>
+    </span>
+    <a class="icon-btn" href="/api/home/attachments/${f.id}/raw" target="_blank" rel="noopener" title="预览">${icon('eye', { size: 16 })}</a>
+    <a class="icon-btn" href="/api/home/attachments/${f.id}/raw?download=1" title="下载">${icon('download', { size: 16 })}</a>
+    <button class="icon-btn icon-del" data-act="del-attachment" data-id="${f.id}" title="删除">${icon('trash', { size: 16 })}</button>
+  </div>`).join('');
+}
+
+// ---------- 表单 ----------
+
+async function assetOptions() {
+  const [ps, vs, es] = await Promise.all([
+    api('/api/home/properties'), api('/api/home/vehicles'), api('/api/home/equipment'),
+  ]);
+  return [
+    ...ps.map((x) => ({ type: 'PROPERTY', id: x.id, name: x.name, label: `房屋 · ${x.name}` })),
+    ...vs.map((x) => ({ type: 'VEHICLE', id: x.id, name: x.name, label: `车辆 · ${x.name}` })),
+    ...es.map((x) => ({ type: 'EQUIPMENT', id: x.id, name: x.name, label: `设备 · ${x.name}` })),
+  ];
+}
+
+function submitFooter(text, onSubmit) {
+  return [
+    { text: '取消', class: '' },
+    { text, class: 'btn-primary', onClick: (close) => onSubmit(close) },
+  ];
+}
+
+function propertyForm(p) {
+  openModal({
+    title: p ? '编辑房屋' : '新增房屋',
+    width: '640px',
+    body: `<div class="form-grid">
+      <div class="form-row"><label>房屋名称<span class="req">*</span></label><input class="input" name="name" value="${esc(p?.name || '')}"></div>
+      <div class="form-row"><label>类型</label><select class="input" name="type">${opts(PROPERTY_TYPES, p?.type || 'HOUSE')}</select></div>
+      <div class="form-row"><label>购买日期</label>${dateInput('purchase_date', p?.purchase_date)}</div>
+      <div class="form-row"><label>购买价格（元）</label><input class="input" name="purchase_price" type="number" step="0.01" value="${esc(centsToYuan(p?.purchase_price_cents))}"></div>
+      <div class="form-row"><label>建成年份</label><input class="input" name="year_built" type="number" value="${esc(p?.year_built || '')}"></div>
+      <div class="form-row"><label>面积（㎡）</label><input class="input" name="area_sqm" type="number" step="0.01" value="${esc(p?.area_sqm || '')}"></div>
+    </div>
+    <div class="form-row"><label>地址</label><input class="input" name="address" value="${esc(p?.address || '')}"></div>
+    <div class="form-row"><label>备注</label><textarea class="input" name="notes" rows="3">${esc(p?.notes || '')}</textarea></div>`,
+    onMount: bindDates,
+    footer: submitFooter('保存', async (close) => {
+      const el = document.querySelector('.modal-body');
+      const body = {
+        name: val(el, 'name'), type: val(el, 'type'), address: val(el, 'address'),
+        purchase_date: val(el, 'purchase_date'), purchase_price_cents: yuanToCents(val(el, 'purchase_price')),
+        year_built: val(el, 'year_built') || null, area_sqm: val(el, 'area_sqm') || null, notes: val(el, 'notes'),
+      };
+      if (!body.name) return toast('房屋名称不能为空');
+      if (p) await api(`/api/home/properties/${p.id}`, { method: 'PUT', body });
+      else await api('/api/home/properties', { method: 'POST', body });
+      close();
+      toast(p ? '已保存' : '已新增');
+      await window.__zj.reloadAndRefresh();
+    }),
   });
 }
 
-function recordModal(assetId, reminder, record, after) {
-  const r = record || {};
-  const rmId = reminder ? reminder.id : '';
-  let bodyEl = null;
+async function roomForm(propertyId, r) {
+  const paints = (r?.paints || []).slice();
+  const rowHtml = (p = {}) => `<div class="form-grid" data-paint-row style="margin-bottom:6px">
+    <div class="form-row"><label>墙面</label><input class="input" data-p="surface" value="${esc(p.surface || '')}" placeholder="如 客厅墙面"></div>
+    <div class="form-row"><label>色号/颜色</label><input class="input" data-p="color_name" value="${esc(p.color_name || '')}"></div>
+    <div class="form-row"><label>品牌</label><input class="input" data-p="brand" value="${esc(p.brand || '')}"></div>
+    <div class="form-row"><label>色值/编号</label><input class="input" data-p="color_code" value="${esc(p.color_code || '')}"></div>
+  </div>`;
+
   openModal({
-    title: record ? '编辑记录' : (reminder ? `记录保养：${reminder.title}` : '添加保养 / 维修记录'),
-    width: 560,
+    title: r ? '编辑房间' : '新增房间',
+    width: '660px',
     body: `<div class="form-grid">
-      ${field('日期', dateInput('date', r.date || today()))}
-      ${field('类型', selectInput('type', RECORD_TYPES, r.type || '保养'))}
-      ${field('金额', moneyInput('cost_cents', r.cost_cents))}
-      ${field('商家', textInput('vendor', r.vendor, '如：4S 店 / 物业'))}
-      ${field('里程（km）', textInput('mileage_km', r.mileage_km))}
+      <div class="form-row"><label>房间名称<span class="req">*</span></label><input class="input" name="name" value="${esc(r?.name || '')}"></div>
+      <div class="form-row"><label>楼层</label><input class="input" name="level" value="${esc(r?.level || '')}" placeholder="如 1F / 2F"></div>
+      <div class="form-row"><label>面积（㎡）</label><input class="input" name="area" type="number" step="0.01" value="${esc(r?.area || '')}"></div>
+      <div class="form-row"><label>尺寸</label><input class="input" name="dimensions" value="${esc(r?.dimensions || '')}" placeholder="如 4.2m × 3.6m"></div>
+      <div class="form-row"><label>地板类型</label><input class="input" name="flooring_type" value="${esc(r?.flooring_type || '')}" placeholder="木地板 / 瓷砖"></div>
+      <div class="form-row"><label>地板品牌/型号</label><input class="input" name="flooring_product" value="${esc(r?.flooring_product || '')}"></div>
+      <div class="form-row"><label>地板铺装日期</label>${dateInput('flooring_installed', r?.flooring_installed)}</div>
     </div>
-    ${reminder ? `<div class="fam-hint">保存后会按「${esc(reminder.title)}」的间隔顺延${reminder.mode === 'mileage' ? '里程' : '日期'}提醒。</div>` : ''}
-    ${field('备注', `<textarea class="input" data-f="note" rows="3">${esc(r.note ?? '')}</textarea>`)}`,
-    onMount: (el) => { bodyEl = el; attachPickers(el); },
-    footer: [
-      { text: '取消', class: '' },
-      {
-        text: '保存', class: 'btn-primary', onClick: async (close) => {
-          const body = {
-            date: fv(bodyEl, 'date') || today(),
-            type: fv(bodyEl, 'type'),
-            cost_cents: centsOf(fv(bodyEl, 'cost_cents')),
-            vendor: fv(bodyEl, 'vendor'),
-            mileage_km: intOf(fv(bodyEl, 'mileage_km')),
-            note: fv(bodyEl, 'note'),
-          };
-          if (rmId) body.reminder_id = rmId;
-          try {
-            if (record) await api(`/api/assets/records/${record.id}`, { method: 'PUT', body });
-            else await api(`/api/assets/${assetId}/records`, { method: 'POST', body });
-            close(); toast('已保存'); await after();
-          } catch (e) { err(e.message); }
-        },
-      },
-    ],
+    <div class="form-row"><label>备注</label><textarea class="input" name="notes" rows="2">${esc(r?.notes || '')}</textarea></div>
+    <div class="form-row"><label>墙面漆</label><div data-paints>${paints.map((x) => rowHtml(x)).join('')}</div>
+      <button class="btn btn-sm" type="button" data-add-paint style="margin-top:4px">${icon('plus', { size: 14 })} 加一行墙漆</button></div>`,
+    onMount(bodyEl) {
+      bindDates(bodyEl);
+      const box = bodyEl.querySelector('[data-paints]');
+      bodyEl.querySelector('[data-add-paint]').addEventListener('click', () => {
+        box.insertAdjacentHTML('beforeend', rowHtml({}));
+      });
+    },
+    footer: submitFooter('保存', async (close) => {
+      const el = document.querySelector('.modal-body');
+      const body = {
+        name: val(el, 'name'), level: val(el, 'level'), area: val(el, 'area') || null,
+        dimensions: val(el, 'dimensions'), flooring_type: val(el, 'flooring_type'),
+        flooring_product: val(el, 'flooring_product'), flooring_installed: val(el, 'flooring_installed'),
+        notes: val(el, 'notes'),
+        paints: [...el.querySelectorAll('[data-paint-row]')].map((row) => ({
+          surface: row.querySelector('[data-p="surface"]').value.trim(),
+          brand: row.querySelector('[data-p="brand"]').value.trim(),
+          color_name: row.querySelector('[data-p="color_name"]').value.trim(),
+          color_code: row.querySelector('[data-p="color_code"]').value.trim(),
+        })).filter((x) => x.surface),
+      };
+      if (!body.name) return toast('房间名称不能为空');
+      if (r) await api(`/api/home/rooms/${r.id}`, { method: 'PUT', body });
+      else await api(`/api/home/properties/${propertyId}/rooms`, { method: 'POST', body });
+      close();
+      toast('已保存');
+      await window.__zj.reloadAndRefresh();
+    }),
   });
 }
 
-function reminderModal(assetId, reminder, after) {
-  const r = reminder || {};
-  let bodyEl = null;
+function vehicleForm(v) {
   openModal({
-    title: reminder ? '编辑保养提醒' : '添加保养提醒',
-    width: 560,
+    title: v ? '编辑车辆' : '新增车辆',
+    width: '640px',
     body: `<div class="form-grid">
-      ${field('提醒名称', textInput('title', r.title, '如：换机油 / 清洗空调'))}
-      ${field('方式', selectInput('mode', ['按日期', '按里程'], r.mode === 'mileage' ? '按里程' : '按日期'))}
-      ${field('下次日期', dateInput('next_date', r.next_date))}
-      ${field('间隔天数', textInput('interval_days', r.interval_days, '完成后顺延的天数'))}
-      ${field('下次里程（km）', textInput('next_mileage', r.next_mileage))}
-      ${field('间隔里程（km）', textInput('interval_km', r.interval_km, '完成后顺延的里程'))}
+      <div class="form-row"><label>名称<span class="req">*</span></label><input class="input" name="name" value="${esc(v?.name || '')}" placeholder="如 家用车"></div>
+      <div class="form-row"><label>品牌</label><input class="input" name="make" value="${esc(v?.make || '')}"></div>
+      <div class="form-row"><label>型号</label><input class="input" name="model" value="${esc(v?.model || '')}"></div>
+      <div class="form-row"><label>年份</label><input class="input" name="year" type="number" value="${esc(v?.year || '')}"></div>
+      <div class="form-row"><label>颜色</label><input class="input" name="color" value="${esc(v?.color || '')}"></div>
+      <div class="form-row"><label>车架号/车牌</label><input class="input" name="vin" value="${esc(v?.vin || '')}"></div>
+      <div class="form-row"><label>购买日期</label>${dateInput('purchase_date', v?.purchase_date)}</div>
+      <div class="form-row"><label>购买价格（元）</label><input class="input" name="purchase_price" type="number" step="0.01" value="${esc(centsToYuan(v?.purchase_price_cents))}"></div>
+      <div class="form-row"><label>当前里程（公里）</label><input class="input" name="current_mileage" type="number" value="${esc(v?.current_mileage ?? '')}"></div>
     </div>
-    <label class="fam-check"><input type="checkbox" data-f="active" ${r.active === 0 ? '' : 'checked'}> 启用（按日期提醒会生成日程事项）</label>
-    ${field('备注', `<textarea class="input" data-f="note" rows="2">${esc(r.note ?? '')}</textarea>`)}`,
-    onMount: (el) => { bodyEl = el; attachPickers(el); },
-    footer: [
-      { text: '取消', class: '' },
-      {
-        text: '保存', class: 'btn-primary', onClick: async (close) => {
-          const mode = fv(bodyEl, 'mode') === '按里程' ? 'mileage' : 'date';
-          const body = {
-            title: fv(bodyEl, 'title'),
-            mode,
-            next_date: fv(bodyEl, 'next_date'),
-            interval_days: intOf(fv(bodyEl, 'interval_days')),
-            next_mileage: intOf(fv(bodyEl, 'next_mileage')),
-            interval_km: intOf(fv(bodyEl, 'interval_km')),
-            active: bodyEl.querySelector('[data-f="active"]').checked ? 1 : 0,
-            note: fv(bodyEl, 'note'),
-          };
-          if (!body.title) { err('提醒名称不能为空'); return; }
-          try {
-            if (reminder) await api(`/api/assets/reminders/${reminder.id}`, { method: 'PUT', body });
-            else await api(`/api/assets/${assetId}/reminders`, { method: 'POST', body });
-            close(); toast('已保存'); await after();
-          } catch (e) { err(e.message); }
-        },
-      },
-    ],
+    <div class="form-row"><label>备注</label><textarea class="input" name="notes" rows="3">${esc(v?.notes || '')}</textarea></div>`,
+    onMount: bindDates,
+    footer: submitFooter('保存', async (close) => {
+      const el = document.querySelector('.modal-body');
+      const body = {
+        name: val(el, 'name'), make: val(el, 'make'), model: val(el, 'model'), year: val(el, 'year') || null,
+        color: val(el, 'color'), vin: val(el, 'vin'), purchase_date: val(el, 'purchase_date'),
+        purchase_price_cents: yuanToCents(val(el, 'purchase_price')),
+        current_mileage: val(el, 'current_mileage') || null, meter_unit: 'KM', notes: val(el, 'notes'),
+      };
+      if (!body.name) return toast('车辆名称不能为空');
+      if (v) await api(`/api/home/vehicles/${v.id}`, { method: 'PUT', body });
+      else await api('/api/home/vehicles', { method: 'POST', body });
+      close();
+      toast('已保存');
+      await window.__zj.reloadAndRefresh();
+    }),
   });
 }
 
-function expiryModal(item, after) {
-  const x = item || {};
-  let bodyEl = null;
+async function equipmentForm(x, presetType, presetId) {
+  const props = await api('/api/home/properties');
+  // 只有一处房屋时直接选中它，免得用户每次手动选
+  const initialPid = x?.property_id || (presetType === 'PROPERTY' ? presetId : null)
+    || (props.length === 1 ? props[0].id : null);
+  let rooms = [];
+  if (initialPid) {
+    try { rooms = (await api(`/api/home/properties/${initialPid}`)).rooms || []; } catch { rooms = []; }
+  }
+  // 房间只有一个就直接选中；多个才给「未指定」
+  const roomOpts = (list, cur) => {
+    if (!list || !list.length) return '<option value="">未指定</option>';
+    const sel = (cur !== null && cur !== undefined && cur !== '') ? Number(cur)
+      : (list.length === 1 ? list[0].id : null);
+    const head = list.length === 1 ? '' : '<option value="">未指定</option>';
+    return head + list.map((r) => `<option value="${r.id}"${sel === r.id ? ' selected' : ''}>${esc(r.name)}</option>`).join('');
+  };
   openModal({
-    title: item ? '编辑保质期' : '添加保质期',
-    width: 520,
+    title: x ? '编辑设备' : '新增设备',
+    width: '680px',
     body: `<div class="form-grid">
-      ${field('名称', textInput('name', x.name, '如：牛奶 / 降压药'))}
-      ${field('分类', selectInput('category', EXPIRY_CATEGORIES, x.category || '食品'))}
-      ${field('数量', textInput('quantity', x.quantity, '如：2 盒 / 500g'))}
-      ${field('到期日', dateInput('expire_date', x.expire_date || today()))}
-      ${field('存放位置', textInput('location', x.location, '如：冰箱冷藏 / 药箱'))}
+      <div class="form-row"><label>设备名称<span class="req">*</span></label><input class="input" name="name" value="${esc(x?.name || '')}"></div>
+      <div class="form-row"><label>类别</label><select class="input" name="category">${opts(EQ_CATS, x?.category || 'APPLIANCE')}</select></div>
+      <div class="form-row"><label>品牌</label><input class="input" name="manufacturer" value="${esc(x?.manufacturer || '')}"></div>
+      <div class="form-row"><label>型号</label><input class="input" name="model_number" value="${esc(x?.model_number || '')}"></div>
+      <div class="form-row"><label>序列号</label><input class="input" name="serial_number" value="${esc(x?.serial_number || '')}"></div>
+      <div class="form-row"><label>具体位置</label><input class="input" name="location" value="${esc(x?.location || '')}" placeholder="如 厨房 / 阳台"></div>
+      <div class="form-row"><label>所属房屋</label><select class="input" name="property_id">
+        <option value="">未指定</option>${props.map((p) => `<option value="${p.id}"${Number(initialPid) === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}
+      </select></div>
+      <div class="form-row"><label>所属房间</label><select class="input" name="room_id" data-room-select>${roomOpts(rooms, x?.room_id)}</select></div>
+      <div class="form-row"><label>购买日期</label>${dateInput('purchase_date', x?.purchase_date)}</div>
+      <div class="form-row"><label>安装日期</label>${dateInput('install_date', x?.install_date)}</div>
+      <div class="form-row"><label>购买价格（元）</label><input class="input" name="purchase_price" type="number" step="0.01" value="${esc(centsToYuan(x?.purchase_price_cents))}"></div>
     </div>
-    ${field('备注', `<textarea class="input" data-f="note" rows="2">${esc(x.note ?? '')}</textarea>`)}`,
-    onMount: (el) => { bodyEl = el; attachPickers(el); },
-    footer: [
-      { text: '取消', class: '' },
-      {
-        text: '保存', class: 'btn-primary', onClick: async (close) => {
-          const body = {
-            name: fv(bodyEl, 'name'),
-            category: fv(bodyEl, 'category'),
-            quantity: fv(bodyEl, 'quantity'),
-            expire_date: fv(bodyEl, 'expire_date'),
-            location: fv(bodyEl, 'location'),
-            note: fv(bodyEl, 'note'),
-          };
-          if (!body.name) { err('名称不能为空'); return; }
-          if (!body.expire_date) { err('请填写到期日'); return; }
-          try {
-            if (item) await api(`/api/expiry/${item.id}`, { method: 'PUT', body });
-            else await api('/api/expiry', { method: 'POST', body });
-            close(); toast('已保存'); await after();
-          } catch (e) { err(e.message); }
-        },
-      },
-    ],
+    <div class="form-row"><label>备注</label><textarea class="input" name="notes" rows="3">${esc(x?.notes || '')}</textarea></div>`,
+    onMount(bodyEl) {
+      bindDates(bodyEl);
+      const pSel = bodyEl.querySelector('[name="property_id"]');
+      const rSel = bodyEl.querySelector('[data-room-select]');
+      pSel.addEventListener('change', async () => {
+        rSel.innerHTML = '<option value="">未指定</option>';
+        if (!pSel.value) return;
+        try {
+          const d = await api(`/api/home/properties/${pSel.value}`);
+          rSel.innerHTML = roomOpts(d.rooms, null);
+        } catch { /* ignore */ }
+      });
+    },
+    footer: submitFooter('保存', async (close) => {
+      const el = document.querySelector('.modal-body');
+      const body = {
+        name: val(el, 'name'), category: val(el, 'category'), manufacturer: val(el, 'manufacturer'),
+        model_number: val(el, 'model_number'), serial_number: val(el, 'serial_number'), location: val(el, 'location'),
+        property_id: val(el, 'property_id') || null, room_id: val(el, 'room_id') || null,
+        purchase_date: val(el, 'purchase_date'), install_date: val(el, 'install_date'),
+        purchase_price_cents: yuanToCents(val(el, 'purchase_price')), notes: val(el, 'notes'),
+      };
+      if (!body.name) return toast('设备名称不能为空');
+      if (x) await api(`/api/home/equipment/${x.id}`, { method: 'PUT', body });
+      else await api('/api/home/equipment', { method: 'POST', body });
+      close();
+      toast('已保存');
+      await window.__zj.reloadAndRefresh();
+    }),
   });
 }
 
-function providerModal(provider, after) {
-  const p = provider || {};
-  let bodyEl = null;
+async function recordForm(r, presetType, presetId) {
+  const list = await assetOptions();
+  const providers = await api('/api/home/providers').catch(() => []);
+  const curType = r?.asset_type || presetType || (list[0] ? list[0].type : 'PROPERTY');
+  const curId = r?.asset_id || presetId || (list[0] ? list[0].id : '');
+  const options = (type, cur) => list.filter((x) => x.type === type)
+    .map((x) => `<option value="${x.id}"${Number(cur) === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
   openModal({
-    title: provider ? '编辑服务商' : '添加服务商',
-    width: 520,
+    title: r ? '编辑记录' : '新增服务记录',
+    width: '660px',
     body: `<div class="form-grid">
-      ${field('名称', textInput('name', p.name, '如：王师傅 / 某某保洁'))}
-      ${field('类型', selectInput('type', PROVIDER_TYPES, p.type || '维修'))}
-      ${field('电话', textInput('phone', p.phone, '联系电话'))}
-      ${field('地址', textInput('address', p.address, '店铺 / 上门地址'))}
+      <div class="form-row"><label>资产类型</label><select class="input" name="asset_type">
+        ${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${k === curType ? ' selected' : ''}>${v.label}</option>`).join('')}
+      </select></div>
+      <div class="form-row"><label>资产</label><select class="input" name="asset_id" data-asset-select>${options(curType, curId)}</select></div>
+      <div class="form-row"><label>日期<span class="req">*</span></label>${dateInput('date', r?.date || today())}</div>
+      <div class="form-row"><label>类别</label><select class="input" name="category">${opts(REC_CATS, r?.category || 'ROUTINE')}</select></div>
+      <div class="form-row"><label>项目<span class="req">*</span></label><input class="input" name="title" value="${esc(r?.title || '')}" placeholder="${esc(TITLE_PH[curType] || '')}"></div>
+      <div class="form-row"><label>商家</label><input class="input" name="vendor" value="${esc(r?.vendor || '')}"></div>
+      <div class="form-row"><label>家政服务</label><select class="input" name="provider_id">
+        <option value="">未指定</option>${providers.map((p) => `<option value="${p.id}"${Number(r?.provider_id) === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}
+      </select></div>
+      <div class="form-row"><label>费用（元）</label><input class="input" name="cost" type="number" step="0.01" value="${esc(centsToYuan(r?.cost_cents))}"></div>
+      <div class="form-row" data-mileage-row><label>里程（公里）</label><input class="input" name="mileage_at_service" type="number" value="${esc(r?.mileage_at_service ?? '')}"></div>
     </div>
-    ${field('备注', `<textarea class="input" data-f="note" rows="2">${esc(p.note ?? '')}</textarea>`)}`,
-    onMount: (el) => { bodyEl = el; },
-    footer: [
-      { text: '取消', class: '' },
-      {
-        text: '保存', class: 'btn-primary', onClick: async (close) => {
-          const body = {
-            name: fv(bodyEl, 'name'),
-            type: fv(bodyEl, 'type'),
-            phone: fv(bodyEl, 'phone'),
-            address: fv(bodyEl, 'address'),
-            note: fv(bodyEl, 'note'),
-          };
-          if (!body.name) { err('名称不能为空'); return; }
-          try {
-            if (provider) await api(`/api/providers/${provider.id}`, { method: 'PUT', body });
-            else await api('/api/providers', { method: 'POST', body });
-            close(); toast('已保存'); await after();
-          } catch (e) { err(e.message); }
-        },
-      },
-    ],
+    <div class="form-row"><label>说明</label><textarea class="input" name="description" rows="3">${esc(r?.description || '')}</textarea></div>`,
+    onMount(bodyEl) {
+      bindDates(bodyEl);
+      const tSel = bodyEl.querySelector('[name="asset_type"]');
+      const aSel = bodyEl.querySelector('[data-asset-select]');
+      const mRow = bodyEl.querySelector('[data-mileage-row]');
+      const titleInput = bodyEl.querySelector('[name="title"]');
+      const refresh = () => {
+        aSel.innerHTML = options(tSel.value, null);
+        mRow.style.display = tSel.value === 'VEHICLE' ? '' : 'none';
+        titleInput.placeholder = TITLE_PH[tSel.value] || '';
+      };
+      tSel.addEventListener('change', refresh);
+      refresh();
+    },
+    footer: submitFooter('保存', async (close) => {
+      const el = document.querySelector('.modal-body');
+      const body = {
+        asset_type: val(el, 'asset_type'), asset_id: Number(val(el, 'asset_id')),
+        date: val(el, 'date'), category: val(el, 'category'), title: val(el, 'title'),
+        vendor: val(el, 'vendor'), provider_id: val(el, 'provider_id') || null,
+        cost_cents: yuanToCents(val(el, 'cost')), description: val(el, 'description'),
+        mileage_at_service: val(el, 'asset_type') === 'VEHICLE' ? (val(el, 'mileage_at_service') || null) : null,
+      };
+      if (!body.asset_id) return toast('请选择资产');
+      if (!body.date) return toast('日期无效');
+      if (!body.title) return toast('项目不能为空');
+      if (r) await api(`/api/home/records/${r.id}`, { method: 'PUT', body });
+      else await api('/api/home/records', { method: 'POST', body });
+      close();
+      toast('已保存');
+      await window.__zj.reloadAndRefresh();
+    }),
   });
+}
+
+async function warrantyForm(w, presetType, presetId) {
+  const list = await assetOptions();
+  const curType = w?.asset_type || presetType || (list[0] ? list[0].type : 'PROPERTY');
+  const curId = w?.asset_id || presetId || (list[0] ? list[0].id : '');
+  const assetName = (type, id) => (list.find((x) => x.type === type && Number(x.id) === Number(id)) || {}).name || '';
+  // 新增时产品名称直接带出资产名称，用户不用再手填；想区分具体型号可以改
+  const initProduct = w ? (w.product_name || '') : assetName(curType, curId);
+  const options = (type, cur) => list.filter((x) => x.type === type)
+    .map((x) => `<option value="${x.id}"${Number(cur) === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+  openModal({
+    title: w ? '编辑保修' : '新增保修',
+    width: '620px',
+    body: `<div class="form-grid">
+      <div class="form-row"><label>资产类型</label><select class="input" name="asset_type">
+        ${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${k === curType ? ' selected' : ''}>${v.label}</option>`).join('')}
+      </select></div>
+      <div class="form-row"><label>资产</label><select class="input" name="asset_id" data-asset-select>${options(curType, curId)}</select></div>
+      <div class="form-row"><label>保修对象</label><input class="input" name="product_name" value="${esc(initProduct)}" placeholder="默认用资产名称，可改成具体型号"></div>
+      <div class="form-row"><label>商家</label><input class="input" name="vendor" value="${esc(w?.vendor || '')}"></div>
+      <div class="form-row"><label>购买日期</label>${dateInput('purchase_date', w?.purchase_date)}</div>
+      <div class="form-row"><label>到期日期</label>${dateInput('expiration_date', w?.expiration_date)}</div>
+      <div class="form-row"><label>商家电话</label><input class="input" name="vendor_phone" value="${esc(w?.vendor_phone || '')}"></div>
+      <div class="form-row"><label>商家邮箱</label><input class="input" name="vendor_email" value="${esc(w?.vendor_email || '')}"></div>
+    </div>
+    <div class="form-row"><label>备注</label><textarea class="input" name="notes" rows="2">${esc(w?.notes || '')}</textarea></div>`,
+    onMount(bodyEl) {
+      bindDates(bodyEl);
+      const tSel = bodyEl.querySelector('[name="asset_type"]');
+      const aSel = bodyEl.querySelector('[data-asset-select]');
+      const pInput = bodyEl.querySelector('[name="product_name"]');
+      let auto = !w;   // 用户没手动改过就一直跟着资产名走
+      pInput.addEventListener('input', () => { auto = false; });
+      const syncName = () => { if (auto) pInput.value = assetName(tSel.value, aSel.value); };
+      tSel.addEventListener('change', () => { aSel.innerHTML = options(tSel.value, null); syncName(); });
+      aSel.addEventListener('change', syncName);
+    },
+    footer: submitFooter('保存', async (close) => {
+      const el = document.querySelector('.modal-body');
+      const assetType = val(el, 'asset_type');
+      const assetId = Number(val(el, 'asset_id'));
+      const body = {
+        asset_type: assetType, asset_id: assetId,
+        product_name: val(el, 'product_name') || assetName(assetType, assetId),
+        vendor: val(el, 'vendor'),
+        purchase_date: val(el, 'purchase_date'), expiration_date: val(el, 'expiration_date'),
+        vendor_phone: val(el, 'vendor_phone'), vendor_email: val(el, 'vendor_email'), notes: val(el, 'notes'),
+      };
+      if (!body.asset_id) return toast('请选择资产');
+      if (!body.product_name) return toast('保修对象不能为空');
+      if (w) await api(`/api/home/warranties/${w.id}`, { method: 'PUT', body });
+      else await api('/api/home/warranties', { method: 'POST', body });
+      close();
+      toast('已保存');
+      await window.__zj.reloadAndRefresh();
+    }),
+  });
+}
+
+async function maintenanceForm(s, presetType, presetId) {
+  const list = await assetOptions();
+  const curType = s?.asset_type || presetType || (list[0] ? list[0].type : 'PROPERTY');
+  const curId = s?.asset_id || presetId || (list[0] ? list[0].id : '');
+  const options = (type, cur) => list.filter((x) => x.type === type)
+    .map((x) => `<option value="${x.id}"${Number(cur) === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+  openModal({
+    title: s ? '编辑保养计划' : '新增保养计划',
+    width: '660px',
+    body: `<div class="form-grid">
+      <div class="form-row"><label>资产类型</label><select class="input" name="asset_type">
+        ${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${k === curType ? ' selected' : ''}>${v.label}</option>`).join('')}
+      </select></div>
+      <div class="form-row"><label>资产</label><select class="input" name="asset_id" data-asset-select>${options(curType, curId)}</select></div>
+      <div class="form-row"><label>项目<span class="req">*</span></label><input class="input" name="title" value="${esc(s?.title || '')}" placeholder="${esc(TITLE_PH[curType] || '')}"></div>
+      <div class="form-row"><label>每多少天</label><input class="input" name="interval_days" type="number" value="${esc(s?.interval_days ?? '')}" placeholder="如 180"></div>
+      <div class="form-row" data-mileage-row><label>每多少公里</label><input class="input" name="interval_miles" type="number" value="${esc(s?.interval_miles ?? '')}" placeholder="车辆专用，如 5000"></div>
+      <div class="form-row"><label>下次到期日</label>${dateInput('next_due_date', s?.next_due_date)}</div>
+      <div class="form-row" data-mileage-row><label>下次到期里程</label><input class="input" name="next_due_mileage" type="number" value="${esc(s?.next_due_mileage ?? '')}"></div>
+      <div class="form-row"><label>提前多少天提醒</label><input class="input" name="reminder_days_before" type="number" value="${esc(s?.reminder_days_before ?? 14)}"></div>
+      <div class="form-row" data-mileage-row><label>提前多少公里提醒</label><input class="input" name="reminder_miles_before" type="number" value="${esc(s?.reminder_miles_before ?? 500)}"></div>
+      <div class="form-row"><label>状态</label><select class="input" name="is_active">
+        <option value="1"${s?.is_active !== 0 ? ' selected' : ''}>启用</option>
+        <option value="0"${s?.is_active === 0 ? ' selected' : ''}>停用</option>
+      </select></div>
+    </div>
+    <div class="form-row"><label>说明</label><textarea class="input" name="description" rows="2">${esc(s?.description || '')}</textarea></div>`,
+    onMount(bodyEl) {
+      bindDates(bodyEl);
+      const tSel = bodyEl.querySelector('[name="asset_type"]');
+      const aSel = bodyEl.querySelector('[data-asset-select]');
+      const titleInput = bodyEl.querySelector('[name="title"]');
+      const sync = () => {
+        aSel.innerHTML = options(tSel.value, null);
+        const isCar = tSel.value === 'VEHICLE';
+        bodyEl.querySelectorAll('[data-mileage-row]').forEach((row) => { row.style.display = isCar ? '' : 'none'; });
+        titleInput.placeholder = TITLE_PH[tSel.value] || '';
+      };
+      tSel.addEventListener('change', sync);
+      sync();
+    },
+    footer: submitFooter('保存', async (close) => {
+      const el = document.querySelector('.modal-body');
+      const body = {
+        asset_type: val(el, 'asset_type'), asset_id: Number(val(el, 'asset_id')),
+        title: val(el, 'title'), description: val(el, 'description'),
+        interval_days: val(el, 'interval_days') || null, interval_miles: val(el, 'interval_miles') || null,
+        next_due_date: val(el, 'next_due_date'), next_due_mileage: val(el, 'next_due_mileage') || null,
+        reminder_days_before: val(el, 'reminder_days_before') || 14,
+        reminder_miles_before: val(el, 'reminder_miles_before') || 500,
+        is_active: val(el, 'is_active') === '0' ? 0 : 1,
+      };
+      if (!body.asset_id) return toast('请选择资产');
+      if (!body.title) return toast('项目不能为空');
+      if (!body.interval_days && !body.interval_miles) return toast('按日期或按里程至少要填一个周期');
+      if (body.asset_type !== 'VEHICLE' && !body.interval_days) return toast('非车辆资产请填「每多少天」');
+      if (s) await api(`/api/home/maintenance/${s.id}`, { method: 'PUT', body });
+      else await api('/api/home/maintenance', { method: 'POST', body });
+      close();
+      toast('已保存');
+      await window.__zj.reloadAndRefresh();
+    }),
+  });
+}
+
+async function completeForm(id) {
+  const s = (S.data.detail?.maintenance || S.data.rows || []).find((x) => x.id === id);
+  if (!s) return;
+  const isVehicle = s.asset_type === 'VEHICLE';
+  openModal({
+    title: `记一次：${s.title}`,
+    width: '520px',
+    body: `<div class="form-grid">
+      <div class="form-row"><label>完成日期</label>${dateInput('date', today())}</div>
+      ${isVehicle ? `<div class="form-row"><label>当前里程（公里）</label><input class="input" name="mileage" type="number" value="${esc(s.current_mileage ?? '')}"></div>` : ''}
+      <div class="form-row"><label>费用（元）</label><input class="input" name="cost" type="number" step="0.01"></div>
+      <div class="form-row"><label>商家</label><input class="input" name="vendor"></div>
+    </div>
+    <div class="form-row"><label>备注</label><textarea class="input" name="note" rows="2"></textarea></div>
+    <div class="fam-hint">保存后会自动生成一条服务记录，并按周期顺延下次日期/里程。</div>`,
+    onMount: bindDates,
+    footer: submitFooter('完成并顺延', async (close) => {
+      const el = document.querySelector('.modal-body');
+      await api(`/api/home/maintenance/${id}/complete`, {
+        method: 'POST',
+        body: {
+          date: val(el, 'date'), mileage: isVehicle ? (val(el, 'mileage') || null) : null,
+          cost_cents: yuanToCents(val(el, 'cost')), vendor: val(el, 'vendor'), note: val(el, 'note'),
+        },
+      });
+      close();
+      toast('已记录并顺延');
+      await window.__zj.reloadAndRefresh();
+    }),
+  });
+}
+
+async function supplyForm(s, presetPropertyId) {
+  let props = [];
+  try { props = await api('/api/home/properties'); } catch { props = []; }
+  // 只有一处房屋时默认挂到它；多处房屋默认"不指定"，只进全部汇总
+  const pid = s?.property_id || presetPropertyId || (props.length === 1 ? props[0].id : null);
+  openModal({
+    title: s ? '编辑用品' : '新增用品',
+    width: '560px',
+    body: `<div class="form-grid">
+      <div class="form-row"><label>名称<span class="req">*</span></label><input class="input" name="name" value="${esc(s?.name || '')}"></div>
+      <div class="form-row"><label>分类</label><select class="input" name="category">${opts(Object.fromEntries(SUP_CATS.map((x) => [x, x])), s?.category || '食品')}</select></div>
+      <div class="form-row"><label>数量</label><input class="input" name="quantity" value="${esc(s?.quantity || '')}" placeholder="如 2 瓶"></div>
+      <div class="form-row"><label>到期日期<span class="req">*</span></label>${dateInput('expire_date', s?.expire_date)}</div>
+      <div class="form-row"><label>存放位置</label><input class="input" name="location" value="${esc(s?.location || '')}" placeholder="如 厨房吊柜"></div>
+      <div class="form-row"><label>所属房屋</label><select class="input" name="property_id">
+        <option value="">不指定（只进全部汇总）</option>
+        ${props.map((p) => `<option value="${p.id}"${Number(pid) === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}
+      </select></div>
+    </div>
+    <div class="form-row"><label>备注</label><textarea class="input" name="notes" rows="2">${esc(s?.notes || '')}</textarea></div>`,
+    onMount: bindDates,
+    footer: submitFooter('保存', async (close) => {
+      const el = document.querySelector('.modal-body');
+      const propId = val(el, 'property_id');
+      const body = {
+        name: val(el, 'name'), category: val(el, 'category'), quantity: val(el, 'quantity'),
+        expire_date: val(el, 'expire_date'), location: val(el, 'location'),
+        property_id: propId ? Number(propId) : null, notes: val(el, 'notes'),
+      };
+      if (!body.name) return toast('名称不能为空');
+      if (!body.expire_date) return toast('到期日期无效');
+      if (s) await api(`/api/home/supplies/${s.id}`, { method: 'PUT', body });
+      else await api('/api/home/supplies', { method: 'POST', body });
+      close();
+      toast('已保存');
+      await window.__zj.reloadAndRefresh();
+    }),
+  });
+}
+
+function providerForm(p) {
+  openModal({
+    title: p ? '编辑家政服务' : '新增家政服务',
+    width: '560px',
+    body: `<div class="form-grid">
+      <div class="form-row"><label>名称<span class="req">*</span></label><input class="input" name="name" value="${esc(p?.name || '')}"></div>
+      <div class="form-row"><label>专长</label><input class="input" name="specialty" value="${esc(p?.specialty || '')}" placeholder="如 空调维修 / 儿科"></div>
+      <div class="form-row"><label>单位/诊所</label><input class="input" name="practice" value="${esc(p?.practice || '')}"></div>
+      <div class="form-row"><label>电话</label><input class="input" name="phone" value="${esc(p?.phone || '')}"></div>
+      <div class="form-row"><label>邮箱</label><input class="input" name="email" value="${esc(p?.email || '')}"></div>
+      <div class="form-row"><label>地址</label><input class="input" name="address" value="${esc(p?.address || '')}"></div>
+    </div>
+    <div class="form-row"><label>备注</label><textarea class="input" name="notes" rows="2">${esc(p?.notes || '')}</textarea></div>`,
+    footer: submitFooter('保存', async (close) => {
+      const el = document.querySelector('.modal-body');
+      const body = {
+        name: val(el, 'name'), specialty: val(el, 'specialty'), practice: val(el, 'practice'),
+        phone: val(el, 'phone'), email: val(el, 'email'), address: val(el, 'address'), notes: val(el, 'notes'),
+      };
+      if (!body.name) return toast('名称不能为空');
+      if (p) await api(`/api/home/providers/${p.id}`, { method: 'PUT', body });
+      else await api('/api/home/providers', { method: 'POST', body });
+      close();
+      toast('已保存');
+      await window.__zj.reloadAndRefresh();
+    }),
+  });
+}
+
+// ---------- 删除 / 上传 ----------
+
+async function delAsset(route, id, label) {
+  if (!id) return;
+  if (!(await confirmDialog({ title: '确认删除？', message: '删除后该' + label + '下的记录、保修、保养、票据也会一起删除，且不可恢复。', okText: '删除' }))) return;
+  await api(`/api/home/${route}/${id}`, { method: 'DELETE' });
+  toast('已删除');
+  location.hash = `#/family/${route}`;
+  await window.__zj.reloadAndRefresh();
+}
+
+async function delRoom(id) {
+  if (!(await confirmDialog({ title: '确认删除？', message: '房间里的墙漆信息会一起删除，设备会变成未分配房间。', okText: '删除' }))) return;
+  await api(`/api/home/rooms/${id}`, { method: 'DELETE' });
+  toast('已删除');
+  await window.__zj.reloadAndRefresh();
+}
+
+async function delRow(kind, id, label) {
+  if (!(await confirmDialog({ title: '确认删除？', message: '删除该' + label + '后不可恢复。', okText: '删除' }))) return;
+  const map = { records: 'records', warranties: 'warranties', maintenance: 'maintenance', supplies: 'supplies', providers: 'providers' };
+  await api(`/api/home/${map[kind]}/${id}`, { method: 'DELETE' });
+  toast('已删除');
+  await window.__zj.reloadAndRefresh();
+}
+
+async function delAttachment(id) {
+  if (!(await confirmDialog({ title: '确认删除？', message: '文件会一并删除，不可恢复。', okText: '删除' }))) return;
+  await api(`/api/home/attachments/${id}`, { method: 'DELETE' });
+  toast('已删除');
+  await window.__zj.reloadAndRefresh();
+}
+
+function uploadAttachment(assetType, assetId, category) {
+  if (!assetType || !assetId) return toast('缺少归属资产');
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt';
+  input.addEventListener('change', async () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('asset_type', assetType);
+    fd.append('asset_id', String(assetId));
+    fd.append('category', category || '票据');
+    fd.append('file', file);
+    try {
+      await api(`/api/home/attachments?asset_type=${encodeURIComponent(assetType)}&asset_id=${assetId}`, { method: 'POST', formData: fd });
+      toast('已上传');
+      await window.__zj.reloadAndRefresh();
+    } catch (e) {
+      toast('上传失败：' + e.message);
+    }
+  });
+  input.click();
 }

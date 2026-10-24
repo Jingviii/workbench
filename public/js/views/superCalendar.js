@@ -6,6 +6,7 @@ import { state } from '../state.js';
 import { esc } from '../util/dom.js';
 import { statCard } from '../components/statCard.js';
 import { today as _today, md, weekday } from '../util/date.js';
+import { solar2lunar, lunar2solar, lunarMonthDays, cnLunarDate } from '../util/lunar.js';
 import { toast, err } from '../components/toast.js';
 import { toPicker } from '../components/datepicker.js';
 import { openModal, confirmDialog } from '../components/modal.js';
@@ -25,6 +26,7 @@ export async function load() {
   state.lifeEvents = r.items;
   state.lifeToday = r.today;
   state.lifeCategories = r.categories || [];
+  state.lifeBirthdays = r.birthdays || [];
   if (!calYear) calYear = String(new Date().getFullYear());
 }
 
@@ -43,12 +45,31 @@ const catBadge = (name) => {
   return `<span class="lif-cat-tag" style="background:${hex}1A;color:${hex};border-color:${hex}40"><i></i>${esc(name)}</span>`;
 };
 
-const REPEAT_LABEL = { none: '倒计时', daily: '每日', weekday: '工作日', weekend: '周末', weekly: '每周', monthly: '每月', yearly: '每年' };
+const REPEAT_LABEL = { none: '倒计时', daily: '每日', weekday: '工作日', weekend: '周末', weekly: '每周', monthly: '每月', yearly: '每年', yearly_lunar: '每年 · 农历' };
 const REPEAT_OPTIONS = [
   ['none', '倒计时 · 一次性'], ['daily', '每日'], ['weekday', '工作日 · 周一至周五'],
   ['weekend', '周末 · 周六周日'], ['weekly', '每周'], ['monthly', '每月'], ['yearly', '每年'],
+  ['yearly_lunar', '每年 · 农历日期'],
 ];
 const p2 = (n) => String(n).padStart(2, '0');
+
+// 某个农历月日在公历某年某月里对应的日期（可能跨农历年）
+function lunarDatesInMonth(mm, dd, y, m) {
+  const out = [];
+  for (let ly = y - 1; ly <= y + 1; ly++) {
+    const s = lunar2solar(ly, mm, dd);
+    if (s && Number(s.slice(0, 4)) === y && Number(s.slice(5, 7)) === m) out.push(s);
+  }
+  return out;
+}
+
+// 当天有哪些家庭成员生日（公历按 MM-DD，农历按当年换算出的公历日）
+function birthdaysOn(dt) {
+  const y = Number(dt.slice(0, 4)), m = Number(dt.slice(5, 7)), d = Number(dt.slice(8, 10));
+  return (state.lifeBirthdays || []).filter((b) => (
+    b.type === 'lunar' ? lunarDatesInMonth(b.month, b.day, y, m).includes(dt) : (b.month === m && b.day === d)
+  ));
+}
 
 // 页面样式已抽到 public/css/pages.css（第 4 批），不再由 JS 注入 <style>
 // 好处：样式可被浏览器正常缓存、抽离时序不再影响优先级、也不会跨页互相覆盖。
@@ -68,6 +89,11 @@ function calOccurrences(ev, y, m) {
     for (let d = 1; d <= new Date(y, m, 0).getDate(); d++) {
       if (new Date(y, m - 1, d).getDay() === new Date(dt + 'T00:00:00').getDay()) out.push(`${y}-${p2(m)}-${p2(d)}`);
     }
+    return out;
+  }
+  if (mode === 'yearly_lunar') {
+    const mm = Number(ev.lunar_month || 0), dd = Number(ev.lunar_day || 0);
+    if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 30) return lunarDatesInMonth(mm, dd, y, m);
     return out;
   }
   if (mode === 'yearly') {
@@ -101,7 +127,11 @@ function calMonthGrid(y, m) {
     const isToday = dt === (state.lifeToday || _today());
     const isSel = dt === calSel;
     const list = byDay[dt] || [];
-    let inner = '';
+    const lunarInfo = solar2lunar(y, m, d);
+    const lunarText = lunarInfo ? (lunarInfo.day === 1 ? lunarInfo.cnMonth : lunarInfo.cnDay) : '';
+    const bds = birthdaysOn(dt);
+    let inner = `<div class="lif-cal-lunar">${lunarText}</div>`;
+    if (bds.length) inner += `<span class="lif-cal-bday">生日 · ${esc(bds[0].name)}${bds.length > 1 ? ' +' + (bds.length - 1) : ''}</span>`;
     list.slice(0, 3).forEach((ev) => { inner += `<span class="lif-cal-dayev" style="background:${catColor(ev.category)}">${esc(ev.title)}</span>`; });
     if (list.length > 3) inner += `<span class="lif-cal-more">+${list.length - 3}</span>`;
     html += `<div class="lif-cal-cell ${isToday ? 'today' : ''} ${isSel ? 'sel' : ''}" data-day="${dt}">
@@ -161,6 +191,7 @@ export function render(viewEl) {
   const archCnt = items.filter((e) => Number((e.event_date || '').slice(0, 4)) < now.getFullYear()).length;
 
   const selEvs = calSel ? items.filter((e) => calOccurrences(e, y, m).includes(calSel)) : [];
+  const selBds = calSel ? birthdaysOn(calSel) : [];
 
   viewEl.innerHTML = `
     <div class="lif-page-head">
@@ -203,8 +234,9 @@ export function render(viewEl) {
           <div class="card-head"><h3>${calSel.replace('-', '年').replace('-', '月')}日</h3>
             <div style="margin-left:auto"><button class="icon-btn" data-clear-sel title="关闭">${icon('close', { size: 16, stroke: 2 })}</button></div></div>
           <div class="card-body">
+            ${selBds.map((b) => `<div class="lif-row lif-bday-row"><div class="lif-cat-bar" style="background:#D6336C"></div><div class="lif-r-main"><div class="lif-r-title">${esc(b.name)} 生日<span class="badge" style="border-color:#D6336C;color:#D6336C">${b.type === 'lunar' ? '农历' : '公历'}</span></div><div class="lif-r-meta">${b.type === 'lunar' ? cnLunarDate(b.month, b.day) : `${b.month} 月 ${b.day} 日`}</div></div></div>`).join('')}
             ${selEvs.length ? selEvs.map((e) => `<div class="lif-row"><div class="lif-cat-bar" style="background:${catColor(e.category)}"></div><div class="lif-r-main"><div class="lif-r-title">${esc(e.title)}${catBadge(e.category)}</div><div class="lif-r-meta">${REPEAT_LABEL[e.repeat_mode] || '倒计时'}${e.note ? ' · ' + esc(e.note) : ''}</div></div></div>`).join('')
-            : '<div class="lif-empty" style="padding:16px"><b>当天没有安排</b>选个有彩色标记的日子看看</div>'}
+            : (selBds.length ? '' : '<div class="lif-empty" style="padding:16px"><b>当天没有安排</b>选个有彩色标记的日子看看</div>')}
           </div>
         </div>` : ''}
       </div>
@@ -253,6 +285,19 @@ function openEventModal(ev = null) {
   const catOptions = cats.map((c) => `<option value="${esc(c.name)}" ${data.category === c.name ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   const repeatHtml = REPEAT_OPTIONS.map(([v, label]) => `<option value="${v}" ${(ev ? ev.repeat_mode : 'none') === v ? 'selected' : ''}>${label}</option>`).join('');
 
+  // 农历月日：编辑农历事件时取原值，否则按当前日期的农历月日预填
+  const baseLunar = solar2lunar(
+    Number(String(data.event_date).slice(0, 4)),
+    Number(String(data.event_date).slice(5, 7)),
+    Number(String(data.event_date).slice(8, 10)),
+  ) || { month: 1, day: 1 };
+  const lmnt = ev && ev.lunar_month ? ev.lunar_month : baseLunar.month;
+  const lday = ev && ev.lunar_day ? ev.lunar_day : baseLunar.day;
+  const monthOpts = ['正', '二', '三', '四', '五', '六', '七', '八', '九', '十', '冬', '腊']
+    .map((name, i) => `<option value="${i + 1}" ${lmnt === i + 1 ? 'selected' : ''}>${name}月</option>`).join('');
+  const dayOpts = Array.from({ length: 30 }, (_, i) => `<option value="${i + 1}" ${lday === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('');
+  const isLunarMode = (ev ? ev.repeat_mode : 'none') === 'yearly_lunar';
+
   let bodyEl = null;
   let closeFn = null;
   const errOf = () => bodyEl.querySelector('[data-f-err]');
@@ -265,13 +310,25 @@ function openEventModal(ev = null) {
       if (!name) { errOf().textContent = '请填写新分类名称'; return; }
       category = name; // 一次性使用，不写入分类字典
     }
+    const mode = bodyEl.querySelector('[data-f-mode]').value;
     const body = {
       title: bodyEl.querySelector('[data-f-title]').value,
-      event_date: bodyEl.querySelector('[data-f-date]').value,
       category,
-      repeat_mode: bodyEl.querySelector('[data-f-mode]').value,
+      repeat_mode: mode,
       note: bodyEl.querySelector('[data-f-note]').value,
     };
+    if (mode === 'yearly_lunar') {
+      const mm = Number(bodyEl.querySelector('[data-f-lmonth]').value);
+      const dd = Number(bodyEl.querySelector('[data-f-lday]').value);
+      const curLunarYear = (solar2lunar(
+        Number(_today().slice(0, 4)), Number(_today().slice(5, 7)), Number(_today().slice(8, 10))
+      ) || { year: Number(_today().slice(0, 4)) }).year;
+      body.lunar_month = mm;
+      body.lunar_day = dd;
+      body.event_date = lunar2solar(curLunarYear, mm, dd) || bodyEl.querySelector('[data-f-date]').value;
+    } else {
+      body.event_date = bodyEl.querySelector('[data-f-date]').value;
+    }
     errOf().textContent = '';
     try {
       if (isEdit) await api(`/api/life-events/${ev.id}`, { method: 'PATCH', body });
@@ -292,7 +349,7 @@ function openEventModal(ev = null) {
                placeholder="如：妈妈的生日、一级建造师考试">
       </div>
       <div class="form-grid">
-        <div class="form-row">
+        <div class="form-row" data-f-date-row style="${isLunarMode ? 'display:none' : ''}">
           <label>日期</label>
           <input type="text" class="input datepicker" data-f-date readonly value="${esc(data.event_date)}">
         </div>
@@ -300,6 +357,14 @@ function openEventModal(ev = null) {
           <label>重复方式</label>
           <select class="input" data-f-mode>${repeatHtml}</select>
         </div>
+      </div>
+      <div class="form-row" data-f-lunar-row style="${isLunarMode ? '' : 'display:none'}">
+        <label>农历日期（每年按农历循环）</label>
+        <div style="display:flex;gap:6px">
+          <select class="input" data-f-lmonth>${monthOpts}</select>
+          <select class="input" data-f-lday>${dayOpts}</select>
+        </div>
+        <div class="lif-hint" style="font-size:12px;color:var(--text-3);margin-top:4px">农历日期每年对应的公历日不同，日历会自动换算。</div>
       </div>
       <div class="form-row">
         <label>分类</label>
@@ -322,6 +387,25 @@ function openEventModal(ev = null) {
       const toggle = () => newCatWrap.classList.toggle('hidden', catSel.value !== '__custom');
       catSel.addEventListener('change', toggle);
       toggle();
+      const modeSel = el.querySelector('[data-f-mode]');
+      const dateRow = el.querySelector('[data-f-date-row]');
+      const lunarRow = el.querySelector('[data-f-lunar-row]');
+      const lmSel = el.querySelector('[data-f-lmonth]');
+      const ldSel = el.querySelector('[data-f-lday]');
+      const syncDays = () => {
+        const y = new Date().getFullYear();
+        const max = lunarMonthDays(y, Number(lmSel.value));
+        const cur = Number(ldSel.value) || 1;
+        ldSel.innerHTML = Array.from({ length: max }, (_, i) => `<option value="${i + 1}" ${cur === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('');
+      };
+      modeSel.addEventListener('change', () => {
+        const lunarOn = modeSel.value === 'yearly_lunar';
+        dateRow.style.display = lunarOn ? 'none' : '';
+        lunarRow.style.display = lunarOn ? '' : 'none';
+        if (lunarOn) syncDays();
+      });
+      lmSel.addEventListener('change', syncDays);
+      if (isLunarMode) syncDays();
       toPicker(el.querySelector('[data-f-date]'));
       el.querySelector('[data-f-title]').focus();
     },

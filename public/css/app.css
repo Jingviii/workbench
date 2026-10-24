@@ -149,6 +149,12 @@ body {
   /* 不在 body 上挂默认 transition，避免启动时主题加载造成背景闪烁 */
   /* 默认纯色背景（Paper 风格），避免网格纸背景闪烁 */
   background-color: var(--bg);
+  /* 整页不滚动：滚动只发生在 .sidebar 与 .view 内部；
+     body 做纵向 flex，顶栏/横幅占固定高度，布局区吃掉剩余空间 */
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
 }
 /* 仅在手动切换主题/模式时，临时挂 transition 让切换有平滑过渡 */
 html.theme-switching, html.theme-switching body,
@@ -236,6 +242,7 @@ textarea.input { min-height: 100px; resize: vertical; padding: 11px 14px; }
   transition: transform .1s ease, box-shadow .1s ease, background .14s ease;
   user-select: none;
   white-space: nowrap;
+  text-decoration: none;
 }
 .btn:hover { background: var(--secondary); }
 .btn:active {
@@ -311,6 +318,7 @@ html[data-mode="dark"] .icon-btn:hover { background: var(--secondary); color: va
 .topbar {
   position: sticky; top: 0; z-index: 30;
   height: var(--topbar-h);
+  flex: none;
   display: flex; align-items: center; gap: 12px;
   padding: 0 18px;
   background: var(--card);
@@ -384,13 +392,23 @@ html[data-mode="dark"] #modeToggle .ic-dark  { display: inline-flex; }
 /* ===========================================================
    6. 布局 + PC 侧边栏（拟物风：实色 + 右侧粗边框）
    =========================================================== */
+/* 整页固定高度：页面本身不滚，侧栏和主内容各自独立滚动。
+   这样鼠标在哪个区域滚，就只有那个区域动（滚到边界也不会带着另一边一起滚）。 */
+.app {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .layout {
   display: flex;
-  min-height: calc(100vh - var(--topbar-h));
+  flex: 1;
+  min-height: 0;   /* 关键：允许在 flex 容器里收缩，内部才能正常出滚动条 */
+  overflow: hidden;
   background: var(--bg);
 }
 
-/* ---- PC 侧栏（下滑时固定不随之滚动） ---- */
+/* ---- PC 侧栏（独立滚动容器） ---- */
 .sidebar {
   width: var(--sidebar-w); flex: none;
   padding: 14px var(--sidebar-pad) 18px;
@@ -399,8 +417,8 @@ html[data-mode="dark"] #modeToggle .ic-dark  { display: inline-flex; }
   background: var(--card);
   border-right: var(--border-w) solid var(--border);
   overflow-y: auto;
-  position: sticky; top: var(--topbar-h);
-  height: calc(100vh - var(--topbar-h));
+  overscroll-behavior-y: contain;   /* 侧栏滚到边界后不带动右侧页面一起滚 */
+  height: 100%;
 }
 
 .sidebar-section { display: flex; flex-direction: column; gap: 4px; }
@@ -528,11 +546,15 @@ html[data-mode="dark"] .nav-item.active { color: #1F1814; }
 .nav-item-coming .nav-ic { opacity: .8; }
 
 /* ---- 主内容区：左右 24px，上下 18px，卡片之间 16px gap ---- */
+/* 主内容自己滚，不带动整页（整页滚动会让侧栏一起动） */
 .view {
   flex: 1;
   padding: var(--view-pad);
   min-width: 0;
   max-width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 /* ---- 通用页头（图标 + 标题 + 描述），所有视图统一 ---- */
@@ -579,6 +601,15 @@ html[data-mode="dark"] .card { border-color: var(--border); }
 /* ---- 按钮组：同一行多个操作按钮并拢右排、带间距 ---- */
 .btn-cluster { display: inline-flex; align-items: center; gap: 6px; }
 .table td .btn + .btn { margin-left: 6px; }
+/* 表格行内操作：文字按钮与图标按钮统一 32px 高，避免「记一次」和编辑/删除按钮高低不齐 */
+.table-actions { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+.table-actions > .btn, .table-actions > .icon-btn { flex: none; }
+.table-actions > .btn.btn-sm { height: 32px; min-height: 32px; padding: 0 12px; font-size: 12.5px; }
+.table-actions > .icon-btn { width: 32px; height: 32px; border-radius: 8px; }
+.table-actions > .icon-btn svg { width: 16px; height: 16px; }
+.table td .icon-btn { width: 32px; height: 32px; border-radius: 8px; }
+.table td .icon-btn svg { width: 16px; height: 16px; }
+.table td .btn.btn-sm { height: 32px; min-height: 32px; padding: 0 10px; font-size: 12.5px; }
 
 /* ---- 首页日程日历（今天要处理右侧月历） ---- */
 .home-todos-cal { align-items: stretch; }
@@ -845,6 +876,7 @@ table.table { width: 100%; border-collapse: separate; border-spacing: 0; }
   padding: 10px 18px; font-size: var(--fs-sm);
   border-bottom: 1px solid color-mix(in srgb, var(--red) 30%, transparent);
   font-weight: 500;
+  flex: none;
 }
 
 /* 往来截图缩略图按钮（原先是把样式写成内联 style，类名却没有定义） */
@@ -944,7 +976,7 @@ html[data-mode="dark"] .modal-mask { background: rgba(0, 0, 0, .66); }
   display: flex; justify-content: space-between; align-items: center;
   color: var(--text);
 }
-.modal-body { padding: 20px 22px; overflow-y: auto; }
+.modal-body { padding: 20px 22px; overflow-y: auto; overscroll-behavior-y: contain; }
 .modal-foot {
   padding: 14px 22px;
   border-top: 1px solid var(--border-hair);
@@ -959,6 +991,11 @@ html[data-mode="dark"] .modal-mask { background: rgba(0, 0, 0, .66); }
 }
 .form-row label .req { color: var(--red); margin-left: 2px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+/* 表单栅格后面直接跟单列字段时补间距，避免上一行输入框与下一个标签贴死 */
+.form-grid + .form-row,
+.form-grid + .fam-check { margin-top: 14px; }
+.form-grid + .fam-hint { margin-top: 10px; }
+.fam-hint + .form-row { margin-top: 4px; }
 
 /* 开关（是否主办等）：滑块式，对齐美观。
    用 label.switch 覆盖 .form-row label 的 display:block 等默认样式，避免滑块与文字重叠 */
@@ -1724,6 +1761,13 @@ html[data-mode="dark"] .datepicker-pop .dp-cell.dp-selected { color: #fff; }
 .wk-tab.on { background: var(--primary); border-color: var(--primary); color: #fff; }
 .wk-tab.on:hover { background: var(--primary); color: #fff; }
 
+/* 二级页签：管理视图（保修 / 保质期 / 支出 / 服务商），弱化成文字链接，和一级资产类型分开 */
+.wk-tabs.sub { margin-top: -4px; margin-bottom: 14px; gap: 4px; padding-left: 2px; }
+.wk-tabs.sub .wk-tab { border: none; background: transparent; padding: 4px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; color: var(--text-3); }
+.wk-tabs.sub .wk-tab:hover { background: var(--primary-light); color: var(--primary-dark); }
+.wk-tabs.sub .wk-tab.on { background: var(--primary-light); color: var(--primary-dark); font-weight: 700; }
+.wk-tabs-label { font-size: 11px; color: var(--text-4); letter-spacing: .5px; margin-right: 4px; }
+
 /* 统计卡：横向图标 + 数字 + 标签 */
 .wk-stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
 .wk-stat-row.cols-5 { grid-template-columns: repeat(5, 1fr); }
@@ -1912,6 +1956,13 @@ html[data-mode="dark"] .datepicker-pop .dp-cell.dp-selected { color: #fff; }
 .fam-card-price { font-size: 13.5px; font-weight: 700; color: var(--primary-dark); margin-top: auto; font-variant-numeric: tabular-nums; }
 
 .fam-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; align-items: stretch; }
+/* 仪表盘各块之间的纵向间距统一由 flex gap 控制（12px），
+   块本身自带的 margin 全部清零，避免「统计卡 → 第一排卡片」和「两排卡片之间」间距不一致。
+   注意：.card 自带 18px 下边距，会被算进每排卡片容器的高度里，必须一并清零。 */
+.fam-dash { display: flex; flex-direction: column; gap: 12px; }
+.fam-dash > .stat-grid { margin-bottom: 0; }
+.fam-dash > .fam-two { margin-top: 0; }
+.fam-dash .card { margin-bottom: 0; }
 /* 仪表盘四个模块卡片：整卡固定高度，正文区 flex 填满并在卡内滚动。
    只看 body 高度不行——卡片头部因「全部」按钮等元素高矮不同，整卡仍会参差。 */
 .fam-two .card { height: 320px; display: flex; flex-direction: column; }
@@ -2034,3 +2085,30 @@ html[data-mode="dark"] .datepicker-pop .dp-cell.dp-selected { color: #fff; }
 .nav-order-main b { display: block; font-size: 13.5px; color: var(--text); line-height: 1.5; }
 .nav-order-main span { font-size: 12px; color: var(--text-3); line-height: 1.5; }
 .nav-order-row .icon-btn:disabled { opacity: .28; cursor: not-allowed; }
+
+/* 模块开关行：开关 + 说明 + 上移 / 下移并排 */
+.card-hint { color: var(--text-2); font-size: var(--fs-sm); line-height: 1.6; margin-bottom: 4px; }
+.mod-row { display: flex; align-items: center; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--border-hair); }
+.mod-row:last-child { border-bottom: none; }
+.mod-switch { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: 12px; }
+.mod-main { flex: 1; min-width: 0; }
+.mod-name { display: block; font-weight: 600; font-size: var(--fs-base); color: var(--text); line-height: 1.6; }
+.mod-desc { display: block; font-size: var(--fs-sm); color: var(--text-2); margin-top: 2px; line-height: 1.5; }
+.mod-tag {
+  display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 5px;
+  font-size: 10.5px; font-weight: 600; color: var(--text-3);
+  background: var(--secondary); vertical-align: 1px;
+}
+.mod-row > .icon-btn { width: 28px; height: 28px; flex: none; }
+.mod-row > .icon-btn:disabled { opacity: .28; cursor: not-allowed; }
+
+/* ===== 家庭 v35：仪表盘统计卡 / 资产卡片 ===== */
+.stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+a.stat-card, a.fam-card { text-decoration: none; color: inherit; }
+.stat-ic {
+  width: 34px; height: 34px; border-radius: 10px; margin-bottom: 8px;
+  background: var(--primary-soft); color: var(--primary);
+  display: flex; align-items: center; justify-content: center;
+}
+.stat-grid .stat-num { font-size: 26px; }
+.fam-card { display: flex; flex-direction: column; gap: 8px; min-height: 150px; }

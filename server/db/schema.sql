@@ -246,7 +246,9 @@ CREATE TABLE IF NOT EXISTS life_events (
   title       TEXT NOT NULL,
   event_date  TEXT NOT NULL,           -- 'YYYY-MM-DD' 首次/原始日期
   category    TEXT NOT NULL DEFAULT '其他',  -- 生日/纪念日/考试/其他
-  repeat_mode TEXT NOT NULL DEFAULT 'none',   -- none=不重复 / yearly=每年
+  repeat_mode TEXT NOT NULL DEFAULT 'none',   -- none=不重复 / yearly=公历每年 / yearly_lunar=农历每年
+  lunar_month INTEGER,                    -- 农历月（yearly_lunar 使用）
+  lunar_day   INTEGER,                    -- 农历日（yearly_lunar 使用）
   note        TEXT,
   sort_order  INTEGER NOT NULL DEFAULT 0,
   deleted_at  TEXT,
@@ -454,16 +456,27 @@ CREATE TABLE IF NOT EXISTS pomodoro_history (
 CREATE INDEX IF NOT EXISTS idx_pomo_hist_date ON pomodoro_history(ended_at);
 
 -- ========== 家庭模块·家居资产 ==========
--- 资产：房屋 / 车辆 / 设备 / 其他
+-- 资产：房屋 / 车辆 / 设备 / 其他（食品/药品/日用品属于带保质期的其他资产）
+-- 分类专属字段：房屋用 address/area_sqm/year_built，车辆用 mileage_km，
+-- 设备用 brand/model_no/serial_no/property_id；保质期用 expire_date/quantity（任意资产可设）
 CREATE TABLE IF NOT EXISTS assets (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
   name           TEXT NOT NULL,
-  category       TEXT NOT NULL DEFAULT '设备',   -- 房屋/车辆/设备/其他
+  category       TEXT NOT NULL DEFAULT '设备',   -- 房屋/车辆/设备/其他/食品/药品/日用品
   location       TEXT,
   buy_date       TEXT,
   price_cents    INTEGER,
   warranty_until TEXT,                          -- 保修截止日
   mileage_km     INTEGER,                       -- 车辆当前里程（其他类型留空）
+  address        TEXT,                          -- 房屋地址
+  area_sqm       REAL,                          -- 房屋面积（㎡）
+  year_built     INTEGER,                       -- 房屋建成年份
+  brand          TEXT,                          -- 设备品牌
+  model_no       TEXT,                          -- 设备型号
+  serial_no      TEXT,                          -- 设备序列号
+  property_id    INTEGER,                       -- 设备所属房屋（assets.id，逻辑关联）
+  expire_date    TEXT,                          -- 保质期到期日
+  quantity       TEXT,                          -- 保质期数量 / 规格
   note           TEXT,
   archived       INTEGER NOT NULL DEFAULT 0,
   created_at     TEXT NOT NULL,
@@ -519,12 +532,15 @@ CREATE INDEX IF NOT EXISTS idx_asset_files ON asset_files(asset_id, uploaded_at 
 CREATE TABLE IF NOT EXISTS health_people (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   name       TEXT NOT NULL,
-  relation   TEXT,                          -- 本人/父亲/母亲/配偶/子女/其他
+  kind       TEXT NOT NULL DEFAULT 'human', -- human=家人 / pet=宠物（宠物只用就诊、疫苗）
+  relation   TEXT,                          -- 本人/父亲/母亲/配偶/子女/其他；宠物存种类（猫/狗/鸟/其他）
   birthday   TEXT,
+  birthday_type TEXT NOT NULL DEFAULT 'solar', -- solar=公历 / lunar=农历（birthday 的月日按农历解释）
   sex        TEXT,                          -- 男/女
   blood_type TEXT,
   allergies  TEXT,
   chronic    TEXT,
+  provider_id INTEGER,
   note       TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -645,5 +661,252 @@ CREATE TABLE IF NOT EXISTS insurance_payments (
 CREATE INDEX IF NOT EXISTS idx_ipay_premium ON insurance_payments(premium_id);
 CREATE INDEX IF NOT EXISTS idx_ipay_date ON insurance_payments(pay_date);
 
--- 家庭提醒生成的日程事项：source_type = asset / vaccine / visit / insurance_premium
+-- 家庭提醒生成的日程事项：source_type = maintenance / vaccine / visit / insurance_premium
 CREATE INDEX IF NOT EXISTS idx_todo_family ON todos(source_type, source_id);
+
+-- ========== 家庭模块·v35 重构（参照 home-center 的信息架构） ==========
+-- 房屋 / 车辆 / 设备拆成独立表，养保、保修、记录、票据、服务商按资产类型+资产 id 关联
+
+CREATE TABLE IF NOT EXISTS properties (
+  id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+  name                TEXT NOT NULL,
+  type                TEXT NOT NULL DEFAULT 'HOUSE',  -- HOUSE/CONDO/TOWNHOUSE/LOT/OTHER
+  address             TEXT,
+  purchase_date       TEXT,
+  purchase_price_cents INTEGER,
+  year_built          INTEGER,
+  area_sqm            REAL,
+  notes               TEXT,
+  image_filename      TEXT,
+  archived            INTEGER NOT NULL DEFAULT 0,
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_properties_archived ON properties(archived);
+
+-- 房间：墙面、地板、房间内设备与记录
+CREATE TABLE IF NOT EXISTS rooms (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  property_id       INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+  name              TEXT NOT NULL,
+  level             TEXT,
+  area              REAL,
+  dimensions        TEXT,
+  flooring_type     TEXT,
+  flooring_product  TEXT,
+  flooring_installed TEXT,
+  notes             TEXT,
+  created_at        TEXT NOT NULL,
+  updated_at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rooms_property ON rooms(property_id);
+
+-- 房间墙面漆
+CREATE TABLE IF NOT EXISTS room_paints (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  room_id     INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+  surface     TEXT NOT NULL,
+  brand       TEXT,
+  color_name  TEXT,
+  color_code  TEXT,
+  finish      TEXT,
+  sort_order  INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_room_paints ON room_paints(room_id, sort_order);
+
+CREATE TABLE IF NOT EXISTS vehicles (
+  id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+  name                TEXT NOT NULL,
+  make                TEXT,
+  model               TEXT,
+  year                INTEGER,
+  vin                 TEXT,
+  color               TEXT,
+  purchase_date       TEXT,
+  purchase_price_cents INTEGER,
+  current_mileage     INTEGER,
+  meter_unit          TEXT NOT NULL DEFAULT 'KM',   -- KM / HOURS
+  notes               TEXT,
+  image_filename      TEXT,
+  archived            INTEGER NOT NULL DEFAULT 0,
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_vehicles_archived ON vehicles(archived);
+
+CREATE TABLE IF NOT EXISTS equipment (
+  id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+  name                TEXT NOT NULL,
+  category            TEXT NOT NULL DEFAULT 'APPLIANCE', -- APPLIANCE/HVAC/WATER/ELECTRONICS/TOOL/OUTDOOR/SECURITY/OTHER
+  manufacturer        TEXT,
+  model_number        TEXT,
+  serial_number       TEXT,
+  location            TEXT,
+  purchase_date       TEXT,
+  purchase_price_cents INTEGER,
+  install_date        TEXT,
+  property_id         INTEGER,
+  room_id             INTEGER,
+  notes               TEXT,
+  image_filename      TEXT,
+  archived            INTEGER NOT NULL DEFAULT 0,
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_equipment_archived ON equipment(archived);
+CREATE INDEX IF NOT EXISTS idx_equipment_property ON equipment(property_id);
+CREATE INDEX IF NOT EXISTS idx_equipment_room ON equipment(room_id);
+
+-- 服务商目录：家居维修保养 + 健康（医生/医院）共用
+CREATE TABLE IF NOT EXISTS providers (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT NOT NULL,
+  specialty  TEXT,
+  practice   TEXT,
+  phone      TEXT,
+  email      TEXT,
+  address    TEXT,
+  notes      TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- 服务记录：保养 / 维修 / 就诊
+CREATE TABLE IF NOT EXISTS service_records (
+  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  asset_type         TEXT NOT NULL,   -- PROPERTY/VEHICLE/EQUIPMENT/PERSON
+  asset_id           INTEGER NOT NULL,
+  date               TEXT NOT NULL,
+  title              TEXT NOT NULL,
+  description        TEXT,
+  vendor             TEXT,
+  provider_id        INTEGER,
+  cost_cents         INTEGER,
+  category           TEXT,            -- ROUTINE/REPAIR/UPGRADE/INSPECTION/PARTS/OTHER/OFFICE_VISIT/...
+  mileage_at_service INTEGER,
+  room_id            INTEGER,
+  created_at         TEXT NOT NULL,
+  updated_at         TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_service_asset ON service_records(asset_type, asset_id, date DESC);
+CREATE INDEX IF NOT EXISTS idx_service_date ON service_records(date DESC);
+
+CREATE TABLE IF NOT EXISTS warranties (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  asset_type      TEXT NOT NULL,
+  asset_id        INTEGER NOT NULL,
+  product_name    TEXT NOT NULL,
+  purchase_date   TEXT,
+  expiration_date TEXT,
+  vendor          TEXT,
+  vendor_phone    TEXT,
+  vendor_email    TEXT,
+  notes           TEXT,
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_warranties_asset ON warranties(asset_type, asset_id);
+CREATE INDEX IF NOT EXISTS idx_warranties_exp ON warranties(expiration_date);
+
+-- 保养计划：按日期 / 按里程
+CREATE TABLE IF NOT EXISTS maintenance_schedules (
+  id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+  asset_type            TEXT NOT NULL,
+  asset_id              INTEGER NOT NULL,
+  title                 TEXT NOT NULL,
+  description           TEXT,
+  interval_days         INTEGER,
+  interval_miles        INTEGER,
+  last_completed_date   TEXT,
+  last_completed_mileage INTEGER,
+  next_due_date         TEXT,
+  next_due_mileage      INTEGER,
+  reminder_days_before  INTEGER NOT NULL DEFAULT 14,
+  reminder_miles_before INTEGER NOT NULL DEFAULT 500,
+  is_active             INTEGER NOT NULL DEFAULT 1,
+  snoozed_until         TEXT,
+  room_id               INTEGER,
+  created_at            TEXT NOT NULL,
+  updated_at            TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_maint_asset ON maintenance_schedules(asset_type, asset_id);
+CREATE INDEX IF NOT EXISTS idx_maint_due ON maintenance_schedules(is_active, next_due_date);
+
+-- 家庭附件 / 票据 / 说明书（注意：attachments 是项目扫描件，不能复用）
+CREATE TABLE IF NOT EXISTS home_attachments (
+  id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+  record_type            TEXT NOT NULL DEFAULT 'DOCUMENT',
+  asset_type             TEXT,
+  asset_id               INTEGER,
+  service_record_id      INTEGER,
+  warranty_id            INTEGER,
+  maintenance_schedule_id INTEGER,
+  room_id                INTEGER,
+  file_name              TEXT NOT NULL,
+  stored_path            TEXT NOT NULL,
+  file_size              INTEGER NOT NULL,
+  file_type              TEXT NOT NULL,
+  category               TEXT,
+  doc_text               TEXT,
+  uploaded_at            TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_home_att_asset ON home_attachments(asset_type, asset_id, uploaded_at DESC);
+CREATE INDEX IF NOT EXISTS idx_home_att_room ON home_attachments(room_id);
+
+-- 用品 / 保质期（原「保质期」独立入口）
+CREATE TABLE IF NOT EXISTS supplies (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT NOT NULL,
+  category    TEXT NOT NULL DEFAULT '食品',  -- 食品/药品/日用品/其他
+  quantity    TEXT,
+  expire_date TEXT NOT NULL,
+  location    TEXT,
+  property_id INTEGER,                     -- 归属房屋，空表示只在全部用品里汇总
+  notes       TEXT,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_supplies_expire ON supplies(expire_date);
+CREATE INDEX IF NOT EXISTS idx_supplies_property ON supplies(property_id);
+
+-- 健康：慢病 / 过敏 / 观察记录
+CREATE TABLE IF NOT EXISTS health_conditions (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  person_id      INTEGER NOT NULL REFERENCES health_people(id) ON DELETE CASCADE,
+  name           TEXT NOT NULL,
+  status         TEXT NOT NULL DEFAULT 'ACTIVE',  -- ACTIVE/MANAGED/RESOLVED
+  diagnosed_date TEXT,
+  resolved_date  TEXT,
+  provider_id    INTEGER,
+  notes          TEXT,
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_hcond_person ON health_conditions(person_id);
+
+CREATE TABLE IF NOT EXISTS health_allergies (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  person_id  INTEGER NOT NULL REFERENCES health_people(id) ON DELETE CASCADE,
+  substance  TEXT NOT NULL,
+  reaction   TEXT,
+  severity   TEXT NOT NULL DEFAULT 'MODERATE',  -- MILD/MODERATE/SEVERE
+  notes      TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_hallergy_person ON health_allergies(person_id);
+
+CREATE TABLE IF NOT EXISTS health_observations (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  person_id        INTEGER NOT NULL REFERENCES health_people(id) ON DELETE CASCADE,
+  date             TEXT NOT NULL,
+  time             TEXT,
+  type             TEXT NOT NULL,
+  severity         INTEGER,
+  duration_minutes INTEGER,
+  tags             TEXT,
+  notes            TEXT,
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_hobs_person ON health_observations(person_id, date DESC);
