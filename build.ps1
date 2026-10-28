@@ -2,6 +2,7 @@
 # Usage:
 #   Build + push:        .\build.ps1 -Push
 #   Build + push + tar:  .\build.ps1 -Push -ExportTar
+#   Build only:          .\build.ps1
 #
 # First time setup (permanent env vars):
 #   [System.Environment]::SetEnvironmentVariable("GHCR_USER", "your_github_username", "User")
@@ -12,74 +13,84 @@ param(
     [switch]$ExportTar
 )
 
-$ErrorActionPreference = "Stop"
+# 注意：不要设 Stop —— docker 会把构建进度写到 stderr，Stop 会把它当成致命错误中断
+$ErrorActionPreference = 'Continue'
 
-# Read version from package.json
-node -e "require('fs').writeFileSync('.version', require('./package.json').version)"
-$version = Get-Content .version
-Remove-Item .version
+# ---- 版本号：以 package.json 为唯一来源 ----
+$version = (node -p "require('./package.json').version").Trim()
+$imageName = 'workbench'
 
-$imageName = "workbench"
-$version = $version.Trim()
-$tarFile = "$imageName-$version.tar"
-
-$ghcrUser = $env:GHCR_USER.ToLower()
-$ghcrToken = $env:GHCR_TOKEN
+# ---- GHCR 凭据：优先当前会话，其次用户级环境变量 ----
+$ghcrUser = [string]$env:GHCR_USER
+if (-not $ghcrUser) { $ghcrUser = [string][Environment]::GetEnvironmentVariable('GHCR_USER', 'User') }
+$ghcrToken = [string]$env:GHCR_TOKEN
+if (-not $ghcrToken) { $ghcrToken = [string][Environment]::GetEnvironmentVariable('GHCR_TOKEN', 'User') }
+$ghcrUser = $ghcrUser.Trim().ToLower()
+$ghcrToken = $ghcrToken.Trim()
 
 if ($Push -and (-not $ghcrUser -or -not $ghcrToken)) {
-    Write-Host "ERROR: GHCR_USER / GHCR_TOKEN not set" -ForegroundColor Red
-    Write-Host "Run first:" -ForegroundColor Yellow
-    Write-Host '  $env:GHCR_USER = "your_github_username"'
-    Write-Host '  $env:GHCR_TOKEN = "your_github_token"'
+    Write-Host 'ERROR: GHCR_USER / GHCR_TOKEN not set' -ForegroundColor Red
+    Write-Host '  $env:GHCR_USER = "your_github_username"' -ForegroundColor Yellow
+    Write-Host '  $env:GHCR_TOKEN = "your_github_token"' -ForegroundColor Yellow
     exit 1
 }
 
-# 构建时直接打上最终要用的标签：ghcr 版本号 + latest（不再额外生成本地 workbench:版本）
-# 说明：多个标签共用同一份镜像层，不会重复占用磁盘，也不是重复打包
-$ghcrRepo = "ghcr.io/$ghcrUser/$imageName"
-$imageTag = if ($Push) { "$ghcrRepo`:$version" } else { "$imageName`:$version" }
+# 一次构建，直接打两个最终标签；不再额外生成本地 workbench:版本
+$repoBase = 'ghcr.io/' + $ghcrUser + '/' + $imageName
+$versionTag = $repoBase + ':' + $version
+$latestTag = $repoBase + ':latest'
+if (-not $Push) {
+    $versionTag = $imageName + ':' + $version
+    $latestTag = $versionTag
+}
 
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "  Build: $imageTag" -ForegroundColor Cyan
-if ($Push) { Write-Host "  Tag also: $ghcrRepo`:latest" -ForegroundColor Cyan }
-Write-Host "========================================" -ForegroundColor Cyan
+Write-Host '========================================' -ForegroundColor Cyan
+Write-Host ('  Version : ' + $version)
+Write-Host ('  Build   : ' + $versionTag)
+Write-Host ('  Also tag: ' + $latestTag)
+Write-Host '========================================' -ForegroundColor Cyan
 
-# 1. Build image（一次构建，两个标签）
+if ($versionTag -notmatch '\S:\S') { throw "标签异常：$versionTag" }
+
+# 1. Build（linux/amd64，走本机代理）
 Write-Host "`n[1/2] Building image..." -ForegroundColor Yellow
-$buildArgs = @('build', '--platform', 'linux/amd64', '-t', $imageTag)
-if ($Push) { $buildArgs += @('-t', "$ghcrRepo`:latest") }
-$buildArgs += '.'
-docker @buildArgs
-if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+docker build --platform linux/amd64 `
+    --build-arg HTTP_PROXY=http://host.docker.internal:7897 `
+    --build-arg HTTPS_PROXY=http://host.docker.internal:7897 `
+    -t $versionTag -t $latestTag .
+if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 
 Write-Host "`nImage info:" -ForegroundColor Yellow
-docker images $imageTag --format "  {{.Repository}}:{{.Tag}}  {{.Size}}"
+docker images $versionTag --format '  {{.Repository}}:{{.Tag}}  {{.Size}}'
 
-# 2. Push to GHCR（版本号 + latest，推的是同一个镜像）
+# 2. Push（版本号 + latest 指向同一个镜像）
 if ($Push) {
     Write-Host "`n[2/2] Login and push to GHCR..." -ForegroundColor Yellow
     $ghcrToken | docker login ghcr.io -u $ghcrUser --password-stdin
-    if ($LASTEXITCODE -ne 0) { throw "GHCR login failed" }
+    if ($LASTEXITCODE -ne 0) { throw 'GHCR login failed' }
 
-    docker push "$ghcrRepo`:$version"
-    docker push "$ghcrRepo`:latest"
+    docker push $versionTag
+    if ($LASTEXITCODE -ne 0) { throw 'Push failed' }
+    docker push $latestTag
+    if ($LASTEXITCODE -ne 0) { throw 'Push failed' }
 
-    Write-Host "  Pushed:" -ForegroundColor Green
-    Write-Host "    $ghcrRepo`:$version"
-    Write-Host "    $ghcrRepo`:latest"
+    Write-Host '  Pushed:' -ForegroundColor Green
+    Write-Host ('    ' + $versionTag)
+    Write-Host ('    ' + $latestTag)
 } else {
     Write-Host "`n[2/2] Skip push (add -Push to push to GHCR)" -ForegroundColor DarkGray
 }
 
 # 3. Export tar (optional)
 if ($ExportTar) {
+    $tarFile = $imageName + '-' + $version + '.tar'
     Write-Host "`nExporting tar..." -ForegroundColor Yellow
     if (Test-Path $tarFile) { Remove-Item $tarFile -Force }
-    docker save $imageTag -o $tarFile
+    docker save $versionTag -o $tarFile
     $sizeMB = [math]::Round((Get-Item $tarFile).Length / 1MB, 1)
-    Write-Host "  Exported: $tarFile ($sizeMB MB)" -ForegroundColor Green
+    Write-Host ('  Exported: ' + $tarFile + ' (' + $sizeMB + ' MB)') -ForegroundColor Green
 }
 
 Write-Host "`n========================================" -ForegroundColor Green
-Write-Host "  Done!" -ForegroundColor Green
-Write-Host "========================================" -ForegroundColor Green
+Write-Host '  Done!' -ForegroundColor Green
+Write-Host '========================================' -ForegroundColor Green
