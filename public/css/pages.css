@@ -742,6 +742,8 @@
 .lif-row:hover .lif-r-ops{opacity:1}
 .lif-cat-bar{width:3px;align-self:stretch;border-radius:3px;flex:none}
 .lif-days-num{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
+/* 纪念日：第二行显示「已经 N 天」 */
+.lif-days-since{display:block;margin-top:2px;font-size:11px;font-weight:600;color:var(--text-3);font-variant-numeric:tabular-nums}
 .lif-days-num.red{color:var(--red)}.lif-days-num.orange{color:var(--orange)}.lif-days-num.green{color:var(--green)}.lif-days-num.dim{color:var(--text-3)}
 .lif-yr-tabs{display:flex;flex-wrap:wrap;gap:6px}
 .lif-yr-tab{padding:5px 13px;border-radius:20px;border:1px solid var(--border);background:var(--card);font-size:12px;font-weight:700;color:var(--text-2);cursor:pointer;display:inline-flex;align-items:center;gap:6px}

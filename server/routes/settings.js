@@ -10,6 +10,8 @@ const d = require('../lib/date.js');
 const filesLib = require('../lib/files.js');
 const backup = require('../lib/backup.js');
 const attachMigrate = require('../lib/attachMigrate.js');
+const apiTokenLib = require('../lib/apiToken.js');
+const activity = require('../lib/activity.js');
 
 function humanBytes(n) {
   if (n < 1024) return n + ' B';
@@ -472,6 +474,61 @@ const routes = async (app) => {
       config.save({ securityLock: body.securityLock });
     }
     return { securityLock: config.load().securityLock !== false };
+  });
+
+  // ---------- API 令牌（X-API-Key 认证） ----------
+  // 只允许 cookie 会话管理：API 令牌自身不能签发/吊销别的令牌，防止提权
+  const isApiTokenCaller = (req) => !!(req.session && req.session.via === 'api_token');
+
+  app.get('/api/settings/api-tokens', async (req, reply) => {
+    if (isApiTokenCaller(req)) return reply.code(403).send({ error: 'API 令牌不能管理令牌' });
+    const items = app.db.prepare(`SELECT id,name,scopes,created_at,last_used_at,revoked_at
+      FROM api_tokens ORDER BY (revoked_at IS NULL) DESC, id DESC`).all();
+    return { items };
+  });
+
+  app.post('/api/settings/api-tokens', async (req, reply) => {
+    if (isApiTokenCaller(req)) return reply.code(403).send({ error: 'API 令牌不能管理令牌' });
+    const body = req.body || {};
+    const name = String(body.name || '').trim();
+    const scopes = String(body.scopes || 'read');
+    if (!name) return reply.code(400).send({ error: '请填写令牌名称' });
+    if (name.length > 40) return reply.code(400).send({ error: '名称最长 40 个字' });
+    if (!apiTokenLib.ALLOWED_SCOPES.includes(scopes)) {
+      return reply.code(400).send({ error: '权限只能是 read 或 read,write' });
+    }
+    // 明文只在这里生成并返回一次，库里只写哈希
+    const token = apiTokenLib.newToken();
+    const info = app.db.prepare(`INSERT INTO api_tokens(name,token_hash,scopes,created_at) VALUES(?,?,?,?)`)
+      .run(name, apiTokenLib.hashToken(token), scopes, d.nowStr());
+    const id = Number(info.lastInsertRowid);
+    activity.log(app.db, null, 'api_token.create', JSON.stringify({ id, name, scopes }));
+    return { id, token };
+  });
+
+  app.delete('/api/settings/api-tokens/:id', async (req, reply) => {
+    if (isApiTokenCaller(req)) return reply.code(403).send({ error: 'API 令牌不能管理令牌' });
+    const id = Number(req.params.id);
+    const row = app.db.prepare(`SELECT * FROM api_tokens WHERE id=?`).get(id);
+    if (!row) return reply.code(404).send({ error: '令牌不存在' });
+    // 软吊销：保留记录，不物理删除
+    if (!row.revoked_at) {
+      app.db.prepare(`UPDATE api_tokens SET revoked_at=? WHERE id=?`).run(d.nowStr(), id);
+      activity.log(app.db, null, 'api_token.revoke', JSON.stringify({ id, name: row.name, scopes: row.scopes }));
+    }
+    return { ok: true };
+  });
+
+  // 彻底删除：已吊销的令牌才能删，避免误删仍在生效的令牌
+  app.delete('/api/settings/api-tokens/:id/purge', async (req, reply) => {
+    if (isApiTokenCaller(req)) return reply.code(403).send({ error: 'API 令牌不能管理令牌' });
+    const id = Number(req.params.id);
+    const row = app.db.prepare(`SELECT * FROM api_tokens WHERE id=?`).get(id);
+    if (!row) return reply.code(404).send({ error: '令牌不存在' });
+    if (!row.revoked_at) return reply.code(400).send({ error: '请先吊销再删除' });
+    app.db.prepare(`DELETE FROM api_tokens WHERE id=?`).run(id);
+    activity.log(app.db, null, 'api_token.delete', JSON.stringify({ id, name: row.name, scopes: row.scopes }));
+    return { ok: true };
   });
 };
 

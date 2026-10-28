@@ -5,7 +5,7 @@ import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc } from '../util/dom.js';
 import { statCard } from '../components/statCard.js';
-import { today as _today, md, weekday } from '../util/date.js';
+import { today as _today, md, weekday, diffDays } from '../util/date.js';
 import { solar2lunar, lunar2solar, lunarMonthDays, cnLunarDate } from '../util/lunar.js';
 import { toast, err } from '../components/toast.js';
 import { toPicker } from '../components/datepicker.js';
@@ -156,6 +156,11 @@ function eventRow(ev, archived) {
   const days = ev.days_left;
   const daysCls = days === 0 ? 'red' : days > 0 && days <= 7 ? 'orange' : days > 0 ? 'green' : 'dim';
   const daysText = days > 0 ? '还有 ' + days + ' 天' : days === 0 ? '今天' : '已过 ' + Math.abs(days) + ' 天';
+  // 纪念日额外显示「已经 N 天」：从最初日期累计到今天（提醒时间逻辑不变）
+  const since = ev.category === '纪念日' && ev.event_date
+    ? diffDays(ev.event_date, state.lifeToday || _today()) : null;
+  const sinceHtml = since !== null && since >= 0
+    ? `<span class="lif-days-since">已 ${since} 天</span>` : '';
   const dateStr = ev.repeat_mode === 'none' ? `${ev.event_date} · ${weekday(ev.event_date)}` : `下次 ${md(ev.next_date)} · ${weekday(ev.next_date)}`;
   return `<div class="lif-row ${archived ? 'lif-archive-row' : ''}">
     <div class="lif-cat-bar" style="background:${catColor(ev.category)}"></div>
@@ -164,7 +169,7 @@ function eventRow(ev, archived) {
       <div class="lif-r-meta">${esc(dateStr)}</div>
       ${ev.note ? `<div class="lif-r-note">${esc(ev.note)}</div>` : ''}
     </div>
-    <div class="lif-days-num ${daysCls}">${daysText}</div>
+    <div class="lif-days-num ${daysCls}">${daysText}${sinceHtml}</div>
     <div class="lif-r-ops"><button class="icon-btn" data-edit="${ev.id}" title="编辑">${icon('edit', { size: 16 })}</button><button class="icon-btn icon-del" data-del="${ev.id}" title="删除">${icon('trash', { size: 16 })}</button></div>
   </div>`;
 }

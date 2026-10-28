@@ -244,10 +244,21 @@ test('渲染冒烟：首页 / 今日计划 / 台账 / 设置各分页', () => {
   state.dicts = { project_type: [{ id: 1, value: '结算审核' }], region: [] };
   state.storage = { dbSize: 1024, attach: { root: '/data/files', files: 0, bytes: 0, human: '0 B' }, twoLocations: false };
   state.backups = [{ name: 'backup-1.zip', size: 1024 }];
+  state.apiTokens = [
+    { id: 1, name: '脚本只读', scopes: 'read', created_at: '2026-10-28 20:00:00', last_used_at: null, revoked_at: null },
+    { id: 2, name: '旧脚本', scopes: 'read', created_at: '2026-10-20 20:00:00', last_used_at: '2026-10-21 09:00:00', revoked_at: '2026-10-22 10:00:00' },
+  ];
   // 新设置页 4 个 section：data（备份+导入）、account（账号+存储）、dict、recycle
-  for (const section of ['data', 'dict', 'account', 'recycle']) {
+  for (const section of ['data', 'dict', 'account', 'recycle', 'api']) {
     const el = fakeEl();
     assert.doesNotThrow(() => settings.render(el, { section }), `设置分页 ${section} 渲染失败`);
+    if (section === 'api') {
+      assert.ok(el.innerHTML.includes('API 令牌'), '应有 API 令牌分区');
+      assert.ok(!/token_hash/.test(el.innerHTML), '页面不得出现 token_hash');
+      assert.ok(!/oa_[A-Za-z0-9_-]{8,}/.test(el.innerHTML), '页面不得出现令牌明文');
+      assert.ok(el.innerHTML.includes('data-revoke="1"'), '有效令牌应能吊销');
+      assert.ok(el.innerHTML.includes('data-purge="2"'), '已吊销令牌应能彻底删除');
+    }
   }
 });
 
@@ -265,6 +276,7 @@ test('渲染冒烟：超级日历列表 + 即将到来分组', async () => {
   assert.ok(el.innerHTML.includes('超级日历'), '应渲染标题');
   assert.ok(el.innerHTML.includes('妈妈生日'), '应渲染事件名');
   assert.ok(el.innerHTML.includes('还有 30 天'), '应显示倒数');
+  assert.ok(el.innerHTML.includes('lif-days-since'), '纪念日应显示「已 N 天」累计天数');
   assert.ok(el.innerHTML.includes('已过 10 天'), '应显示已过事件');
   assert.ok(el.innerHTML.includes('添加事件'), '应有添加事件按钮');
   // 类型区分：每年提醒 vs 倒计时 徽章

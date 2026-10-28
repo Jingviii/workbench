@@ -163,8 +163,7 @@ test('v35 迁移：旧资产/记录/提醒/票据/日程正确映射到新表', 
   dbm.close();
 
   db = dbm.open();
-  assert.strictEqual(dbm.LATEST_VERSION, 36);
-  assert.strictEqual(dbm.schemaVersion(db), 36);
+  assert.strictEqual(dbm.schemaVersion(db), dbm.LATEST_VERSION);
   assert.ok(db.prepare(`SELECT value FROM meta WHERE key='home_rebuild_v35'`).get(), '迁移应打标记');
 
   // 房屋 / 车辆 / 设备 / 用品
@@ -246,11 +245,11 @@ test('v35 迁移：旧资产/记录/提醒/票据/日程正确映射到新表', 
   assert.strictEqual(todos[0].source_id, dateSched.id);
 
   // 幂等：版本已是最新时再迁移为空跑；强行回退到 34 时靠标记不重复写入
-  assert.deepStrictEqual(dbm.migrate(db), { from: 36, to: 36, migrated: false });
+  assert.deepStrictEqual(dbm.migrate(db), { from: dbm.LATEST_VERSION, to: dbm.LATEST_VERSION, migrated: false });
   db.prepare(`UPDATE meta SET value='34' WHERE key='schema_version'`).run();
   const again = dbm.migrate(db);
   assert.strictEqual(again.migrated, true);
-  assert.strictEqual(dbm.schemaVersion(db), 36);
+  assert.strictEqual(dbm.schemaVersion(db), dbm.LATEST_VERSION);
   assert.strictEqual(db.prepare(`SELECT COUNT(*) c FROM properties`).get().c, 1);
   assert.strictEqual(db.prepare(`SELECT COUNT(*) c FROM service_records`).get().c, 4);
   assert.strictEqual(db.prepare(`SELECT COUNT(*) c FROM maintenance_schedules`).get().c, 2);
