@@ -13,15 +13,17 @@ import { icon } from '../icons.js';
 const refresh = () => window.__zj && window.__zj.refreshAll();
 
 export async function load() {
-  const [storage, backups, lifeCats] = await Promise.all([
+  const [storage, backups, lifeCats, apiTokens] = await Promise.all([
     api('/api/settings/storage'),
     api('/api/settings/backups'),
     api('/api/life-categories').catch(() => ({ items: [] })),
+    api('/api/settings/api-tokens').catch(() => ({ items: [] })),
   ]);
   await ensureDicts(true);   // 设置页是字典编辑入口，总是取最新
   state.storage = storage;
   state.backups = backups.items;
   state.lifeCategories = lifeCats.items || [];
+  state.apiTokens = apiTokens.items || [];
 }
 
 async function reload() { await load(); refresh(); }
@@ -43,6 +45,7 @@ export function render(viewEl, params) {
     ['data',    '数据',     '备份 · 恢复 · 导入 · 示例数据'],
     ['rules',   '运行规则', '状态切换限制 · 固定规则说明'],
     ['account', '账号与储存', '密码 · 存储用量 · 附件路径'],
+    ['api',     'API 令牌',  '外部调用密钥 · 只读 / 读写'],
     ['recycle', '回收站',   '30 天内的已删除项目'],
   ];
 
@@ -64,6 +67,7 @@ export function render(viewEl, params) {
   else if (section === 'notify')  bodyHTML = captureHTML(renderNotify);
   else if (section === 'rules')   bodyHTML = captureHTML(renderRules);
   else if (section === 'account') bodyHTML = captureHTML(renderAccountAndStorage);
+  else if (section === 'api')     bodyHTML = captureHTML(renderApiTokens);
   else if (section === 'recycle') bodyHTML = captureHTML(renderRecycle);
   else                           bodyHTML = captureHTML(renderData);
 
@@ -79,6 +83,7 @@ export function render(viewEl, params) {
     else if (section === 'notify')  renderNotify(bodyEl);
     else if (section === 'rules')   renderRules(bodyEl);
     else if (section === 'account') renderAccountAndStorage(bodyEl);
+    else if (section === 'api')     renderApiTokens(bodyEl);
     else if (section === 'recycle') renderRecycle(bodyEl);
     else                           renderData(bodyEl);
   }
@@ -1158,6 +1163,136 @@ async function renderRecycle(el) {
     });
   };
   loadRec();
+}
+
+// ---------- API 令牌（X-API-Key） ----------
+function renderApiTokens(el) {
+  const items = state.apiTokens || [];
+  const isWrite = (s) => String(s || '').includes('write');
+  const rows = items.map((t) => {
+    const revoked = !!t.revoked_at;
+    return `<tr style="${revoked ? 'opacity:.55' : ''}">
+      <td>${esc(t.name)}</td>
+      <td class="nw"><span class="badge ${isWrite(t.scopes) ? 'blue' : ''}">${isWrite(t.scopes) ? '读写' : '只读'}</span></td>
+      <td class="nw">${esc(String(t.created_at || '').slice(0, 16))}</td>
+      <td class="nw">${t.last_used_at ? esc(String(t.last_used_at).slice(0, 16)) : '<span style="color:var(--text-3)">—</span>'}</td>
+      <td class="nw"><span class="badge ${revoked ? 'gray' : 'green'}">${revoked ? '已吊销' : '有效'}</span></td>
+      <td class="nw" style="text-align:right">
+        ${revoked
+          ? `<button class="btn btn-sm btn-danger-fill" data-purge="${t.id}">删除</button>`
+          : `<button class="btn btn-sm btn-danger" data-revoke="${t.id}">吊销</button>`}
+      </td>
+    </tr>`;
+  }).join('');
+
+  el.innerHTML = `<div class="card">
+    <div class="card-head">
+      <h2>API 令牌</h2>
+      <div style="margin-left:auto"><button class="btn btn-primary btn-sm" data-new-token>新建令牌</button></div>
+    </div>
+    <div class="card-body">
+      <div class="fam-hint" style="margin-bottom:12px">给脚本或第三方工具用：请求头带上 <code>X-API-Key: oa_xxx</code> 即可调用接口，不影响网页登录。明文只在创建时显示一次，库里只存哈希，忘了只能重新建。</div>
+      ${items.length ? `<div class="table-wrap"><table class="table">
+        <thead><tr><th>名称</th><th>权限</th><th>创建时间</th><th>最后使用</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>` : '<div class="empty">还没有 API 令牌</div>'}
+    </div>
+  </div>`;
+
+  const newBtn = el.querySelector && el.querySelector('[data-new-token]');
+  if (newBtn) newBtn.addEventListener('click', () => openTokenCreateModal());
+
+  if (el.querySelectorAll) {
+    el.querySelectorAll('[data-revoke]').forEach((b) => b.addEventListener('click', async () => {
+      const id = Number(b.dataset.revoke);
+      const row = items.find((x) => Number(x.id) === id) || {};
+      const ok = await confirmDialog({
+        title: '确认吊销该令牌？',
+        message: `吊销后「${row.name || ''}」立刻失效，用它的脚本会收到 401。记录会保留，不能恢复。`,
+        okText: '吊销',
+      });
+      if (!ok) return;
+      try {
+        await api(`/api/settings/api-tokens/${id}`, { method: 'DELETE' });
+        toast('已吊销');
+        await reload();
+      } catch (e) { err(e.message); }
+    }));
+    // 已吊销的令牌可以彻底删掉，避免列表里长期挂着
+    el.querySelectorAll('[data-purge]').forEach((b) => b.addEventListener('click', async () => {
+      const id = Number(b.dataset.purge);
+      const row = items.find((x) => Number(x.id) === id) || {};
+      const ok = await confirmDialog({
+        title: '确认删除？',
+        message: `将永久删除「${row.name || ''}」这条已吊销的令牌记录，删除后不可恢复。它已经失效，删除不影响任何调用。`,
+        okText: '删除',
+      });
+      if (!ok) return;
+      try {
+        await api(`/api/settings/api-tokens/${id}/purge`, { method: 'DELETE' });
+        toast('已删除');
+        await reload();
+      } catch (e) { err(e.message); }
+    }));
+  }
+}
+
+function openTokenCreateModal() {
+  openModal({
+    title: '新建 API 令牌',
+    width: 520,
+    body: `<div class="form-row"><label>名称</label><input id="tkName" class="input" maxlength="40" placeholder="如：NAS 备份脚本"></div>
+      <div class="form-row" style="margin-top:12px"><label>权限</label>
+        <div style="display:flex;gap:18px;align-items:center">
+          <label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="radio" name="tkScope" value="read" checked>只读</label>
+          <label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="radio" name="tkScope" value="read,write">读写</label>
+        </div>
+      </div>
+      <div class="fam-hint" style="margin-top:12px">只读令牌只能查询（GET/HEAD）；读写令牌才能新增、修改、删除。</div>`,
+    footer: [
+      { text: '取消', class: '' },
+      {
+        text: '创建', class: 'btn-primary', onClick: async (close) => {
+          const name = (document.getElementById('tkName').value || '').trim();
+          if (!name) { err('请填写令牌名称'); return; }
+          const picked = document.querySelector('input[name="tkScope"]:checked');
+          const scopes = picked ? picked.value : 'read';
+          try {
+            const r = await api('/api/settings/api-tokens', { method: 'POST', body: { name, scopes } });
+            close();
+            await reload();
+            showTokenPlain(r.token);
+          } catch (e) { err(e.message); }
+        },
+      },
+    ],
+  });
+}
+
+// 明文只在这里显示一次；关闭后列表里没有任何地方能再看到
+function showTokenPlain(token) {
+  openModal({
+    title: '令牌已创建',
+    width: 560,
+    body: `<div class="fam-hint" style="margin-bottom:10px">明文只显示这一次，关闭后无处可查，请马上复制保存。</div>
+      <div style="display:flex;gap:8px">
+        <input id="tkPlain" class="input" readonly value="${esc(token)}" style="font-family:monospace">
+        <button class="btn btn-primary" id="tkCopy">复制</button>
+      </div>`,
+    onMount: (elm) => {
+      const btn = elm.querySelector('#tkCopy');
+      const inp = elm.querySelector('#tkPlain');
+      if (!btn) return;
+      btn.addEventListener('click', async () => {
+        try {
+          if (inp && inp.select) inp.select();
+          if (navigator.clipboard) await navigator.clipboard.writeText(token);
+          else if (inp) document.execCommand('copy');
+          toast('已复制');
+        } catch { err('复制失败，请手动选中复制'); }
+      });
+    },
+    footer: [{ text: '我已保存', class: 'btn-primary' }],
+  });
 }
 
 // ---------- 账号 ----------

@@ -910,3 +910,15 @@ CREATE TABLE IF NOT EXISTS health_observations (
   updated_at       TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_hobs_person ON health_observations(person_id, date DESC);
+
+-- ========== API 令牌（X-API-Key 认证） ==========
+CREATE TABLE IF NOT EXISTS api_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  scopes TEXT NOT NULL DEFAULT 'read',
+  created_at TEXT NOT NULL,
+  last_used_at TEXT,
+  revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_api_tokens_hash ON api_tokens(token_hash);

@@ -12,7 +12,7 @@ let checkpointTimer = null;
 
 // 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
 // 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
-const LATEST_VERSION = 36;
+const LATEST_VERSION = 37;
 // openMemory() 构造"结构完整但版本落后"的库，供测试从该版本一路补迁到最新（D4）。
 // 需始终 < LATEST_VERSION，否则迁移成为空跑而掩盖缺陷。
 const MIGRATE_SEED_VERSION = 7;
@@ -1434,6 +1434,19 @@ const MIGRATIONS = {
     if (props.length === 1) {
       db.prepare('UPDATE supplies SET property_id=? WHERE property_id IS NULL').run(props[0].id);
     }
+  }],
+  // 37：API 令牌（X-API-Key 认证），只存 sha256 哈希
+  [37]: [(db) => {
+    db.exec(`CREATE TABLE IF NOT EXISTS api_tokens (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      name          TEXT NOT NULL,
+      token_hash    TEXT NOT NULL UNIQUE,
+      scopes        TEXT NOT NULL DEFAULT 'read',
+      created_at    TEXT NOT NULL,
+      last_used_at  TEXT,
+      revoked_at    TEXT
+    )`);
+    db.exec('CREATE INDEX IF NOT EXISTS idx_api_tokens_hash ON api_tokens(token_hash)');
   }],
 };
 
