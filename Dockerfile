@@ -39,8 +39,14 @@ RUN sed -i 's|deb.debian.org/debian|mirrors.aliyun.com/debian|g' /etc/apt/source
     && rm -rf /var/lib/apt/lists/*
 
 # 从 builder 复制混淆后的代码
+# 前端按目录分层：字体（48MB，几乎不动）放最前，js / css / html 各自独立成层。
+# Docker 层是内容寻址：同一层任一字节变化整层重传，拆开后改 JS 只需重传约 0.8MB，不再拖着字体走。
+COPY public/fonts ./public/fonts
 COPY --from=builder /app/server ./server/
-COPY public/ ./public/
+COPY public/css ./public/css
+COPY public/js ./public/js
+COPY public/index.html ./public/index.html
+COPY public/package.json ./public/package.json
 
 RUN mkdir -p /data /files
 VOLUME ["/data", "/files"]
