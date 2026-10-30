@@ -14,3 +14,4 @@ preview*.html
 .env
 .vscode/
 .idea/
+**/*.map
