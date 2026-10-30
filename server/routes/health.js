@@ -7,6 +7,10 @@ const { version } = require('../../package.json');
 
 // 更新历史（最新在前）。改动来自 git 提交记录，供前端「点击版本号」查看。
 const CHANGELOG = [
+  { version: '5.7.1', changes: [
+    'Docker 镜像分层优化：前端 fonts / css / js / index.html 拆成独立层，改 JS 只需重拉约 0.9MB，不再连带 52.7MB 字体一起下载',
+    '.dockerignore 增加 **/*.map，source map 不再打进镜像',
+  ] },
   { version: '5.7.0', changes: [
     '新增 API 令牌：设置页可视化签发 / 吊销 / 删除，请求头 X-API-Key 调用，支持只读与读写两种权限，库里只存 sha256 哈希',
     'API 令牌不能管理令牌，无效或已吊销统一回 401「未登录」；创建、吊销、删除都会写操作日志（不含令牌本体）',
