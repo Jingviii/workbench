@@ -12,7 +12,7 @@ let checkpointTimer = null;
 
 // 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
 // 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
-const LATEST_VERSION = 37;
+const LATEST_VERSION = 39;
 // openMemory() 构造"结构完整但版本落后"的库，供测试从该版本一路补迁到最新（D4）。
 // 需始终 < LATEST_VERSION，否则迁移成为空跑而掩盖缺陷。
 const MIGRATE_SEED_VERSION = 7;
@@ -1447,6 +1447,50 @@ const MIGRATIONS = {
       revoked_at    TEXT
     )`);
     db.exec('CREATE INDEX IF NOT EXISTS idx_api_tokens_hash ON api_tokens(token_hash)');
+  }],
+
+  // 38：用品到期日可空（不设保质期）。SQLite 不能直接去掉 NOT NULL，只能重建表
+  // 用品分类改为可自定义，默认值由 seedDict 写入字典 supply_category
+  [38]: [(db) => {
+    const cols = db.prepare(`PRAGMA table_info(supplies)`).all();
+    const exp = cols.find((c) => c.name === 'expire_date');
+    // 已经是可空列（新库/重试）就跳过重建
+    if (exp && exp.notnull === 0) return;
+    db.exec('DROP TABLE IF EXISTS supplies_new');
+    db.exec(`CREATE TABLE supplies_new (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      name          TEXT NOT NULL,
+      category      TEXT NOT NULL DEFAULT '食品',
+      quantity      TEXT,
+      expire_date   TEXT,
+      location      TEXT,
+      property_id   INTEGER,
+      notes         TEXT,
+      created_at    TEXT NOT NULL,
+      updated_at    TEXT NOT NULL
+    )`);
+    db.exec(`INSERT INTO supplies_new(id,name,category,quantity,expire_date,location,property_id,notes,created_at,updated_at)
+             SELECT id,name,category,quantity,expire_date,location,property_id,notes,created_at,updated_at FROM supplies`);
+    db.exec('DROP TABLE supplies');
+    db.exec('ALTER TABLE supplies_new RENAME TO supplies');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_supplies_expire ON supplies(expire_date)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_supplies_property ON supplies(property_id)');
+  }],
+
+  // 39：用品数量与单位拆开：quantity 只存数字，单位单独存 unit
+  // 旧数据「2 盒」→ quantity='2'、unit='盒'；解析不出数字的原样保留
+  [39]: [(db) => {
+    addColumnIfMissing(db, 'supplies', 'unit', 'unit TEXT');
+    const rows = db.prepare(`SELECT id, quantity, unit FROM supplies`).all();
+    const upd = db.prepare(`UPDATE supplies SET quantity=?, unit=? WHERE id=?`);
+    for (const r of rows) {
+      const s = String(r.quantity || '').trim();
+      if (!s || r.unit) continue;
+      const m = s.match(/^(\d+(?:\.\d+)?)\s*(.*)$/);
+      if (!m) continue;
+      const unit = (m[2] || '').trim();
+      upd.run(m[1], unit || null, r.id);
+    }
   }],
 };
 

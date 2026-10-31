@@ -30,6 +30,11 @@ const DEFAULT_DICT = [
   ['source_category', '公司'],
   ['source_category', '个人'],
   ['source_category', '其他'],
+  // 用品分类（家居·用品，可自定义增减）
+  ['supply_category', '食品'],
+  ['supply_category', '药品'],
+  ['supply_category', '日用品'],
+  ['supply_category', '其他'],
   // 统一阶段模板（通用兜底）
   ['stage_tpl', '接收', 5],
   ['stage_tpl', '进行中', 30],

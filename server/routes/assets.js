@@ -212,7 +212,7 @@ const routes = async (app) => {
       records: withAsset(db, db.prepare(`SELECT * FROM service_records WHERE asset_type='PROPERTY' AND asset_id=? ORDER BY date DESC, id DESC`).all(id)),
       warranties: db.prepare(`SELECT * FROM warranties WHERE asset_type='PROPERTY' AND asset_id=? ORDER BY expiration_date IS NULL, expiration_date`).all(id),
       maintenance: db.prepare(`SELECT * FROM maintenance_schedules WHERE asset_type='PROPERTY' AND asset_id=? ORDER BY is_active DESC, next_due_date IS NULL, next_due_date`).all(id),
-      supplies: db.prepare(`SELECT * FROM supplies WHERE property_id=? ORDER BY expire_date, id`).all(id),
+      supplies: db.prepare(`SELECT * FROM supplies WHERE property_id=? ORDER BY expire_date IS NULL, expire_date, id`).all(id),
       attachments: attachmentRows(db, `asset_type='PROPERTY' AND asset_id=?`, [id]),
     };
   });
@@ -819,7 +819,8 @@ const routes = async (app) => {
     return db.prepare(
       `SELECT s.*, p.name AS property_name FROM supplies s
         LEFT JOIN properties p ON p.id=s.property_id
-        ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY s.expire_date, s.id`
+        ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+        ORDER BY s.expire_date IS NULL, s.expire_date, s.id`
     ).all(...args);
   });
 
@@ -829,10 +830,11 @@ const routes = async (app) => {
     const name = str(b.name);
     const exp = cleanDate(b.expire_date);
     if (!name) return bad(reply, '名称不能为空');
-    if (!exp) return bad(reply, '到期日期无效');
+    // 到期日可以不填（= 不设保质期）；填了但格式不对才报错
+    if (String(b.expire_date || '').trim() && !exp) return bad(reply, '到期日期无效');
     const r = db.prepare(
-      `INSERT INTO supplies(name,category,quantity,expire_date,location,property_id,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`
-    ).run(name, normSupplyCategory(b.category), str(b.quantity), exp, str(b.location), int(b.property_id),
+      `INSERT INTO supplies(name,category,quantity,unit,expire_date,location,property_id,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`
+    ).run(name, normSupplyCategory(b.category), str(b.quantity, 20), str(b.unit, 10), exp || null, str(b.location), int(b.property_id),
       str(b.notes, 1000), d.nowStr(), d.nowStr());
     return { id: Number(r.lastInsertRowid) };
   });
@@ -845,12 +847,32 @@ const routes = async (app) => {
     const name = str(b.name);
     const exp = cleanDate(b.expire_date);
     if (!name) return bad(reply, '名称不能为空');
-    if (!exp) return bad(reply, '到期日期无效');
+    if (String(b.expire_date || '').trim() && !exp) return bad(reply, '到期日期无效');
     db.prepare(
-      `UPDATE supplies SET name=?,category=?,quantity=?,expire_date=?,location=?,property_id=?,notes=?,updated_at=? WHERE id=?`
-    ).run(name, normSupplyCategory(b.category), str(b.quantity), exp, str(b.location), int(b.property_id),
+      `UPDATE supplies SET name=?,category=?,quantity=?,unit=?,expire_date=?,location=?,property_id=?,notes=?,updated_at=? WHERE id=?`
+    ).run(name, normSupplyCategory(b.category), str(b.quantity, 20), str(b.unit, 10), exp || null, str(b.location), int(b.property_id),
       str(b.notes, 1000), d.nowStr(), id);
     return { ok: true };
+  });
+
+  // 卡片上的快捷加减：只改数量，单位不动
+  // quantity 存数字（可能带小数），按数字增减；旧数据里混写的文字也能解析出第一段数字
+  app.patch('/api/home/supplies/:id/quantity', async (req, reply) => {
+    const db = app.db;
+    const id = Number(req.params.id);
+    const row = db.prepare(`SELECT * FROM supplies WHERE id=?`).get(id);
+    if (!row) return bad(reply, '用品不存在', 404);
+    const delta = Number((req.body || {}).delta);
+    if (!Number.isInteger(delta) || delta === 0) return bad(reply, '增减值无效');
+
+    const m = String(row.quantity || '').match(/(\d+(?:\.\d+)?)/);
+    if (!m) return bad(reply, '这个用品的数量不是数字，无法快捷加减');
+    const next = Number(m[1]) + delta;
+    if (next < 0) return bad(reply, '数量不能小于 0');
+
+    const quantity = String(next);
+    db.prepare(`UPDATE supplies SET quantity=?, updated_at=? WHERE id=?`).run(quantity, d.nowStr(), id);
+    return { quantity, unit: row.unit || '' };
   });
 
   app.delete('/api/home/supplies/:id', async (req, reply) => {
@@ -943,8 +965,9 @@ function normEquipCategory(v) {
 }
 
 function normSupplyCategory(v) {
-  const s = String(v || '').trim();
-  return SUPPLY_CATEGORIES.includes(s) ? s : '其他';
+  // 分类走字典 supply_category，可自定义：非空就保留，不再强制白名单
+  const s = String(v || '').trim().slice(0, 20);
+  return s || '其他';
 }
 
 /** 车辆里程只增不减，避免旧记录把当前里程改小 */

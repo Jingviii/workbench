@@ -857,9 +857,10 @@ CREATE INDEX IF NOT EXISTS idx_home_att_room ON home_attachments(room_id);
 CREATE TABLE IF NOT EXISTS supplies (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   name        TEXT NOT NULL,
-  category    TEXT NOT NULL DEFAULT '食品',  -- 食品/药品/日用品/其他
-  quantity    TEXT,
-  expire_date TEXT NOT NULL,
+  category    TEXT NOT NULL DEFAULT '食品',  -- 分类走字典 supply_category，可自定义
+  quantity    TEXT,                        -- 数量（存数字，单位单独存 unit）
+  unit        TEXT,                        -- 单位：瓶/盒/袋…可自定义
+  expire_date TEXT,                        -- 可空：不设保质期
   location    TEXT,
   property_id INTEGER,                     -- 归属房屋，空表示只在全部用品里汇总
   notes       TEXT,

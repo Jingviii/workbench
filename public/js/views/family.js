@@ -10,6 +10,7 @@ import { icon } from '../icons.js';
 import { toast } from '../components/toast.js';
 import { openModal, confirmDialog } from '../components/modal.js';
 import { toPicker } from '../components/datepicker.js';
+import { ensureDicts, values } from '../dicts.js';
 import { today, diffDays } from '../util/date.js';
 
 const TYPES = {
@@ -20,7 +21,10 @@ const TYPES = {
 const PROPERTY_TYPES = { HOUSE: '住宅', CONDO: '公寓', TOWNHOUSE: '联排', LOT: '地块', OTHER: '其他' };
 const EQ_CATS = { APPLIANCE: '家电', HVAC: '暖通', WATER: '水暖', ELECTRONICS: '电子', TOOL: '工具', OUTDOOR: '户外', SECURITY: '安防', OTHER: '其他' };
 const REC_CATS = { ROUTINE: '保养', REPAIR: '维修', UPGRADE: '升级', INSPECTION: '检查', PARTS: '配件', OTHER: '其他' };
-const SUP_CATS = ['食品', '药品', '日用品', '其他'];
+const SUP_CATS = ['食品', '药品', '日用品', '其他'];   // 字典为空时的兜底
+const supplyCats = () => values('supply_category').length ? values('supply_category') : SUP_CATS;
+// 常用单位：datalist 里可点选，也能直接手填
+const SUP_UNITS = ['瓶', '盒', '袋', '包', '个', '卷', '罐', '桶', '箱', '提', '条', '块', '片', '支', '双', '公斤', '斤', '升', '毫升'];
 // 「项目」输入示例按资产类型给，别拿车辆保养的词套房屋
 const TITLE_PH = {
   PROPERTY: '如 空调清洗 / 管道疏通',
@@ -208,6 +212,8 @@ async function onClick(e) {
       case 'add-supply': await supplyForm(null, btn.dataset.propertyId); break;
       case 'edit-supply': await supplyForm(findAsset('supplies', id) || (S.data.rows || []).find((r) => r.id === id)); break;
       case 'del-supply': await delRow('supplies', id, '用品'); break;
+      case 'qty-inc': await quickQty(id, 1); break;
+      case 'qty-dec': await quickQty(id, -1); break;
       case 'add-provider': await providerForm(null); break;
       case 'edit-provider': await providerForm(S.data.rows.find((r) => r.id === id)); break;
       case 'del-provider': await delRow('providers', id, '家政服务'); break;
@@ -222,6 +228,13 @@ async function onClick(e) {
 
 function findInDetail(key, id) {
   return (S.data.detail && (S.data.detail[key] || []).find((r) => r.id === id)) || null;
+}
+
+/** 全部用品卡片上的快捷加减：只调数量接口，成功后原地刷新 */
+async function quickQty(id, delta) {
+  const r = await api(`/api/home/supplies/${id}/quantity`, { method: 'PATCH', body: { delta } });
+  toast(`数量已改为 ${r.quantity}`);
+  await window.__zj.reloadAndRefresh();
 }
 
 /** 详情里的资产可能是数组（房屋详情带设备列表），也可能是单个对象（设备详情） */
@@ -323,10 +336,9 @@ function propertyListHtml() {
   const cards = rows.map((p) => `
     <a class="fam-card" href="#/family/properties/${p.id}">
       <div class="fam-card-top">
-        <span class="fam-card-ic" style="background:var(--primary-soft);color:var(--primary)">${icon('home', { size: 20 })}</span>
+        <div class="fam-card-name">${esc(p.name)}</div>
         <span class="badge gray">${esc(PROPERTY_TYPES[p.type] || p.type || '房屋')}</span>
       </div>
-      <div class="fam-card-name">${esc(p.name)}</div>
       <div class="fam-card-meta">
         ${p.address ? esc(p.address) : '未填地址'}<br>
         ${p.area_sqm ? esc(p.area_sqm) + ' ㎡ · ' : ''}${p.rooms_count} 个房间 · ${p.equipment_count} 台设备
@@ -455,10 +467,9 @@ function vehicleListHtml() {
   const cards = rows.map((v) => `
     <a class="fam-card" href="#/family/vehicles/${v.id}">
       <div class="fam-card-top">
-        <span class="fam-card-ic" style="background:var(--green-bg);color:var(--green)">${icon('car', { size: 20 })}</span>
+        <div class="fam-card-name">${esc(v.name)}</div>
         <span class="badge gray">${esc([v.make, v.model].filter(Boolean).join(' ') || '车辆')}</span>
       </div>
-      <div class="fam-card-name">${esc(v.name)}</div>
       <div class="fam-card-meta">${v.year ? esc(v.year) + ' 年 · ' : ''}${mileageText(v.current_mileage)}${v.color ? '<br>' + esc(v.color) : ''}</div>
       <div class="fam-card-price">${money(v.purchase_price_cents)}</div>
     </a>`).join('') || empty('还没有车辆，点右上角新增');
@@ -529,10 +540,9 @@ function equipmentListHtml() {
   const cards = rows.map((x) => `
     <a class="fam-card" href="#/family/equipment/${x.id}">
       <div class="fam-card-top">
-        <span class="fam-card-ic" style="background:var(--orange-bg);color:var(--orange)">${icon('tools', { size: 20 })}</span>
+        <div class="fam-card-name">${esc(x.name)}</div>
         <span class="badge gray">${esc(EQ_CATS[x.category] || x.category)}</span>
       </div>
-      <div class="fam-card-name">${esc(x.name)}</div>
       <div class="fam-card-meta">${[x.manufacturer, x.model_number].filter(Boolean).map(esc).join(' ') || '—'}
         ${x.property_name ? '<br>' + esc(x.property_name) + (x.room_name ? ' · ' + esc(x.room_name) : '') : ''}</div>
       <div class="fam-card-price">${money(x.purchase_price_cents)}</div>
@@ -780,21 +790,32 @@ function spendHtml() {
 // ---------- 用品 ----------
 
 function supplyCardsHtml(rows, showProperty = true) {
-  return rows.map((s) => `
+  return rows.map((s) => {
+    // 数量与单位分开存；能解析出数字的才显示快捷加减
+    const qtyText = `${s.quantity || ''}${s.unit || ''}`;
+    const hasQty = /\d/.test(String(s.quantity || ''));
+    const qtyRow = hasQty
+      ? `<div class="sup-qty">
+          <button class="icon-btn" data-act="qty-dec" data-id="${s.id}" title="数量减 1">${icon('minus', { size: 14, stroke: 2 })}</button>
+          <span class="sup-qty-val">${esc(qtyText)}</span>
+          <button class="icon-btn" data-act="qty-inc" data-id="${s.id}" title="数量加 1">${icon('plus', { size: 14, stroke: 2 })}</button>
+        </div>`
+      : (qtyText.trim() ? `<div class="sup-qty"><span class="sup-qty-val">${esc(qtyText)}</span></div>` : '');
+    return `
     <div class="fam-card" style="cursor:pointer" data-act="edit-supply" data-id="${s.id}">
       <div class="fam-card-top">
-        <span class="fam-card-ic" style="background:var(--orange-bg);color:var(--orange)">${icon('food', { size: 20 })}</span>
+        <div class="fam-card-name">${esc(s.name)}</div>
         <span class="btn-cluster">
           <span class="badge gray">${esc(s.category || '其他')}</span>
           <button class="icon-btn icon-del" data-act="del-supply" data-id="${s.id}" title="删除">${icon('trash', { size: 15 })}</button>
         </span>
       </div>
-      <div class="fam-card-name">${esc(s.name)}</div>
-      <div class="fam-card-meta">${[s.quantity ? '数量 ' + s.quantity : '', s.location].filter(Boolean).map(esc).join(' · ') || '未填存放信息'}
-        ${showProperty && s.property_name ? '<br>' + esc(s.property_name) : ''}
-        <br>到期 ${esc(s.expire_date || '—')}</div>
-      <div class="fam-card-price">${relDate(s.expire_date)}</div>
-    </div>`).join('') || empty('还没有用品，点右上角新增');
+      <div class="fam-card-meta">${[s.location].filter(Boolean).map(esc).join(' · ') || '未填存放位置'}
+        ${showProperty && s.property_name ? '<br>' + esc(s.property_name) : ''}</div>
+      ${qtyRow}
+      <div class="fam-card-price">${s.expire_date ? esc(s.expire_date) + ' · ' + relDate(s.expire_date) : '<span class="fam-inf" title="不设保质期">∞</span>'}</div>
+    </div>`;
+  }).join('') || empty('还没有用品，点右上角新增');
 }
 
 function supplyTableHtml(rows) {
@@ -804,10 +825,10 @@ function supplyTableHtml(rows) {
     <tbody>${rows.map((s) => `<tr>
       <td>${esc(s.name)}${s.notes ? `<div class="fam-row-meta">${esc(s.notes)}</div>` : ''}</td>
       <td><span class="badge gray">${esc(s.category || '其他')}</span></td>
-      <td class="num">${esc(s.quantity || '—')}</td>
+      <td class="num">${esc(`${s.quantity || ''}${s.unit || ''}`) || '—'}</td>
       <td>${esc(s.location || '—')}</td>
       <td class="nw">${esc(s.expire_date || '—')}</td>
-      <td>${relDate(s.expire_date)}</td>
+      <td>${s.expire_date ? relDate(s.expire_date) : '<span class="fam-inf" title="不设保质期">∞</span>'}</td>
       <td class="nw"><span class="table-actions">
         <button class="icon-btn" data-act="edit-supply" data-id="${s.id}" title="编辑">${icon('edit', { size: 15 })}</button>
         <button class="icon-btn icon-del" data-act="del-supply" data-id="${s.id}" title="删除">${icon('trash', { size: 15 })}</button>
@@ -839,7 +860,7 @@ function expiryHtml() {
         <td>${esc(s.name)}${s.notes ? `<div class="fam-row-meta">${esc(s.notes)}</div>` : ''}</td>
         <td><span class="badge gray">${esc(s.category || '其他')}</span></td>
         <td class="nw">${esc(s.expire_date || '—')}</td>
-        <td class="nw"><span class="badge ${level}">${n === null ? '未填' : n < 0 ? `超期 ${-n} 天` : n === 0 ? '今天到期' : `还剩 ${n} 天`}</span></td>
+        <td class="nw"><span class="badge ${level}">${n === null ? '不设保质期' : n < 0 ? `超期 ${-n} 天` : n === 0 ? '今天到期' : `还剩 ${n} 天`}</span></td>
         <td>${esc(s.location || '—')}</td>
         <td class="nw">
           <button class="icon-btn" data-act="edit-supply" data-id="${s.id}" title="编辑">${icon('edit', { size: 15 })}</button>
@@ -865,13 +886,12 @@ function providersHtml() {
   const cards = rows.map((p) => `
     <div class="fam-card" style="cursor:default">
       <div class="fam-card-top">
-        <span class="fam-card-ic" style="background:var(--primary-soft);color:var(--primary)">${icon('users', { size: 20 })}</span>
+        <div class="fam-card-name">${esc(p.name)}</div>
         <span class="btn-cluster">
           <button class="icon-btn" data-act="edit-provider" data-id="${p.id}" title="编辑">${icon('edit', { size: 15 })}</button>
           <button class="icon-btn icon-del" data-act="del-provider" data-id="${p.id}" title="删除">${icon('trash', { size: 15 })}</button>
         </span>
       </div>
-      <div class="fam-card-name">${esc(p.name)}</div>
       <div class="fam-card-meta">${esc([p.specialty, p.practice].filter(Boolean).join(' · ') || '—')}
         ${p.phone ? '<br>' + esc(p.phone) : ''}${p.address ? '<br>' + esc(p.address) : ''}</div>
     </div>`).join('') || empty('还没有家政服务记录');
@@ -1323,34 +1343,79 @@ async function completeForm(id) {
 async function supplyForm(s, presetPropertyId) {
   let props = [];
   try { props = await api('/api/home/properties'); } catch { props = []; }
+  // 分类走字典 supply_category；强制取最新，保证「字典里刚加的分类」立刻能选
+  try { await ensureDicts(true); } catch { /* 字典拉取失败就用兜底 */ }
+  const cats = supplyCats();
+  const curCat = (s && s.category) || cats[0] || '食品';
+  const catList = cats.includes(curCat) ? cats : cats.concat([curCat]);
   // 只有一处房屋时默认挂到它；多处房屋默认"不指定"，只进全部汇总
   const pid = s?.property_id || presetPropertyId || (props.length === 1 ? props[0].id : null);
+
+  const catSelectHtml = () => `<select class="input" name="category" id="supCat">${catList.map((x) => `<option value="${esc(x)}"${x === curCat ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>
+    <button type="button" class="btn btn-sm" id="addSupCat" style="flex:none">＋ 新分类</button>`;
+
   openModal({
     title: s ? '编辑用品' : '新增用品',
     width: '560px',
     body: `<div class="form-grid">
       <div class="form-row"><label>名称<span class="req">*</span></label><input class="input" name="name" value="${esc(s?.name || '')}"></div>
-      <div class="form-row"><label>分类</label><select class="input" name="category">${opts(Object.fromEntries(SUP_CATS.map((x) => [x, x])), s?.category || '食品')}</select></div>
-      <div class="form-row"><label>数量</label><input class="input" name="quantity" value="${esc(s?.quantity || '')}" placeholder="如 2 瓶"></div>
-      <div class="form-row"><label>到期日期<span class="req">*</span></label>${dateInput('expire_date', s?.expire_date)}</div>
+      <div class="form-row"><label>分类</label>
+        <div id="catBox" style="display:flex;gap:8px;align-items:center;width:100%">${catSelectHtml()}</div>
+      </div>
+      <div class="form-row"><label>数量</label><input class="input" name="quantity" value="${esc(s?.quantity || '')}" placeholder="如 2" inputmode="decimal"></div>
+      <div class="form-row"><label>单位</label><input class="input" name="unit" value="${esc(s?.unit || '')}" list="supUnits" placeholder="选或直接填，如 瓶"></div>
+      <div class="form-row"><label>到期日期</label>${dateInput('expire_date', s?.expire_date)}</div>
       <div class="form-row"><label>存放位置</label><input class="input" name="location" value="${esc(s?.location || '')}" placeholder="如 厨房吊柜"></div>
       <div class="form-row"><label>所属房屋</label><select class="input" name="property_id">
         <option value="">不指定（只进全部汇总）</option>
         ${props.map((p) => `<option value="${p.id}"${Number(pid) === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}
       </select></div>
     </div>
+    <datalist id="supUnits">${SUP_UNITS.map((u) => `<option value="${u}">`).join('')}</datalist>
+    <div class="fam-hint" style="margin-top:10px">到期日期留空 = 不设保质期，不参与临期提醒；卡片上的 ± 只改数量，单位不动。</div>
     <div class="form-row"><label>备注</label><textarea class="input" name="notes" rows="2">${esc(s?.notes || '')}</textarea></div>`,
-    onMount: bindDates,
+    onMount: (el) => {
+      bindDates(el);
+      const box = el.querySelector('#catBox');
+      // 点「＋ 新分类」直接把下拉框换成填写框，不出现两个分类输入
+      const bindCatBox = () => {
+        const addBtn = box.querySelector('#addSupCat');
+        if (!addBtn) return;
+        addBtn.addEventListener('click', () => {
+          box.innerHTML = `<input class="input" id="newCatName" maxlength="20" placeholder="输入新分类，如 饮料" style="flex:1">
+            <button type="button" class="btn btn-sm" id="cancelCat" style="flex:none">取消</button>`;
+          const inp = box.querySelector('#newCatName');
+          inp.focus();
+          box.querySelector('#cancelCat').addEventListener('click', () => {
+            box.innerHTML = catSelectHtml();
+            bindCatBox();
+          });
+        });
+      };
+      bindCatBox();
+    },
     footer: submitFooter('保存', async (close) => {
       const el = document.querySelector('.modal-body');
       const propId = val(el, 'property_id');
+      // 新分类框有内容就当作本条分类，同时写入字典方便下次选择
+      const newCatEl = el.querySelector('#newCatName');
+      const newCat = newCatEl ? newCatEl.value.trim() : '';
+      let category = val(el, 'category');
+      if (newCat) {
+        category = newCat;
+        try {
+          await api('/api/settings/dict', { method: 'POST', body: { category: 'supply_category', value: newCat } });
+          await ensureDicts(true);
+        } catch { /* 已存在或写失败：仍用这条新分类保存，不阻塞 */ }
+      }
       const body = {
-        name: val(el, 'name'), category: val(el, 'category'), quantity: val(el, 'quantity'),
+        name: val(el, 'name'), category, quantity: val(el, 'quantity'), unit: val(el, 'unit'),
         expire_date: val(el, 'expire_date'), location: val(el, 'location'),
         property_id: propId ? Number(propId) : null, notes: val(el, 'notes'),
       };
       if (!body.name) return toast('名称不能为空');
-      if (!body.expire_date) return toast('到期日期无效');
+      if (body.quantity && !/^\d+(\.\d+)?$/.test(body.quantity)) return toast('数量请填数字，单位单独填');
+      if (body.expire_date && !/^\d{4}-\d{2}-\d{2}$/.test(body.expire_date)) return toast('到期日期格式不正确');
       if (s) await api(`/api/home/supplies/${s.id}`, { method: 'PUT', body });
       else await api('/api/home/supplies', { method: 'POST', body });
       close();

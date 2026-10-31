@@ -17,6 +17,7 @@ const P = {
   logout: 'M15 12H4m0 0 3.5-3.5M4 12l3.5 3.5M10 4h8a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-8',
   menu: 'M4 7h16M4 12h16M4 17h16',
   plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
   search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
   check: 'M5 13l4 4L19 7',
   close: 'M6 6l12 12M18 6L6 18',

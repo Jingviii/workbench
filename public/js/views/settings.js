@@ -293,6 +293,11 @@ const DICT_CATS = [
   ['corr_channel',   '往来渠道',       '往来记录的渠道下拉'],
 ];
 
+// 家庭区字典：只放家居模块用到的分类，避免和工作区混在一起
+const HOME_DICT_CATS = [
+  ['supply_category', '用品分类', '家居用品的分类下拉（食品/药品/日用品…可自定义增减）'],
+];
+
 const LIFE_COLORS = [
   ['red', '#D6336C'], ['orange', '#D97706'], ['green', '#6B8E23'],
   ['purple', '#8B5CF6'], ['blue', '#3B6EF5'], ['gray', '#8B6F4E'],
@@ -339,14 +344,9 @@ function renderLifeCatCard() {
   `;
 }
 
-function renderDict(el) {
-  el.innerHTML = `
-    <div class="section-title">
-      <h2>工作区字典</h2>
-      <span class="subtitle">在这里增删、排序的值会立即同步到所有下拉框、筛选项、导入模板</span>
-    </div>
-    <div class="dict-cats">
-      ${DICT_CATS.map(([cat, label, hint]) => {
+function dictCardsHtml(cats) {
+  return `<div class="dict-cats">
+      ${cats.map(([cat, label, hint]) => {
         const list = (state.dicts[cat] || []);
         const rows = list.map((x, i, arr) => `
           <div class="dict-row" draggable="true" data-cat="${cat}" data-id="${x.id}">
@@ -392,7 +392,22 @@ function renderDict(el) {
           </section>
         `;
       }).join('')}
+    </div>`;
+}
+
+function renderDict(el) {
+  el.innerHTML = `
+    <div class="section-title">
+      <h2>工作区字典</h2>
+      <span class="subtitle">在这里增删、排序的值会立即同步到所有下拉框、筛选项、导入模板</span>
     </div>
+    ${dictCardsHtml(DICT_CATS)}
+
+    <div class="section-title" style="margin-top:24px">
+      <h2>家庭区字典</h2>
+      <span class="subtitle">家居模块用到的分类，与「设置 → 模块」里的家庭模块配套</span>
+    </div>
+    ${dictCardsHtml(HOME_DICT_CATS)}
 
     <div class="section-title" style="margin-top:24px">
       <h2>生活区字典</h2>

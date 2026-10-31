@@ -1952,8 +1952,17 @@ html[data-mode="dark"] .datepicker-pop .dp-cell.dp-selected { color: #fff; }
 .fam-card-ic { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex: none; }
 .fam-card-ic svg { width: 20px; height: 20px; }
 .fam-card-name { font-size: 15px; font-weight: 700; line-height: 1.4; word-break: break-word; }
-.fam-card-meta { font-size: 12px; color: var(--text-3); line-height: 1.6; }
+/* 卡片顶部一行：名称占左侧、徽标/操作占右侧（图标已移除，名称挪到顶部） */
+.fam-card-top .fam-card-name { flex: 1; min-width: 0; }
+.fam-card-meta { font-size: 12px; color: var(--text-3); line-height: 1.6; min-height: 38px; }
 .fam-card-price { font-size: 13.5px; font-weight: 700; color: var(--primary-dark); margin-top: auto; font-variant-numeric: tabular-nums; }
+/* 用品卡片上的快捷加减：只改数字，单位不动 */
+.sup-qty { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.sup-qty .icon-btn { width: 28px; height: 28px; border-radius: 8px; flex: none; }
+.sup-qty .icon-btn svg { width: 14px; height: 14px; }
+.sup-qty-val { font-size: 13px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+/* 不设保质期：底部用无限符号，只出现一次 */
+.fam-inf { font-size: 17px; line-height: 1; color: var(--text-3); }
 
 .fam-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; align-items: stretch; }
 /* 仪表盘各块之间的纵向间距统一由 flex gap 控制（12px），
