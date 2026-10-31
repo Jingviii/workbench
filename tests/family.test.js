@@ -198,7 +198,9 @@ test('v35 迁移：旧资产/记录/提醒/票据/日程正确映射到新表', 
   assert.strictEqual(supplies.length, 1);
   assert.strictEqual(supplies[0].name, '纯牛奶');
   assert.strictEqual(supplies[0].category, '食品');
-  assert.strictEqual(supplies[0].quantity, '2 盒');
+  // v39：旧「2 盒」自动拆成数量 + 单位
+  assert.strictEqual(supplies[0].quantity, '2');
+  assert.strictEqual(supplies[0].unit, '盒');
   assert.strictEqual(supplies[0].expire_date, soon);
 
   // 记录：类别映射
@@ -749,31 +751,52 @@ test('附件：multipart 上传到房屋、列表、raw 预览/下载、删除�
 });
 
 // ---------- 用品 / 保质期 ----------
-test('用品：必填与合法日期、增删改查、30 天过滤、非法分类归「其他」', async () => {
+test('用品：到期日可空（不设保质期）、自定义分类保留、卡片快捷加减数量', async () => {
   const { app, cookie } = await setup();
   const soon = d.addDays(d.today(), 10);
   const far = d.addDays(d.today(), 200);
 
   assert.strictEqual((await req(app, cookie, 'POST', '/api/home/supplies', { name: '', expire_date: soon })).statusCode, 400);
   assert.strictEqual((await req(app, cookie, 'POST', '/api/home/supplies', { name: '牛奶', expire_date: '2026-02-30' })).statusCode, 400);
-  assert.strictEqual((await req(app, cookie, 'POST', '/api/home/supplies', { name: '牛奶' })).statusCode, 400);
+
+  // 不填到期日 = 不设保质期，正常保存
+  const noExpId = await mk(app, cookie, '/api/home/supplies', { name: '保险膜', category: '厨房耗材', quantity: '2', unit: '卷' });
+  const noExp = app.db.prepare(`SELECT * FROM supplies WHERE id=?`).get(noExpId);
+  assert.strictEqual(noExp.expire_date, null, '到期日留空应存 NULL');
+  assert.strictEqual(noExp.category, '厨房耗材', '自定义分类不应被强制改成「其他」');
+  assert.strictEqual(noExp.quantity, '2');
+  assert.strictEqual(noExp.unit, '卷');
 
   const milkId = await mk(app, cookie, '/api/home/supplies', {
-    name: '牛奶', category: '食品', quantity: '2 盒', expire_date: soon, location: '冰箱',
+    name: '牛奶', category: '食品', quantity: '2', unit: '盒', expire_date: soon, location: '冰箱',
   });
   await mk(app, cookie, '/api/home/supplies', { name: '洗衣液', category: '日用品', expire_date: far });
   const oddId = await mk(app, cookie, '/api/home/supplies', { name: '电池', category: '奇怪分类', expire_date: far });
 
   const all = await okJson(app, cookie, 'GET', '/api/home/supplies');
-  assert.strictEqual(all.length, 3);
+  assert.strictEqual(all.length, 4);
   assert.strictEqual(all[0].name, '牛奶', '按到期日升序');
-  assert.strictEqual(app.db.prepare(`SELECT category FROM supplies WHERE id=?`).get(oddId).category, '其他');
+  assert.strictEqual(all[all.length - 1].id, noExpId, '没有到期日的排最后');
+  assert.strictEqual(app.db.prepare(`SELECT category FROM supplies WHERE id=?`).get(oddId).category, '奇怪分类');
 
   const near = await okJson(app, cookie, 'GET', '/api/home/supplies?days=30');
-  assert.strictEqual(near.length, 1);
+  assert.strictEqual(near.length, 1, '不设保质期的不进临期统计');
   assert.strictEqual(near[0].id, milkId);
   assert.strictEqual((await okJson(app, cookie, 'GET', '/api/home/supplies?q=洗衣')).length, 1);
   assert.strictEqual((await okJson(app, cookie, 'GET', '/api/home/supplies?category=食品')).length, 1);
+
+  // 卡片快捷加减：只改数量、单位不动
+  const inc = await req(app, cookie, 'PATCH', `/api/home/supplies/${milkId}/quantity`, { delta: 1 });
+  assert.strictEqual(inc.statusCode, 200);
+  assert.deepStrictEqual(JSON.parse(inc.body), { quantity: '3', unit: '盒' });
+  const dec = await req(app, cookie, 'PATCH', `/api/home/supplies/${milkId}/quantity`, { delta: -3 });
+  assert.strictEqual(JSON.parse(dec.body).quantity, '0');
+  assert.strictEqual(JSON.parse(dec.body).unit, '盒', '加减不应改动单位');
+  const neg = await req(app, cookie, 'PATCH', `/api/home/supplies/${milkId}/quantity`, { delta: -1 });
+  assert.strictEqual(neg.statusCode, 400, '数量不能减到负数');
+  const noNumId = await mk(app, cookie, '/api/home/supplies', { name: '散装米', quantity: '若干' });
+  assert.strictEqual((await req(app, cookie, 'PATCH', `/api/home/supplies/${noNumId}/quantity`, { delta: 1 })).statusCode, 400);
+  await okJson(app, cookie, 'DELETE', `/api/home/supplies/${noNumId}`);
 
   // 用品归属房屋：房屋详情能看到本房屋用品，一级列表按 property_id 过滤，置空后回到汇总
   const pid = await mk(app, cookie, '/api/home/properties', { name: '主屋' });
@@ -787,16 +810,18 @@ test('用品：必填与合法日期、增删改查、30 天过滤、非法分�
   assert.strictEqual((await okJson(app, cookie, 'GET', `/api/home/supplies?property_id=${pid}`)).length, 0);
   await okJson(app, cookie, 'DELETE', `/api/home/supplies/${scopedId}`);
 
+  // 编辑时把到期日清空 = 改为不设保质期
   await okJson(app, cookie, 'PUT', `/api/home/supplies/${milkId}`, {
-    name: '纯牛奶', category: '食品', quantity: '1 盒', expire_date: d.addDays(d.today(), 3),
+    name: '纯牛奶', category: '食品', quantity: '1', unit: '盒', expire_date: '',
   });
   const upd = await okJson(app, cookie, 'GET', '/api/home/supplies?q=纯牛奶');
   assert.strictEqual(upd.length, 1);
-  assert.strictEqual(upd[0].quantity, '1 盒');
-  assert.strictEqual(upd[0].expire_date, d.addDays(d.today(), 3));
+  assert.strictEqual(upd[0].quantity, '1');
+  assert.strictEqual(upd[0].unit, '盒');
+  assert.strictEqual(upd[0].expire_date, null);
 
   await okJson(app, cookie, 'DELETE', `/api/home/supplies/${milkId}`);
-  assert.strictEqual((await okJson(app, cookie, 'GET', '/api/home/supplies')).length, 2);
+  assert.strictEqual((await okJson(app, cookie, 'GET', '/api/home/supplies')).length, 3);
   assert.strictEqual((await req(app, cookie, 'DELETE', `/api/home/supplies/${milkId}`)).statusCode, 404);
 });
 
