@@ -62,6 +62,29 @@ ZJ_DATA_DIR=./data PORT=8765 node server/index.js
 # 浏览器打开 http://localhost:8765，首次访问设置密码
 ```
 
+## 发版规范（版本号必须三处同步）
+
+改完代码要发版时，**三处一起改**。只改一处会出现「界面显示旧版本」或「更新记录里没有这一版」的情况：
+
+| 位置 | 作用 | 改什么 |
+|---|---|---|
+| `package.json` | 程序版本，`/api/health` 与界面版本号都读它 | `"version": "5.8.x"` |
+| `server/routes/health.js` 里的 `CHANGELOG` | 点版本号弹出的更新历史 | 顶部加一条 `{ version: '5.8.x', changes: [...] }` |
+| `CHANGES.md` | 给人看的变更说明 | 顶部加一节 `## 日期 · 标题` |
+
+顺带的规矩：
+
+- **只增不改**：新版本写在最前面，旧条目一条都不动；
+- **镜像 tag 跟版本走**：`workbench:<版本>` 与 `workbench:latest` 两个都推；
+- **`latest` 只在验证通过后再打** —— 别人拉 `latest` 拿到的必须是能跑的版本；
+- 敏感字段密钥 `data/secret.key` 绝不入库（`.gitignore` 里已有）。
+
+发版前跑这条自检，两处对不上就别打 tag：
+
+```bash
+node -e "const p=require('./package.json');const fs=require('fs');const s=fs.readFileSync('server/routes/health.js','utf8');const ok=s.includes(\"version: '\"+p.version+\"'\");console.log('package.json =', p.version, '| CHANGELOG 有这条:', ok);process.exit(ok?0:1)"
+```
+
 ## 构建与部署
 
 ### 本地构建镜像并推送到 GHCR
