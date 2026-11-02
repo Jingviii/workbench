@@ -131,6 +131,11 @@ async function createBackup(db, { label = 'backup', destDir, keep } = {}) {
     if (fs.existsSync(brandIcon)) {
       archive.file(brandIcon, { name: 'brand-icon.png' });
     }
+    // 敏感字段加密密钥：不随包走，恢复出来的库解不开口令字段
+    const secretKey = require('./secretBox.js').keyPath();
+    if (fs.existsSync(secretKey)) {
+      archive.file(secretKey, { name: 'secret.key' });
+    }
     // 附件全量（含第二个卷 /files，不会漏，AC-7.11）
     if (fs.existsSync(root)) {
       archive.directory(root, 'files');
@@ -229,6 +234,19 @@ async function restoreFromFile(db, zipFile, { targetRoot } = {}) {
   if (!fs.existsSync(srcDb)) {
     cleanup(tmpDir);
     throw new Error('备份中缺少数据库文件');
+  }
+
+  // 密钥随包恢复：先给旧密钥留个 .bak，再覆盖，最后让 secretBox 重读
+  const srcKey = path.join(extDir, 'secret.key');
+  if (fs.existsSync(srcKey)) {
+    const secretBox = require('./secretBox.js');
+    const dstKey = secretBox.keyPath();
+    if (fs.existsSync(dstKey)) {
+      fs.copyFileSync(dstKey, dstKey + '.bak-' + Date.now());
+    }
+    fs.copyFileSync(srcKey, dstKey);
+    try { fs.chmodSync(dstKey, 0o600); } catch { /* ignore */ }
+    secretBox.resetKey();
   }
 
   // 恢复前自动保护（AC-7.8）

@@ -36,3 +36,6 @@ preview*.html
 
 # 系统文件
 *.exe
+
+# 敏感字段加密密钥（绝不入库）
+secret.key

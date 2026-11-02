@@ -29,6 +29,25 @@ function checkpoint() {
   } catch { /* ignore */ }
 }
 
+/** 口令字段落地加密（幂等）：历史明文行转成 enc:v1:… ；失败只告警不阻断启动 */
+function encryptLegacySecrets(db) {
+  try {
+    const secretBox = require('../lib/secretBox.js');
+    const rows = db.prepare(
+      `SELECT id, accounts FROM passwords WHERE accounts IS NOT NULL AND accounts NOT LIKE 'enc:v1:%'`
+    ).all();
+    if (!rows.length) return;
+    const upd = db.prepare('UPDATE passwords SET accounts=? WHERE id=?');
+    const tx = db.transaction((list) => {
+      for (const r of list) upd.run(secretBox.encrypt(r.accounts), r.id);
+    });
+    tx(rows);
+    console.log(`[迁移] 口令字段已加密 ${rows.length} 条`);
+  } catch (e) {
+    console.warn('[迁移] 口令字段加密失败（不影响启动）：', e.message);
+  }
+}
+
 function open() {
   if (db) return db;
   if (!fs.existsSync(config.dataDir())) fs.mkdirSync(config.dataDir(), { recursive: true });
@@ -37,6 +56,7 @@ function open() {
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
   migrate(db);
+  encryptLegacySecrets(db);
   // 每 2 小时 checkpoint 一次，避免 WAL 堆积（被动 checkpoint 在并发读取时会跳过）
   checkpointTimer = setInterval(checkpoint, 2 * 60 * 60 * 1000);
   checkpointTimer.unref();

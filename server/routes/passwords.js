@@ -4,10 +4,20 @@
 // - passwords  密码条目（同名可多账号，accounts 存 JSON 数组 [{account,password}]）
 
 const d = require('../lib/date.js');
+const secretBox = require('../lib/secretBox.js');
 
 function parseAccounts(raw) {
   if (Array.isArray(raw)) return raw.filter((x) => x);
   try { return JSON.parse(raw || '[]'); } catch { return []; }
+}
+
+// 库里存的是密文（enc:v1:…），对外一律给明文数组
+function readAccounts(raw) {
+  return parseAccounts(secretBox.decrypt(raw));
+}
+
+function withAccounts(row) {
+  return row ? { ...row, accounts: readAccounts(row.accounts) } : row;
 }
 
 const routes = async (app) => {
@@ -20,7 +30,7 @@ const routes = async (app) => {
     if (category) { where.push(`category=?`); par.push(String(category)); }
     const rows = db.prepare(
       `SELECT * FROM passwords WHERE ${where.join(' AND ')} ORDER BY updated_at DESC`
-    ).all(...par).map((r) => ({ ...r, accounts: parseAccounts(r.accounts) }));
+    ).all(...par).map((r) => withAccounts(r));
     const filtered = q
       ? rows.filter((r) => {
           const kw = String(q).toLowerCase();
@@ -45,8 +55,9 @@ const routes = async (app) => {
     const now = d.nowStr();
     const info = app.db.prepare(
       `INSERT INTO passwords(name,category,url,remark,accounts,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`
-    ).run(String(b.name).trim(), b.category || null, b.url || null, b.remark || null, JSON.stringify(accounts), now, now);
-    return reply.code(201).send(app.db.prepare(`SELECT * FROM passwords WHERE id=?`).get(info.lastInsertRowid));
+    ).run(String(b.name).trim(), b.category || null, b.url || null, b.remark || null,
+      secretBox.encrypt(JSON.stringify(accounts)), now, now);
+    return reply.code(201).send(withAccounts(app.db.prepare(`SELECT * FROM passwords WHERE id=?`).get(info.lastInsertRowid)));
   });
 
   // 更新
@@ -55,7 +66,7 @@ const routes = async (app) => {
     const b = req.body || {};
     const row = app.db.prepare(`SELECT * FROM passwords WHERE id=? AND deleted_at IS NULL`).get(id);
     if (!row) return reply.code(404).send({ error: '记录不存在' });
-    const accounts = b.accounts !== undefined ? parseAccounts(b.accounts) : parseAccounts(row.accounts);
+    const accounts = b.accounts !== undefined ? parseAccounts(b.accounts) : readAccounts(row.accounts);
     app.db.prepare(
       `UPDATE passwords SET name=?, category=?, url=?, remark=?, accounts=?, updated_at=? WHERE id=?`
     ).run(
@@ -63,11 +74,11 @@ const routes = async (app) => {
       b.category !== undefined ? (b.category || null) : row.category,
       b.url !== undefined ? (b.url || null) : row.url,
       b.remark !== undefined ? (b.remark || null) : row.remark,
-      JSON.stringify(accounts),
+      secretBox.encrypt(JSON.stringify(accounts)),
       d.nowStr(),
       id
     );
-    return app.db.prepare(`SELECT * FROM passwords WHERE id=?`).get(id);
+    return withAccounts(app.db.prepare(`SELECT * FROM passwords WHERE id=?`).get(id));
   });
 
   // 软删除
