@@ -34,6 +34,9 @@ tests/                 node:test 单测 + e2e
    全新库路径改 `schema.sql`。**不要只改 schema.sql 不改迁移**，老库会崩。
 5. **认证相关不要自己发明**：密码用 `lib/auth.js`（scrypt + timingSafeEqual），
    接口令牌用 `lib/apiToken.js`（只存 sha256，分 read / read,write 两种 scope），路由统一挂 `authGuard`。
+6. **同步脚本 push 前必须先 pull**：`git pull --no-rebase --no-edit <remote> <branch>`，
+   失败就明确提示并停手。远端有新提交时直接 push 必然 `! [rejected] ... (fetch first)`
+   —— 2026-11-05 在老大电脑的「同步到NAS.bat」上就是这么撞的。
 
 ## 三、发版规矩（三处版本号必须同步）
 
