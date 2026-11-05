@@ -395,27 +395,47 @@ window.__zj.navigate = navigate;   // 供删除项目等操作后「重新加载
 
 // ---------- 认证覆盖层 ----------
 
+function ensureConfirmInput() {
+  let p2 = qs('#authPassword2');
+  if (!p2) {
+    p2 = document.createElement('input');
+    p2.id = 'authPassword2';
+    p2.className = 'input';
+    p2.type = 'password';
+    p2.placeholder = '再输入一次';
+    p2.autocomplete = 'new-password';
+    p2.addEventListener('keydown', (e) => { if (e.key === 'Enter') qs('#authSubmit').click(); });
+    qs('#authPassword').after(p2);
+  }
+  return p2;
+}
+
 function showAuthOverlay(mode) {
   const ov = qs('#authOverlay');
   const title = qs('#authTitle');
   const hint = qs('#authHint');
   const btn = qs('#authSubmit');
-  const p2 = qs('#authPassword2');
+  const pw = qs('#authPassword');
   qs('#authError').textContent = '';
   if (mode === 'setup') {
     title.textContent = '设置密码';   // 之前漏了这行，标题一直停在静态的「造价个人工作台」
     hint.textContent = '首次使用，请设置登录密码（至少 8 位，需包含字母和数字）';
     btn.textContent = '设置密码并进入';
-    p2.classList.remove('hidden');
+    // 只有设置密码时才出现第二个框；登录时它不能留在 DOM 里，
+    // 否则 Chrome/Edge 会把整个表单当成「改密码」→ 不填充、不提示保存（2026-11-05）
+    ensureConfirmInput().classList.remove('hidden');
+    pw.autocomplete = 'new-password';
   } else {
     title.textContent = '登录';
     hint.textContent = '请输入密码登录';
     btn.textContent = '登录';
-    p2.classList.add('hidden');
+    const p2 = qs('#authPassword2');
+    if (p2) p2.remove();
+    pw.autocomplete = 'current-password';
   }
   ov.dataset.mode = mode;
   ov.classList.remove('hidden');
-  qs('#authPassword').focus();
+  pw.focus();
 }
 
 function hideAuthOverlay() {
@@ -443,7 +463,8 @@ function bindAuth() {
   };
   qs('#authSubmit').addEventListener('click', submit);
   qs('#authPassword').addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
-  qs('#authPassword2').addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+  const p2 = qs('#authPassword2');
+  if (p2) p2.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
 }
 
 // ---------- 初始化 ----------
@@ -543,17 +564,34 @@ async function init() {
   qs('#logoutBtn').innerHTML = icon('logout');
   applyBrand();   // 顶栏自定义图标 + 名字
 
-  const st = await api('/api/auth/status').catch(() => ({ initialized: false }));
-  state.initialized = st.initialized;
+  // status 接口失败时不能当成「未初始化」——那会弹「设置密码」层，
+  // 用户输入老密码被后端 400 拒绝，观感就是「又让我重输密码」（2026-11-05）
+  let st = null;
+  try { st = await api('/api/auth/status'); } catch { st = null; }
+  state.initialized = st ? !!st.initialized : true;
   bindAuth();
 
-  if (st.initialized) {
-    // 已有 session 时直接进入；否则由 401 事件唤起登录层
+  if (st === null) {
+    // 接口挂了：先按登录层处理（不弹设置密码），后面 bootstrap 成功会自动隐藏
+    showAuthOverlay('login');
+  } else if (st.initialized) {
+    // 只有真 401 才算掉线；404/5xx/网络抖动一律不弹登录层
+    let unauthorized = false;
     try {
       await api('/api/__ping');
-      await bootstrap();
-    } catch {
+    } catch (e) {
+      if (e && e.status === 401) unauthorized = true;
+      else console.warn('[init] __ping 异常（不视为未登录）:', e && e.message);
+    }
+    if (unauthorized) {
       showAuthOverlay('login');
+    } else {
+      try {
+        await bootstrap();
+      } catch (e) {
+        // bootstrap 失败不等于未登录：保持页面，只记日志
+        console.warn('[init] bootstrap 失败:', e && e.message);
+      }
     }
   } else {
     // 未初始化：只弹设置密码层。

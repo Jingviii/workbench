@@ -62,6 +62,26 @@ function destroySession(db, token) {
   if (token) db.prepare(`DELETE FROM sessions WHERE token=?`).run(token);
 }
 
+/**
+ * 滑动续期：剩余有效期不足 RENEW_BEFORE_DAYS 天时，把 expires_at 推到 7 天后。
+ * 只在带着 cookie 命中会话时调用（authGuard），API token 不参与。
+ * 返回新的 expires_at；不需要续期返回 null。
+ */
+const RENEW_BEFORE_DAYS = 3;
+function renewSessionIfNeeded(db, row) {
+  if (!row || !row.token) return null;
+  const threshold = d.addDays(d.today(), RENEW_BEFORE_DAYS) + ' 23:59:59';
+  if (row.expires_at >= threshold) return null;
+  const expires = d.addDays(d.today(), SESSION_DAYS) + ' 23:59:59';
+  db.prepare(`UPDATE sessions SET expires_at=? WHERE token=?`).run(expires, row.token);
+  return expires;
+}
+
+/** 统一的 Set-Cookie 串（下发、续期共用，避免两处写法漂移） */
+function sessionCookie(token) {
+  return `zj_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`;
+}
+
 // ---------- 登录限流（AC-1.5：连错 5 次锁 10 分钟） ----------
 
 function isLocked(db, ip) {
@@ -104,6 +124,8 @@ module.exports = {
   createSession,
   getSession,
   destroySession,
+  renewSessionIfNeeded,
+  sessionCookie,
   isLocked,
   recordFail,
   recordSuccess,

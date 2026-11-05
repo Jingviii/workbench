@@ -6,8 +6,7 @@ const config = require('../config.js');
 const auth = require('../lib/auth.js');
 
 function setSessionCookie(reply, token) {
-  reply.header('Set-Cookie',
-    `zj_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${auth.SESSION_DAYS * 86400}`);
+  reply.header('Set-Cookie', auth.sessionCookie(token));
 }
 
 function clearSessionCookie(reply) {

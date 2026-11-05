@@ -13,6 +13,7 @@ const dbm = require('./db/index.js');
 const { seedDict } = require('./db/seed.js');
 const { authGuard } = require('./middleware/authGuard.js');
 const filesLib = require('./lib/files.js');
+const dateLib = require('./lib/date.js');
 const autoBackup = require('./routes/autoBackup.js');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -41,6 +42,12 @@ function buildApp() {
   const cfg = config.load();
   const db = dbm.open();
   seedDict(db);
+  // 启动顺手清一次过期会话（getSession 只在被访问时惰性删，从不回访的 token 会永久留存）
+  try {
+    db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(dateLib.nowStr());
+  } catch (e) {
+    console.warn('[启动] 清理过期会话失败:', e.message);
+  }
 
   const app = Fastify({
     logger: { level: process.env.LOG_LEVEL || 'info' },
@@ -72,6 +79,8 @@ function buildApp() {
         "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; " +
         "script-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' blob:; " +
         "connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'");
+    // 接口响应一律不缓存：401（未登录）被中间层缓存会表现为「cookie 在、却每次弹登录」
+    if ((req.raw.url || '').startsWith('/api/')) reply.header('Cache-Control', 'no-store');
     done();
   });
 

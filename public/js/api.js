@@ -42,12 +42,16 @@ export async function api(path, { method = 'GET', body, formData, raw } = {}) {
       const ev = new CustomEvent('auth:required');
       document.dispatchEvent(ev);
     }
-    throw new Error(msg);
+    const err = new Error(msg);
+    err.status = 401;
+    throw err;
   }
   if (!res.ok) {
     let msg = `请求失败(${res.status})`;
     try { const j = await res.json(); if (j.error) msg = j.error; } catch { /* ignore */ }
-    throw new Error(msg);
+    const err = new Error(msg);
+    err.status = res.status;
+    throw err;
   }
   if (raw) { maybeAutoBackup(path, method); return res; }
   const ct = res.headers.get('content-type') || '';
