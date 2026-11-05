@@ -33,7 +33,17 @@ function parseCookies(header) {
   if (!header) return out;
   for (const part of header.split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) {
+      const key = part.slice(0, i).trim();
+      const raw = part.slice(i + 1).trim();
+      try {
+        out[key] = decodeURIComponent(raw);
+      } catch {
+        // 同 host 其他服务可能下发带裸 % 的 cookie（cookie 不按端口隔离），
+        // 解码失败不能让整个请求挂掉
+        out[key] = raw;
+      }
+    }
   }
   return out;
 }
@@ -52,6 +62,10 @@ function buildApp() {
   const app = Fastify({
     logger: { level: process.env.LOG_LEVEL || 'info' },
     bodyLimit: filesLib.MAX_SIZE + 1024,
+    // 反代（UGOS 网关 / CF Tunnel）后面 req.ip 会全是 172.17.0.1，
+    // 登录限流就变成「所有人共用一个桶」。只信任 Docker 内网代理，
+    // 直连时仍用真实 remoteAddress（公网伪造 XFF 不会被采信）
+    trustProxy: '172.17.0.0/16',
   });
 
   app.decorate('db', { getter: () => dbm.get() });

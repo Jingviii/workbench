@@ -6,6 +6,8 @@ services:
     restart: unless-stopped
     ports:
       - "8765:8765"
+    environment:
+      - TZ=Asia/Shanghai
     volumes:
       - ./data:/data
       - ./files:/files
