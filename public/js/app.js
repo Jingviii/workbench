@@ -295,7 +295,7 @@ export function applyTheme(themeId) {
   refreshThemeColor();
   pulseThemeTransition();
   // 同步到后端（跨设备）
-  fetch('/api/settings/theme', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: themeId }) }).catch(() => {});
+  fetch('/api/settings/theme', { method: 'PUT', credentials: 'same-origin', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ theme: themeId }) }).catch(() => {});
 }
 
 export function applyMode(modeId) {
@@ -305,7 +305,7 @@ export function applyMode(modeId) {
   refreshThemeColor();
   pulseThemeTransition();
   // 同步到后端（跨设备）
-  fetch('/api/settings/theme', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: modeId }) }).catch(() => {});
+  fetch('/api/settings/theme', { method: 'PUT', credentials: 'same-origin', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ mode: modeId }) }).catch(() => {});
 }
 
 export function toggleMode() {
@@ -325,19 +325,26 @@ const BRAND_ICONS = {
   shield:  '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6l7-3z" fill="currentColor"/></svg>',
 };
 
-export async function applyBrand() {
+export // cookie 被浏览器清掉/拦截时，裸 fetch 会 401 → 品牌/搜索回退默认。
+// 统一带上 localStorage token（与 api() 同源），2026-11-05
+function authHeaders(extra) {
+  const t = localStorage.getItem('oa_token');
+  return t ? Object.assign({}, extra || {}, { Authorization: `Bearer ${t}` }) : (extra || {});
+}
+
+async function applyBrand() {
   const text = qs('#brandText');
   const mark = qs('#brandMark');
   // 名字与图标 id 都以后端（config.json / 自定义图）为准，跨设备、换浏览器、镜像升级都不变
   let sname = '';
   let iconId = 'brief';
   try {
-    const r = await fetch('/api/settings/brand-name', { credentials: 'same-origin' });
+    const r = await fetch('/api/settings/brand-name', { credentials: 'same-origin', headers: authHeaders() });
     const j = await r.json();
     sname = (j && j.name) || '工作台';
   } catch { /* 拉取失败用默认名 */ }
   try {
-    const r = await fetch('/api/settings/brand-icon-id', { credentials: 'same-origin' });
+    const r = await fetch('/api/settings/brand-icon-id', { credentials: 'same-origin', headers: authHeaders() });
     const j = await r.json();
     iconId = (j && j.id) || 'brief';
   } catch { /* 拉取失败用默认图标 */ }
@@ -348,7 +355,7 @@ export async function applyBrand() {
   mark.style.backgroundImage = '';
   // 有自定义图片时用图片，否则用预设图标
   try {
-    const r = await fetch(`/api/settings/brand-icon?t=${Date.now()}`, { credentials: 'same-origin' });
+    const r = await fetch(`/api/settings/brand-icon?t=${Date.now()}`, { credentials: 'same-origin', headers: authHeaders() });
     if (r.ok) {
       const blob = await r.blob();
       const data = await new Promise((resolve) => {
@@ -534,7 +541,7 @@ async function bootstrap() {
     window.__tickerTimer = setInterval(refreshTicker, 10 * 60 * 1000);
   }
   // 打开网页/登录成功 → 无感触发一次自动备份（后端有节流，不会频繁）
-  fetch('/api/backups/auto', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+  fetch('/api/backups/auto', { method: 'POST', credentials: 'same-origin', headers: authHeaders() }).catch(() => {});
 }
 
 // 点击左下角版本号 → 弹出历史更新记录
@@ -678,7 +685,7 @@ async function init() {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(async () => {
       try {
-        const r = await (await fetch(`/api/search?q=${encodeURIComponent(kw)}`, { credentials: 'same-origin' })).json();
+        const r = await (await fetch(`/api/search?q=${encodeURIComponent(kw)}`, { credentials: 'same-origin', headers: authHeaders() })).json();
         // 结果只标「来源」+ 命中的那一句，不再拼装项目台账信息（编号/类型/状态）
         const rows = (r.results || []).map((it) => {
           const cls = it.group === '生活' ? 'life' : 'work';

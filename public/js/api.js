@@ -16,7 +16,7 @@ function maybeAutoBackup(path, method) {
   const now = Date.now();
   if (now - lastAutoBackup < 30000) return;
   lastAutoBackup = now;
-  fetch('/api/backups/auto', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+  fetch('/api/backups/auto', { method: 'POST', credentials: 'same-origin', headers: (() => { const t = localStorage.getItem('oa_token'); return t ? { Authorization: `Bearer ${t}` } : {}; })() }).catch(() => {});
 }
 
 export async function api(path, { method = 'GET', body, formData, raw } = {}) {

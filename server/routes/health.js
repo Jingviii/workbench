@@ -7,6 +7,9 @@ const { version } = require('../../package.json');
 
 // 更新历史（最新在前）。改动来自 git 提交记录，供前端「点击版本号」查看。
 const CHANGELOG = [
+  { version: '5.8.3', changes: [
+    '修复：cookie 失效时顶栏品牌名和头像回退成默认值（brand / search 等裸 fetch 现在也带 Bearer token）',
+  ] },
   { version: '5.8.2', changes: [
     '登录保持修复：登录框改回浏览器可保存/自动填充的写法（原来被当成「改密码」表单，所以每次都要手输）',
     '只有真正未登录才弹登录层；网络抖动、接口 5xx、404 不再误判为掉线',
