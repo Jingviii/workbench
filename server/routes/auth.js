@@ -37,7 +37,8 @@ const routes = async (app) => {
     config.save({ passwordHash: auth.hashPassword(password), passwordSetAt: require('../lib/date.js').nowStr() });
     const s = auth.createSession(app.db);
     setSessionCookie(reply, s.token);
-    return { ok: true };
+    // 同时把 token 交给前端（localStorage + Authorization 头），cookie 被清/被拦时仍能保持登录
+    return { ok: true, token: s.token };
   });
 
   // 登录（AC-1.4 / AC-1.5）—— 连错 5 次锁 IP 10 分钟；可在设置中关闭锁定
@@ -68,12 +69,17 @@ const routes = async (app) => {
     if (lockOn) auth.recordSuccess(app.db, ip);
     const s = auth.createSession(app.db);
     setSessionCookie(reply, s.token);
-    return { ok: true };
+    return { ok: true, token: s.token };
   });
 
   // 退出（FR-BASE-05）
   app.post('/api/auth/logout', async (req, reply) => {
-    auth.destroySession(app.db, req.cookies.zj_session);
+    let token = req.cookies ? req.cookies.zj_session : null;
+    if (!token) {
+      const h = String(req.headers.authorization || '');
+      if (h.startsWith('Bearer ')) token = h.slice(7).trim();
+    }
+    auth.destroySession(app.db, token);
     clearSessionCookie(reply);
     return { ok: true };
   });

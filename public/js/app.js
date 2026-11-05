@@ -452,9 +452,11 @@ function bindAuth() {
       if (ov.dataset.mode === 'setup') {
         const pw2 = qs('#authPassword2').value;
         if (pw !== pw2) throw new Error('两次输入的密码不一致');
-        await api('/api/auth/setup', { method: 'POST', body: { password: pw } });
+        const r = await api('/api/auth/setup', { method: 'POST', body: { password: pw } });
+        if (r && r.token) localStorage.setItem('oa_token', r.token);
       } else {
-        await api('/api/auth/login', { method: 'POST', body: { password: pw } });
+        const r = await api('/api/auth/login', { method: 'POST', body: { password: pw } });
+        if (r && r.token) localStorage.setItem('oa_token', r.token);
       }
       await bootstrap();
     } catch (e) {
@@ -605,6 +607,7 @@ async function init() {
   // 退出登录
   qs('#logoutBtn').addEventListener('click', async () => {
     try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* ignore */ }
+    localStorage.removeItem('oa_token');
     showAuthOverlay('login');
   });
 

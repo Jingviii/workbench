@@ -7,6 +7,7 @@
 - 会话滑动续期：剩余不足 3 天自动续到 7 天，天天用不会每 7 天被踢
 - 启动时清理过期会话；`/api/*` 响应加 `Cache-Control: no-store`
 - 反代后按真实 IP 限流（`trustProxy` 只信任 Docker 内网，公网伪造 XFF 不采信）；cookie 解析容错（裸 `%` 不再让请求挂掉）；compose 补 `TZ`
+- 登录态增加 localStorage + `Authorization: Bearer` 兜底（与 CRM 同款）：cookie 被浏览器清掉或拦截时仍保持登录；退出/真失效时清除
 
 ## 2026-11-02 · 口令字段加密（v5.8.1）
 

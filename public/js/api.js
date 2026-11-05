@@ -21,6 +21,9 @@ function maybeAutoBackup(path, method) {
 
 export async function api(path, { method = 'GET', body, formData, raw } = {}) {
   const opts = { method, credentials: 'same-origin', headers: {} };
+  // localStorage token 兜底（与 CRM 同款）：cookie 被浏览器清掉/拦截时仍能保持登录
+  const saved = localStorage.getItem('oa_token');
+  if (saved) opts.headers['Authorization'] = `Bearer ${saved}`;
   if (formData) {
     opts.body = formData;                       // multipart 上传
   } else if (body !== undefined) {
@@ -39,6 +42,7 @@ export async function api(path, { method = 'GET', body, formData, raw } = {}) {
       if (j && j.error && j.error !== '未登录') { msg = j.error; sessionLost = false; }
     } catch { /* 无 JSON 按会话失效处理 */ }
     if (sessionLost) {
+      localStorage.removeItem('oa_token');   // 会话真失效才清，密码错不清
       const ev = new CustomEvent('auth:required');
       document.dispatchEvent(ev);
     }
