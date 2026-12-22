@@ -174,7 +174,7 @@ function isDomNode(n) {
 function renderBackup(el) {
   const items = state.backups.map((b) => `
     <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)">
-      <span>${esc(b.name)} <span style="color:var(--text-3);font-size:12px">${bytes(b.size)}</span></span>
+      <span>${esc(b.name)} <span style="color:var(--text-3);font-size:13.5px">${bytes(b.size)}</span></span>
       <span style="display:flex;gap:6px">
         <button class="btn btn-sm" data-dl="${esc(b.name)}">下载</button>
         <button class="btn btn-sm btn-danger" data-del="${esc(b.name)}">删除</button>
@@ -183,7 +183,7 @@ function renderBackup(el) {
 
   el.innerHTML = `<div class="card">
     <div class="card-head"><h2>备份</h2><button class="btn btn-primary btn-sm" id="doBackup">立即备份</button></div>
-    <p style="color:var(--text-2);font-size:13px">数据只存在你的 NAS 上，没有云端副本。建议设置自动备份并定期把备份文件复制到移动硬盘或网盘。</p>
+    <p style="color:var(--text-2);font-size:14.5px">数据只存在你的 NAS 上，没有云端副本。建议设置自动备份并定期把备份文件复制到移动硬盘或网盘。</p>
     <div id="backupList">${items}</div>
   </div>
   <div class="card">
@@ -197,25 +197,25 @@ function renderBackup(el) {
     <div class="form-row"><label>备份文件保留总份数（自动+手动合计）</label>
       <input id="bkKeep" class="input" type="number" min="1" max="120" value="10" style="max-width:120px"></div>
     <button class="btn btn-primary" id="saveBkCfg">保存备份设置</button>
-    <p id="bkCfgHint" style="color:var(--text-3);font-size:12px;margin-top:8px"></p>
+    <p id="bkCfgHint" style="color:var(--text-3);font-size:13.5px;margin-top:8px"></p>
   </div>
   <div class="card">
     <div class="card-head"><h2>恢复</h2></div>
     <input type="file" id="restoreInput" accept=".zip" style="display:none">
     <button class="btn" id="pickRestore">选择备份文件恢复</button>
-    <p style="color:var(--red);font-size:13px;margin-top:8px">恢复会覆盖当前数据，操作前会自动做一次保护备份。</p>
+    <p style="color:var(--red);font-size:14.5px;margin-top:8px">恢复会覆盖当前数据，操作前会自动做一次保护备份。</p>
   </div>
 
   <div class="card">
     <div class="card-head"><h2>示例数据</h2></div>
-    <p style="color:var(--text-2);font-size:13px;margin-top:0">
+    <p style="color:var(--text-2);font-size:14.5px;margin-top:0">
       想先看看效果，可以生成 5 条示例项目（含超期、临期、坏账各一条）。看完一键清空，不会碰你自己录的数据。
     </p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn" id="seedDemo">生成示例数据</button>
       <button class="btn btn-danger" id="clearDemo">清空示例数据</button>
     </div>
-    <p id="demoHint" style="color:var(--text-3);font-size:12px;margin-bottom:0"></p>
+    <p id="demoHint" style="color:var(--text-3);font-size:13.5px;margin-bottom:0"></p>
   </div>`;
 
   el.querySelector('#seedDemo').addEventListener('click', async () => {
@@ -365,7 +365,7 @@ function dictCardsHtml(cats) {
               <button class="dict-btn"  data-movedict="${x.id}" data-dir="down" title="下移" ${i === arr.length - 1 ? 'disabled' : ''}>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </button>
-              ${x.locked ? '<span class="dict-locked" title="系统固定项，不可删除">🔒</span>' : `
+              ${x.locked ? `<span class="dict-locked" title="系统固定项，不可删除">${icon('lock', { size: 13, stroke: 1.8 })}</span>` : `
               <button class="dict-btn dict-btn-del" data-deldict="${x.id}" title="删除">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </button>`}
@@ -532,7 +532,7 @@ function renderDict(el) {
                <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
                  ${presetHtml}
                  <input type="color" id="lcColor" value="${curHex}" style="width:36px;height:32px;border:1px solid var(--border);border-radius:6px;background:none;cursor:pointer;padding:2px">
-                 <span id="lcColorVal" style="font-size:12px;color:var(--text-3);font-family:monospace">${curHex}</span>
+                 <span id="lcColorVal" style="font-size:13.5px;color:var(--text-3);font-family:monospace">${curHex}</span>
                </div>
              </div>`,
       onMount: (el) => {
@@ -571,19 +571,19 @@ function renderStorage(el) {
       <div class="stat-card"><div class="stat-num">${bytes(s.dbSize)}</div><div class="stat-label">数据库（SSD）</div></div>
       <div class="stat-card"><div class="stat-num">${s.attach.human}</div><div class="stat-label">附件（${s.attach.files} 个）</div></div>
     </div>
-    ${s.twoLocations ? '<p style="color:var(--orange);font-size:13px">检测到两处存储（数据 + 附件分离），备份时请确保两处都被保护。</p>' : ''}
+    ${s.twoLocations ? '<p style="color:var(--orange);font-size:14.5px">检测到两处存储（数据 + 附件分离），备份时请确保两处都被保护。</p>' : ''}
   </div>
   <div class="card">
     <div class="card-head"><h2>附件存储位置</h2></div>
-    <p style="color:var(--text-2);font-size:13px">当前：<code>${esc(s.attach.root)}</code></p>
+    <p style="color:var(--text-2);font-size:14.5px">当前：<code>${esc(s.attach.root)}</code></p>
     <div style="display:flex;gap:8px">
       <input id="newRoot" class="input" placeholder="新路径，如 /files" value="${esc(s.attach.root)}">
       <button class="btn" id="checkRoot">检测</button>
       <button class="btn btn-primary" id="migrate">迁移到此路径</button>
       <button class="btn" id="resetRoot" title="把附件目录改回默认位置（数据目录下的 files）">恢复默认</button>
     </div>
-    <p style="color:var(--text-3);font-size:12px;margin-top:8px">迁移会先自动备份，搬完后清空原目录。附件多时耗时较长，请耐心等待。</p>
-    <p style="color:var(--text-3);font-size:12px;margin-top:4px">若自定义路径填错已导致无法迁移，可用「恢复默认」回到默认位置重新配置。</p>
+    <p style="color:var(--text-3);font-size:13.5px;margin-top:8px">迁移会先自动备份，搬完后清空原目录。附件多时耗时较长，请耐心等待。</p>
+    <p style="color:var(--text-3);font-size:13.5px;margin-top:4px">若自定义路径填错已导致无法迁移，可用「恢复默认」回到默认位置重新配置。</p>
   </div>`;
   el.querySelector('#checkRoot').addEventListener('click', async () => {
     const r = await api('/api/settings/attach-root/check', { method: 'POST', body: { root: el.querySelector('#newRoot').value } });
@@ -609,8 +609,8 @@ function renderStorage(el) {
 function renderImport(el) {
   el.innerHTML = `<div class="card">
     <div class="card-head"><h2>导入旧项目数据</h2></div>
-    <p style="color:var(--text-2);font-size:13px">下载模板（仅「说明 + 项目」两张表）→ 填好 → 上传 → 校验预览 → 确认导入。导入前会自动备份，可随时撤销整批。</p>
-    <p style="color:var(--text-3);font-size:12px">模板里除了基础字段，还含「是否主办」和按你的阶段模板自动生成的各「XX完成日期」列。</p>
+    <p style="color:var(--text-2);font-size:14.5px">下载模板（仅「说明 + 项目」两张表）→ 填好 → 上传 → 校验预览 → 确认导入。导入前会自动备份，可随时撤销整批。</p>
+    <p style="color:var(--text-3);font-size:13.5px">模板里除了基础字段，还含「是否主办」和按你的阶段模板自动生成的各「XX完成日期」列。</p>
     <div style="display:flex;gap:8px;margin-bottom:12px">
       <button class="btn" id="dlTemplate">下载模板</button>
       <input type="file" id="importFile" accept=".xlsx,.csv" style="display:none">
@@ -631,12 +631,12 @@ function renderImport(el) {
     const p = await api(`/api/import/preview?name=${encodeURIComponent(name)}`, { method: 'POST', formData: fd }).catch((e) => { err(e.message); return null; });
     if (!p) return;
     pending = p;
-    const errs = (p.errors || []).map((e) => `<div style="color:var(--red);font-size:13px">第 ${e.row} 行：${e.errors.map((x) => x.column + ' ' + x.reason).join('；')}</div>`).join('');
+    const errs = (p.errors || []).map((e) => `<div style="color:var(--red);font-size:14.5px">第 ${e.row} 行：${e.errors.map((x) => x.column + ' ' + x.reason).join('；')}</div>`).join('');
     el.querySelector('#importPreview').innerHTML = `
       <div style="padding:10px;background:#F3F5F8;border-radius:10px">
         <b>预览：</b>共 ${p.total} 行，可导入 <b>${p.okRows}</b> 行，有问题 <b style="color:var(--red)">${p.badRows}</b> 行
         ${p.subErrors.length ? `，子表问题 ${p.subErrors.length} 条` : ''}
-        ${p.newDicts.length ? `<div style="font-size:12px;color:var(--orange);margin-top:4px">新字典值（将自动加入）：${p.newDicts.join('、')}</div>` : ''}
+        ${p.newDicts.length ? `<div style="font-size:13.5px;color:var(--orange);margin-top:4px">新字典值（将自动加入）：${p.newDicts.join('、')}</div>` : ''}
       </div>
       ${errs}
       ${p.allValid ? `<div style="margin-top:10px">
@@ -787,8 +787,8 @@ function renderRules(el) {
           <div style="display:flex;flex-direction:column;gap:8px;padding-left:11px">
           ${g.items.map(([t, d]) => `
             <div>
-              <div style="font-weight:600;font-size:12px;color:var(--text);line-height:1.5">${t}</div>
-              <div style="font-size:12px;color:var(--text-2);margin-top:2px;line-height:1.6">${d}</div>
+              <div style="font-weight:600;font-size:13.5px;color:var(--text);line-height:1.5">${t}</div>
+              <div style="font-size:13.5px;color:var(--text-2);margin-top:2px;line-height:1.6">${d}</div>
             </div>`).join('')}
           </div>
         </div>`).join('')}
@@ -1156,7 +1156,7 @@ async function renderRecycle(el) {
     if (clearBtn) clearBtn.classList.toggle('hidden', !r.items.length);
     el.querySelector('#recBody').innerHTML = r.items.map((p) => `
       <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
-        <span>${esc(p.name)} <span style="color:var(--text-3);font-size:12px">删除于 ${esc(String(p.deleted_at).slice(0, 16))}</span></span>
+        <span>${esc(p.name)} <span style="color:var(--text-3);font-size:13.5px">删除于 ${esc(String(p.deleted_at).slice(0, 16))}</span></span>
         <button class="btn btn-sm" data-restore="${p.id}">还原</button>
       </div>`).join('') || '<div class="empty">回收站为空</div>';
     el.querySelectorAll('[data-restore]').forEach((b) => b.addEventListener('click', async () => {
@@ -1359,14 +1359,14 @@ function renderTheme(el) {
     <div class="card">
       <div class="card-head"><h2>界面主题</h2></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px">
-        <p style="color:var(--text-2);font-size:13px;margin:0">2 种风格 × 2 种明暗，切换后即时生效并自动记住。</p>
+        <p style="color:var(--text-2);font-size:14.5px;margin:0">2 种风格 × 2 种明暗，切换后即时生效并自动记住。</p>
         ${modeSeg}
       </div>
       <div class="theme-grid">${themeCards}</div>
     </div>
     <div class="card" style="margin-top:20px">
       <div class="card-head"><h2>命名你的工作台</h2></div>
-      <p style="color:var(--text-2);font-size:13px;margin:0 0 12px">自定义顶栏左侧的图标与名字，修改后即时生效并记住。可上传一张自定义图片作为图标。</p>
+      <p style="color:var(--text-2);font-size:14.5px;margin:0 0 12px">自定义顶栏左侧的图标与名字，修改后即时生效并记住。可上传一张自定义图片作为图标。</p>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
         <div class="brand-mark brand-mark-preview" id="brandPreview" aria-hidden="true"></div>
         <input id="brandName" class="input" maxlength="16" placeholder="工作台名字" value="${esc(currentBrandName)}" style="max-width:240px">
@@ -1378,7 +1378,7 @@ function renderTheme(el) {
       <div class="brand-icons" style="margin-top:14px">${brandIconBtns}</div>
     </div>
     <div style="display:flex;justify-content:flex-end;margin-top:18px;user-select:none">
-      <span style="color:var(--text-4);font-size:12px;letter-spacing:.4px">© 2026 ZHANG. All Rights Reserved.</span>
+      <span style="color:var(--text-4);font-size:13.5px;letter-spacing:.4px">© 2026 ZHANG. All Rights Reserved.</span>
     </div>`;
 
   // 预览渲染：从服务器取自定义图标，取不到则显示预设图标
@@ -1390,7 +1390,12 @@ function renderTheme(el) {
     // 预设图标 id 从后端读（跨设备一致）
     fetch('/api/settings/brand-icon-id', { credentials: 'same-origin' })
       .then((r) => r.json())
-      .then((j) => { preview.innerHTML = (brandIcons[j.id] || brandIcons.workbench || ''); })
+      .then((j) => {
+        const id = (j && j.id) || 'workbench';
+        preview.innerHTML = (brandIcons[id] || brandIcons.workbench || '');
+        localStorage.setItem('brandIcon', id);
+        el.querySelectorAll('.brand-icon').forEach((b) => b.classList.toggle('is-active', b.dataset.bicon === id));
+      })
       .catch(() => { preview.innerHTML = (brandIcons.workbench || ''); });
     fetch(`/api/settings/brand-icon?t=${Date.now()}`, { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('no-custom-icon'))))
@@ -1518,7 +1523,7 @@ function openBrandCrop(src, onCrop) {
           <span id="cropZoomLabel" style="font-variant-numeric:tabular-nums;min-width:44px;text-align:center">100%</span>
           <button class="btn btn-sm" data-cz="1">放大</button>
         </div>
-        <p style="color:var(--text-3);font-size:12px;margin:8px 0 0;text-align:center">拖动图片调整位置，放大/缩小调整取景范围</p>`,
+        <p style="color:var(--text-3);font-size:13.5px;margin:8px 0 0;text-align:center">拖动图片调整位置，放大/缩小调整取景范围</p>`,
       footer: [
         { text: '取消', class: '' },
         { text: '裁剪并上传', class: 'btn-primary', onClick: (close) => {

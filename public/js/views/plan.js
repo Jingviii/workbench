@@ -552,25 +552,25 @@ function openScheduleModal(editId) {
   const body = `
     <div class="sch-form">
     <div class="field" style="margin-bottom:16px">
-      <label style="display:block;font-size:12.5px;font-weight:600;color:var(--text-2);margin-bottom:7px">标题 <i style="color:var(--red);font-style:normal">*</i></label>
+      <label style="display:block;font-size:14px;font-weight:600;color:var(--text-2);margin-bottom:7px">标题 <i style="color:var(--red);font-style:normal">*</i></label>
       <input id="sch-fTitle" type="text" class="input" placeholder="例如：项目周会" maxlength="40" autocomplete="off" value="${esc(x ? x.title : '')}">
     </div>
     <div class="field" style="margin-bottom:16px">
-      <label style="display:block;font-size:12.5px;font-weight:600;color:var(--text-2);margin-bottom:7px">日期</label>
+      <label style="display:block;font-size:14px;font-weight:600;color:var(--text-2);margin-bottom:7px">日期</label>
       <input id="sch-fDate" type="text" class="input datepicker" readonly value="${esc(x ? x.plan_date : view.viewDate)}">
     </div>
     <div class="field" style="margin-bottom:16px">
-      <label style="display:block;font-size:12.5px;font-weight:600;color:var(--text-2);margin-bottom:8px">时间</label>
+      <label style="display:block;font-size:14px;font-weight:600;color:var(--text-2);margin-bottom:8px">时间</label>
       <div class="chips sch-modal-chips" id="sch-fTimeSlot"></div>
       <div id="sch-fTimeRange" style="margin-top:10px;display:none;align-items:center;gap:8px">
         <input id="sch-fTime" type="time" class="input" value="${startClock}">
-        <span style="font-size:12.5px;color:var(--text-3)">至</span>
+        <span style="font-size:14px;color:var(--text-3)">至</span>
         <input id="sch-fTimeEnd" type="time" class="input" value="${endClock}">
-        <span style="font-size:11.5px;color:var(--text-3)">结束时间可不填</span>
+        <span style="font-size:13px;color:var(--text-3)">结束时间可不填</span>
       </div>
     </div>
     <div class="field" style="margin-bottom:16px">
-      <label style="display:block;font-size:12.5px;font-weight:600;color:var(--text-2);margin-bottom:8px">类型</label>
+      <label style="display:block;font-size:14px;font-weight:600;color:var(--text-2);margin-bottom:8px">类型</label>
       <div class="chips sch-modal-chips" id="sch-fType"></div>
       <div class="custom-type-add" id="sch-customTypeAdd" style="margin-top:10px">
         <input id="sch-newTypeInput" type="text" class="input" placeholder="输入类型名称（8 字以内）" maxlength="8" autocomplete="off">
@@ -578,10 +578,10 @@ function openScheduleModal(editId) {
       </div>
     </div>
     <div class="field">
-      <label style="display:block;font-size:12.5px;font-weight:600;color:var(--text-2);margin-bottom:7px">地点</label>
+      <label style="display:block;font-size:14px;font-weight:600;color:var(--text-2);margin-bottom:7px">地点</label>
       <input id="sch-fPlace" type="text" class="input" placeholder="选填" autocomplete="off" value="${esc(x && x.place ? x.place : '')}">
     </div>
-    <div id="sch-fErr" style="color:var(--red);font-size:13px;min-height:18px"></div>
+    <div id="sch-fErr" style="color:var(--red);font-size:14.5px;min-height:18px"></div>
     </div>`;
 
   const close = openModal({

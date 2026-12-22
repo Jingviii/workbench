@@ -216,7 +216,7 @@ export function render(viewEl) {
     <div class="lif-fit-layout">
       <div class="card">
         <div class="lif-cal-toolbar" style="padding-bottom:8px">
-          <div style="font-weight:800;font-size:15px;display:flex;align-items:center;gap:8px"><span class="lif-archive-tag" style="padding:6px 8px">${icon('cal', { size: 15, stroke: 1.8 })}</span>打卡月历</div>
+          <div style="font-weight:800;font-size:16.5px;display:flex;align-items:center;gap:8px"><span class="lif-archive-tag" style="padding:6px 8px">${icon('cal', { size: 15, stroke: 1.8 })}</span>打卡月历</div>
           <div class="lif-cal-month-nav">
             <button class="mn-btn" data-prev>${icon('chevL', { size: 14, stroke: 2.2 })}</button>
             <span class="lif-cal-ym">${y} 年 ${m} 月</span>
@@ -224,17 +224,17 @@ export function render(viewEl) {
           </div>
         </div>
         ${fitMonthGrid(y, m)}
-        <div style="padding:10px 14px 8px;font-size:11px;color:var(--text-3)">每天最多展示 3 项计划，超出「+N」；打勾表示当天已完成。<b style="color:var(--text-2)">点击日期查看当天明细</b></div>
+        <div style="padding:10px 14px 8px;font-size:12.5px;color:var(--text-3)">每天最多展示 3 项计划，超出「+N」；打勾表示当天已完成。<b style="color:var(--text-2)">点击日期查看当天明细</b></div>
       </div>
       <div class="card">
         <div class="card-head"><h3>${fitSel ? fmtDateCn(listDate) + ' · 计划' : '今日清单'}</h3>
-          <div style="margin-left:auto">${fitSel ? '<button class="btn btn-sm" data-clear-fit>回到今天</button>' : `<span style="font-size:12px;color:var(--text-3)">${doneToday}/${todayPlans.length} 已完成</span>`}</div></div>
+          <div style="margin-left:auto">${fitSel ? '<button class="btn btn-sm" data-clear-fit>回到今天</button>' : `<span style="font-size:13.5px;color:var(--text-3)">${doneToday}/${todayPlans.length} 已完成</span>`}</div></div>
         <div class="card-body">
           ${listPlans.length ? listPlans.map((p) => `
             <div class="lif-row">
               <button class="lif-todo-check ${isDone(listDate, p.id) ? 'done' : ''}" data-todo="${p.id}" data-tdate="${listDate}">${icon('check', { stroke: 2.4 })}</button>
-              <div class="lif-r-main"><div class="lif-r-title" style="font-size:13px"><span style="width:8px;height:8px;border-radius:50%;background:${p.color};display:inline-block"></span>${esc(p.name)}</div></div>
-              <span style="font-size:11.5px;color:var(--text-3);font-weight:700">${isDone(listDate, p.id) ? '✓ 已完成' : '未打卡'}</span>
+              <div class="lif-r-main"><div class="lif-r-title" style="font-size:14.5px"><span style="width:8px;height:8px;border-radius:50%;background:${p.color};display:inline-block"></span>${esc(p.name)}</div></div>
+              <span style="font-size:13px;color:var(--text-3);font-weight:700">${isDone(listDate, p.id) ? '✓ 已完成' : '未打卡'}</span>
             </div>`).join('')
           : '<div class="lif-empty" style="padding:16px"><b>当天没有安排的计划</b>点左侧月历其它日期查看明细</div>'}
           <div class="lif-today-summary"><span>${listPlans.length} 项安排</span><span>${listDone} 项已完成</span><span>${fmtDateCn(listDate)}</span></div>
@@ -249,14 +249,14 @@ export function render(viewEl) {
             <div class="lif-cat-bar" style="background:${COLOR_HEX[p.color] || COLOR_HEX.gray}"></div>
             <div class="lif-r-main">
               <div class="lif-r-title"><span style="width:8px;height:8px;border-radius:50%;background:${COLOR_HEX[p.color] || COLOR_HEX.gray};display:inline-block"></span>${esc(p.name)}<span class="badge gray">${scheduleLabel(p)}</span></div>
-              <div style="display:flex;gap:14px;margin-top:4px;font-size:12px;color:var(--text-3);font-weight:600;flex-wrap:wrap"><span>累计 <b style="color:var(--text-2)">${p.total || 0}</b> 次</span>${p.streak ? `<span>连续 <b style="color:var(--text-2)">${p.streak}</b> 天</span>` : ''}</div>
+              <div style="display:flex;gap:14px;margin-top:4px;font-size:13.5px;color:var(--text-3);font-weight:600;flex-wrap:wrap"><span>累计 <b style="color:var(--text-2)">${p.total || 0}</b> 次</span>${p.streak ? `<span>连续 <b style="color:var(--text-2)">${p.streak}</b> 天</span>` : ''}</div>
             </div>
             <div class="lif-r-ops"><button class="icon-btn" data-edit-plan="${p.id}" title="编辑">${icon('edit', { size: 16 })}</button><button class="icon-btn icon-del" data-del-plan="${p.id}" title="删除">${icon('trash', { size: 16 })}</button></div>
           </div>`).join('') || '<div class="lif-empty"><b>暂无健身计划</b>点击「添加计划」开始</div>'}
       </div>
     </div>
     <div class="card" style="margin-bottom:16px">
-      <div class="card-head"><h3>身体数据 · 最新</h3><div style="margin-left:auto"><span style="font-size:12px;color:var(--text-3)">${latest ? '更新于 ' + latest.record_date : '暂无记录'}</span> <button class="btn btn-sm" data-add-body>${icon('plus', { size: 15, stroke: 2 })}记录</button></div></div>
+      <div class="card-head"><h3>身体数据 · 最新</h3><div style="margin-left:auto"><span style="font-size:13.5px;color:var(--text-3)">${latest ? '更新于 ' + latest.record_date : '暂无记录'}</span> <button class="btn btn-sm" data-add-body>${icon('plus', { size: 15, stroke: 2 })}记录</button></div></div>
       <div class="card-body">
         <div class="lif-metrics-grid">
           ${bodyMetricsOf(latest, prev).map((mm) => `<div class="lif-metric">
@@ -268,7 +268,7 @@ export function render(viewEl) {
         ${trends.length && metric ? `
         <div style="margin-top:14px">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:4px">
-            <span style="font-size:13px;font-weight:800">健康趋势</span>
+            <span style="font-size:14.5px;font-weight:800">健康趋势</span>
             <div class="lif-trend-tabs">${trends.map((t) => `<button class="lif-trend-tab ${metric.key === t.key ? 'on' : ''}" data-metric="${t.key}">${t.label}</button>`).join('')}</div>
           </div>
           <div class="lif-trend-chart">${trendSVG(metric)}</div>
@@ -281,11 +281,11 @@ export function render(viewEl) {
       <div class="lif-archive-head">
         <span class="lif-archive-tag" style="padding:6px 10px">${icon('archive', { size: 15, stroke: 1.8 })}</span>
         <div><h3>身体历史记录 · 按年份归档</h3><span class="lif-ah-sub">全部折叠在年份页签后</span></div>
-        <div style="margin-left:auto"><div class="lif-yr-tabs">${histYears.length ? histYears.map((yr) => `<button class="lif-yr-tab ${fitPlanYear === yr ? 'on' : ''}" data-yr="${yr}">${yr}<span class="lif-cnt">${bodyList.filter((r) => (r.record_date || '').slice(0, 4) === yr).length}</span></button>`).join('') : '<span style="font-size:12px;color:var(--text-3)">暂无记录</span>'}</div></div>
+        <div style="margin-left:auto"><div class="lif-yr-tabs">${histYears.length ? histYears.map((yr) => `<button class="lif-yr-tab ${fitPlanYear === yr ? 'on' : ''}" data-yr="${yr}">${yr}<span class="lif-cnt">${bodyList.filter((r) => (r.record_date || '').slice(0, 4) === yr).length}</span></button>`).join('') : '<span style="font-size:13.5px;color:var(--text-3)">暂无记录</span>'}</div></div>
       </div>
       <div class="card-body">
         ${histShow.map((r) => `<div class="lif-hist-item"><span class="h-date">${r.record_date}</span><span class="h-val">${bodyText(r)}</span><span class="h-ops"><button class="icon-btn" data-bedit="${r.id}" title="编辑">${icon('edit', { size: 16 })}</button><button class="icon-btn icon-del" data-bdel="${r.id}" title="删除">${icon('trash', { size: 16 })}</button></span></div>`).join('') || '<div class="lif-empty" style="margin:8px 10px"><b>该年份暂无身体记录</b></div>'}
-        ${histRest > 0 ? `<div style="padding:8px 12px"><button class="lif-fold-btn" data-fold>${fitHistOpen ? '收起' : '展开全部'}</button><span style="font-size:11.5px;color:var(--text-3);margin-left:8px">还有 ${histRest} 条</span></div>` : ''}
+        ${histRest > 0 ? `<div style="padding:8px 12px"><button class="lif-fold-btn" data-fold>${fitHistOpen ? '收起' : '展开全部'}</button><span style="font-size:13px;color:var(--text-3);margin-left:8px">还有 ${histRest} 条</span></div>` : ''}
       </div>
     </div>
   `;
@@ -375,15 +375,15 @@ function planModal(plan) {
         <input id="fName" class="input" placeholder="如：晨跑、羽毛球" maxlength="40" value="${esc(data.name)}"></div>
       <div class="form-row"><label>日期安排</label>
         <div style="display:flex;border:1px solid var(--border);border-radius:9px;overflow:hidden;margin-bottom:10px">
-          ${[['daily', '每日'], ['weekly', '每周'], ['interval', '间隔N天'], ['once', '单次']].map(([v, l]) => `<button type="button" data-rt="${v}" style="flex:1;padding:8px 0;font-size:12.5px;font-weight:700;border:none;background:${rt === v ? 'var(--primary)' : 'var(--card)'};color:${rt === v ? '#fff' : 'var(--text-2)'};cursor:pointer;border-right:1px solid var(--border-hair)">${l}</button>`).join('')}
+          ${[['daily', '每日'], ['weekly', '每周'], ['interval', '间隔N天'], ['once', '单次']].map(([v, l]) => `<button type="button" data-rt="${v}" style="flex:1;padding:8px 0;font-size:14px;font-weight:700;border:none;background:${rt === v ? 'var(--primary)' : 'var(--card)'};color:${rt === v ? '#fff' : 'var(--text-2)'};cursor:pointer;border-right:1px solid var(--border-hair)">${l}</button>`).join('')}
         </div>
         <div id="rtFields">
-          <div data-f="daily" style="${rt === 'daily' ? '' : 'display:none'}"><div style="font-size:11px;color:var(--text-3)">每天都安排</div></div>
+          <div data-f="daily" style="${rt === 'daily' ? '' : 'display:none'}"><div style="font-size:12.5px;color:var(--text-3)">每天都安排</div></div>
           <div data-f="weekly" style="${rt === 'weekly' ? '' : 'display:none'}">
-            <div style="display:flex;gap:6px" id="wdRow">${[0, 1, 2, 3, 4, 5, 6].map((dd) => `<span data-wd="${dd}" style="flex:1;text-align:center;padding:7px 0;border-radius:8px;border:1px solid var(--border);background:var(--card);font-size:12.5px;font-weight:700;color:var(--text-2);cursor:pointer;${wds.includes(dd) ? 'background:var(--primary);border-color:var(--primary);color:#fff' : ''}">${'日一二三四五六'[dd]}</span>`).join('')}</div>
+            <div style="display:flex;gap:6px" id="wdRow">${[0, 1, 2, 3, 4, 5, 6].map((dd) => `<span data-wd="${dd}" style="flex:1;text-align:center;padding:7px 0;border-radius:8px;border:1px solid var(--border);background:var(--card);font-size:14px;font-weight:700;color:var(--text-2);cursor:pointer;${wds.includes(dd) ? 'background:var(--primary);border-color:var(--primary);color:#fff' : ''}">${'日一二三四五六'[dd]}</span>`).join('')}</div>
           </div>
           <div data-f="interval" style="${rt === 'interval' ? '' : 'display:none'}">
-            <div style="display:flex;align-items:center;gap:8px"><span style="font-size:12px;font-weight:600">每</span><input id="fInterval" type="number" min="1" max="365" class="input" style="width:90px" value="${data.interval_days || 3}"><span style="font-size:12px;font-weight:600">天一次</span></div>
+            <div style="display:flex;align-items:center;gap:8px"><span style="font-size:13.5px;font-weight:600">每</span><input id="fInterval" type="number" min="1" max="365" class="input" style="width:90px" value="${data.interval_days || 3}"><span style="font-size:13.5px;font-weight:600">天一次</span></div>
           </div>
           <div data-f="once" style="${rt === 'once' ? '' : 'display:none'}">
             <input id="fOnce" type="text" class="input datepicker" readonly value="${data.start_date || ''}">
@@ -397,7 +397,7 @@ function planModal(plan) {
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap" id="swRow">
           ${PLAN_COLORS.map(([hex, name]) => `<button type="button" data-color="${hex}" style="width:30px;height:30px;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 1.5px var(--border);cursor:pointer;background:${COLOR_HEX[hex]};${data.color === hex ? 'box-shadow:0 0 0 2.5px var(--primary)' : ''}" title="${name}"></button>`).join('')}
         </div></div>
-      <div data-mErr style="color:var(--red);font-size:13px;min-height:18px"></div>`,
+      <div data-mErr style="color:var(--red);font-size:14.5px;min-height:18px"></div>`,
     onMount(el) {
       bodyEl = el;
       el.querySelectorAll('[data-rt]').forEach((b) => b.addEventListener('click', () => {
@@ -471,8 +471,8 @@ function bodyModal(rec) {
       <div class="form-grid">${grid(BODY_META.slice(half))}</div>
       <div class="form-row"><label>备注（可选）</label>
         <input id="fNote" class="input" maxlength="200" placeholder="如：晨起空腹测量" value="${esc(rec?.note || '')}"></div>
-      <div style="font-size:11px;color:var(--text-3)">BMI 与体脂分级自动测算；已填指标保存后进入身体历史，趋势图按填写内容自动生成。</div>
-      <div data-mErr style="color:var(--red);font-size:13px;min-height:18px;margin-top:8px"></div>`,
+      <div style="font-size:12.5px;color:var(--text-3)">BMI 与体脂分级自动测算；已填指标保存后进入身体历史，趋势图按填写内容自动生成。</div>
+      <div data-mErr style="color:var(--red);font-size:14.5px;min-height:18px;margin-top:8px"></div>`,
     onMount(el) {
       bodyEl = el;
       toPicker(el.querySelector('#fDate'));

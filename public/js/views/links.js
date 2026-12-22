@@ -79,7 +79,7 @@ function render() {
 
   viewEl.innerHTML = `
     <div class="kb-head">
-      <div class="kb-head-ic">🔗</div>
+      <div class="kb-head-ic">${icon("links", { size: 24, stroke: 1.8 })}</div>
       <div class="kb-head-text">
         <div class="kb-head-tit">书签管理</div>
         <div class="kb-head-sub">文件夹分组 · 快速收藏 · 导入导出</div>
@@ -95,17 +95,17 @@ function render() {
     <div class="link-layout">
       <aside class="link-folders-col">
         <div class="link-folder ${linkFolder === 'all' ? 'active' : ''}" data-folder="all">
-          <span class="link-folder-ic">📁</span>
+          <span class="link-folder-ic">${icon('folder', { size: 15, stroke: 1.8 })}</span>
           <span class="link-folder-name">全部书签</span>
           <span class="link-cnt">${links.length}</span>
         </div>
         ${folders.map((f) => {
           const cnt = links.filter((l) => l.folder_id === f.id).length;
           return `<div class="link-folder ${linkFolder === String(f.id) ? 'active' : ''}" data-folder="${f.id}">
-            <span class="link-folder-ic">📂</span>
+            <span class="link-folder-ic">${icon('folderOpen', { size: 15, stroke: 1.8 })}</span>
             <span class="link-folder-name">${esc(f.name)}</span>
             <span class="link-cnt">${cnt}</span>
-            <button class="link-folder-del" data-del-folder="${f.id}" title="删除文件夹">×</button>
+            <button class="link-folder-del" data-del-folder="${f.id}" title="删除文件夹">${icon('close', { size: 13, stroke: 2 })}</button>
           </div>`;
         }).join('')}
       </aside>

@@ -7,6 +7,7 @@
 import { api } from './api.js';
 import { state } from './state.js';
 import { icon, hydrateIcons } from './icons.js';
+import { initDropdowns } from './components/dropdown.js';
 import { qs, qsa, esc } from './util/dom.js';
 import { today } from './util/date.js';
 import { solar2lunar } from './util/lunar.js';
@@ -324,7 +325,7 @@ async function applyBrand() {
   const mark = qs('#brandMark');
   // 名字与图标 id 都以后端（config.json / 自定义图）为准，跨设备、换浏览器、镜像升级都不变
   let sname = '';
-  let iconId = 'brief';
+  let iconId = 'workbench';
   try {
     const r = await fetch('/api/settings/brand-name', { credentials: 'same-origin', headers: authHeaders() });
     const j = await r.json();
@@ -333,7 +334,7 @@ async function applyBrand() {
   try {
     const r = await fetch('/api/settings/brand-icon-id', { credentials: 'same-origin', headers: authHeaders() });
     const j = await r.json();
-    iconId = (j && j.id) || 'brief';
+    iconId = (j && j.id) || 'workbench';
   } catch { /* 拉取失败用默认图标 */ }
   if (text) text.textContent = sname || '工作台';
 
@@ -763,6 +764,7 @@ async function init() {
   initSidebarCollapse();
   initCommandPalette();
   initRipple();
+  initDropdowns();
   applyBrand();   // 顶栏自定义图标 + 名字
 
   // status 接口失败时不能当成「未初始化」——那会弹「设置密码」层，

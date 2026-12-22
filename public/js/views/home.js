@@ -61,7 +61,7 @@ function openCustomCardModal(card) {
       <div class="form-row"><label style="width:88px">统计字段</label><select id="ccField" class="input">${opts}</select></div>
       <div class="form-row"><label>匹配值</label><input id="ccValue" class="input" maxlength="40" list="ccStages" value="${esc(card ? card.value : '')}" placeholder="需与字段值完全一致"></div>
       <datalist id="ccStages">${STAGE_NODES.map((n) => `<option value="${n}">`).join('')}</datalist>
-      <div style="font-size:12px;color:var(--text-3)">卡片数字 = 该字段等于「匹配值」（且未坏账）的项目个数。选「进度阶段」时填阶段名（如：报告），统计当前停留在该阶段的项目数。</div>`,
+      <div style="font-size:13.5px;color:var(--text-3)">卡片数字 = 该字段等于「匹配值」（且未坏账）的项目个数。选「进度阶段」时填阶段名（如：报告），统计当前停留在该阶段的项目数。</div>`,
     footer,
   });
 }
@@ -83,7 +83,7 @@ export function render(viewEl) {
     <div class="stat-card" data-goto="projects?status=待结算"><div class="stat-num">${numSpan(s.pending_settle || 0, s.pending_settle || 0)}</div><div class="stat-label">待结算项目</div></div>
     <div class="stat-card" data-goto="projects?status=暂停中"><div class="stat-num">${numSpan(s.pending_pause || 0, s.pending_pause || 0)}</div><div class="stat-label">暂停中项目</div></div>
     <div class="stat-card" data-goto="projects?toarchive=1"><div class="stat-num">${numSpan(s.to_archive || 0, s.to_archive || 0)}</div><div class="stat-label">待存档项目</div></div>
-    <div class="stat-card" data-goto="fees?filter=unpaid"><div class="stat-num red">${numSpan(s.total_unpaid, fmtWan(s.total_unpaid), 'wan')}<span style="font-size:13px">万</span></div><div class="stat-label">未收合计</div></div>
+    <div class="stat-card" data-goto="fees?filter=unpaid"><div class="stat-num red">${numSpan(s.total_unpaid, fmtWan(s.total_unpaid), 'wan')}<span style="font-size:14.5px">万</span></div><div class="stat-label">未收合计</div></div>
     ${(h.customCards || []).map((c) => `
       <div class="stat-card" data-ccedit="${c.id}" title="编辑/删除" style="position:relative">
         ${editMode ? `<button class="cc-del" data-ccdel="${c.id}" title="删除该卡">−</button>` : ''}
@@ -120,13 +120,13 @@ export function render(viewEl) {
       const m = Number(d.date.slice(5, 7)), day = Number(d.date.slice(8, 10));
       const itemsHtml = d.items.length
         ? d.items.map((x) => `<div class="fitem" style="padding:4px 0"><span class="ft-time num" style="min-width:42px;display:inline-block">${timeRangeHtml(x)}</span><span class="ft-title">${esc(x.title)}</span></div>`).join('')
-        : '<div class="fday-empty" style="color:var(--text-3);font-size:12px;padding:4px 0">无安排</div>';
+        : '<div class="fday-empty" style="color:var(--text-3);font-size:13.5px;padding:4px 0">无安排</div>';
       return `<div class="fday" style="flex:1;min-width:0">
         <div class="fday-head" style="text-align:center;padding:6px 0;border-bottom:1px solid var(--border-hair)">
-          <span class="fday-week" style="font-size:11px;color:var(--text-3);display:block">${wd}</span>
-          <span class="fday-date num" style="font-size:18px;font-weight:700;margin-top:2px">${m}/${day}</span>${isTomorrow ? '<span class="fday-flag" style="font-size:10px;color:var(--primary);margin-left:4px;vertical-align:2px">明天</span>' : ''}
+          <span class="fday-week" style="font-size:12.5px;color:var(--text-3);display:block">${wd}</span>
+          <span class="fday-date num" style="font-size:19.5px;font-weight:700;margin-top:2px">${m}/${day}</span>${isTomorrow ? '<span class="fday-flag" style="font-size:12px;color:var(--primary);margin-left:4px;vertical-align:2px">明天</span>' : ''}
         </div>
-        <div class="fday-items" style="padding:6px 8px;font-size:13px">${itemsHtml}</div>
+        <div class="fday-items" style="padding:6px 8px;font-size:14.5px">${itemsHtml}</div>
       </div>`;
     }).join('');
     return `<div class="card"><div class="card-head"><h2>未来 5 天日程</h2><a class="link" href="#/plan">去日程计划</a></div>
@@ -141,7 +141,7 @@ export function render(viewEl) {
       const label = r.detail || ACTION_LABEL[r.action] || r.action || '';
       return `<div style="padding:6px 0;border-bottom:1px solid var(--border)">
         <a class="link" href="#/projects/${r.project_id}">${esc(r.project_name || '—')}</a>
-        <span style="color:var(--text-3);font-size:12px;margin-left:8px">${esc(label)} · ${esc(String(r.created_at).slice(5, 16))}</span>
+        <span style="color:var(--text-3);font-size:13.5px;margin-left:8px">${esc(label)} · ${esc(String(r.created_at).slice(5, 16))}</span>
       </div>`;
     };
     // 双栏：每栏最多 5 条，先左后右
@@ -173,7 +173,7 @@ export function render(viewEl) {
       <div class="lif-cat-bar" style="background:${cc}"></div>
       <div class="lif-r-main">
         <div class="lif-r-title">${esc(e.title)}<span class="badge gray">${typeLabel}</span></div>
-        <div class="lif-r-meta"><span class="lif-trip-tag" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:${cc};background:${cc}1A;border:1px solid ${cc}33;border-radius:20px;padding:1px 7px">${esc(e.category)}</span>${isRepeat ? '下次 ' : ''}${esc(e.next_date.slice(5))}</div>
+        <div class="lif-r-meta"><span class="lif-trip-tag" style="display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:700;color:${cc};background:${cc}1A;border:1px solid ${cc}33;border-radius:20px;padding:1px 7px">${esc(e.category)}</span>${isRepeat ? '下次 ' : ''}${esc(e.next_date.slice(5))}</div>
       </div>
       <span class="badge ${leftCls}" style="flex:none">${leftText}</span>
     </div>`;
@@ -192,9 +192,9 @@ export function render(viewEl) {
     <div class="card" style="margin:0">
       <div class="card-head"><h2>健身打卡</h2><a class="link" href="#/fitness">去健身</a></div>
       ${totalCount
-        ? `<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:8px;padding:0 4px"><span style="font-size:30px;font-weight:800;color:var(--green)">${doneCount}<span style="font-size:14px;color:var(--text-3)">/${totalCount}</span></span><span style="color:var(--text-3);font-size:12px">今日已打卡</span><span style="margin-left:auto;color:var(--text-3);font-size:12px">本周 ${weekDone} 天</span></div>
-           ${doneNames.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px">${doneNames.map((n) => `<span style="display:inline-flex;align-items:center;gap:3px;background:var(--green);color:#fff;font-size:11px;font-weight:700;border-radius:12px;padding:2px 9px">✓ ${esc(n)}</span>`).join('')}</div>` : ''}
-           ${undoneNames.length ? `<div style="font-size:12px;color:var(--text-2)">未完成：${esc(undoneNames.join('、'))}</div>` : '<div style="font-size:12px;color:var(--green);font-weight:700">全部完成，棒！</div>'}`
+        ? `<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:8px;padding:0 4px"><span style="font-size:30px;font-weight:800;color:var(--green)">${doneCount}<span style="font-size:15.5px;color:var(--text-3)">/${totalCount}</span></span><span style="color:var(--text-3);font-size:13.5px">今日已打卡</span><span style="margin-left:auto;color:var(--text-3);font-size:13.5px">本周 ${weekDone} 天</span></div>
+           ${doneNames.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px">${doneNames.map((n) => `<span style="display:inline-flex;align-items:center;gap:3px;background:var(--green);color:#fff;font-size:12.5px;font-weight:700;border-radius:12px;padding:2px 9px">✓ ${esc(n)}</span>`).join('')}</div>` : ''}
+           ${undoneNames.length ? `<div style="font-size:13.5px;color:var(--text-2)">未完成：${esc(undoneNames.join('、'))}</div>` : '<div style="font-size:13.5px;color:var(--green);font-weight:700">全部完成，棒！</div>'}`
         : `<div class="lif-empty"><b>暂无健身计划</b></div>`}
     </div>`;
 
@@ -222,7 +222,7 @@ export function render(viewEl) {
             return `<div class="lif-row">
               <div class="lif-cat-bar" style="background:${c}"></div>
               <div class="lif-r-main">
-                <div class="lif-r-title" style="font-size:12.5px"><span style="font-weight:700">${esc(r.condition_txt)}</span><span style="color:var(--text-3)">→</span><span class="badge">${esc(r.reward)}</span></div>
+                <div class="lif-r-title" style="font-size:14px"><span style="font-weight:700">${esc(r.condition_txt)}</span><span style="color:var(--text-3)">→</span><span class="badge">${esc(r.reward)}</span></div>
               </div>
             </div>`;
           }).join('')
@@ -347,7 +347,7 @@ export function render(viewEl) {
       }
       return `<div class="lif-row">
         <div class="lif-r-main">
-          <div class="lif-r-title" style="font-size:13px;font-weight:600">${esc(n.content)}</div>
+          <div class="lif-r-title" style="font-size:14.5px;font-weight:600">${esc(n.content)}</div>
           <div class="lif-r-meta">${esc(String(n.created_at).slice(5, 16))}</div>
         </div>
         <div class="lif-r-ops">

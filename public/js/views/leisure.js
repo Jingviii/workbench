@@ -122,7 +122,7 @@ export function render(viewEl) {
         <div><h3>档案室 · 已结束 / 已完成</h3><span class="lif-ah-sub">出游与奖励统一归档，按年查看</span></div>
       </div>
       <div class="lif-archive-toolbar">
-        <div class="lif-yr-tabs">${years.length ? years.map((yr) => `<button class="lif-yr-tab ${leisYear === yr ? 'on' : ''}" data-yr="${yr}">${yr}<span class="lif-cnt">${allArch.filter((x) => x.year === yr).length}</span></button>`).join('') : '<span style="font-size:12px;color:var(--text-3)">暂无归档</span>'}</div>
+        <div class="lif-yr-tabs">${years.length ? years.map((yr) => `<button class="lif-yr-tab ${leisYear === yr ? 'on' : ''}" data-yr="${yr}">${yr}<span class="lif-cnt">${allArch.filter((x) => x.year === yr).length}</span></button>`).join('') : '<span style="font-size:13.5px;color:var(--text-3)">暂无归档</span>'}</div>
         <div style="flex:1"></div>
         <div class="lif-filter-row">
           <button class="lif-filter-chip ${leisType === 'all' ? 'on' : ''}" data-ltype="all">全部</button>
@@ -131,9 +131,9 @@ export function render(viewEl) {
         </div>
       </div>
       <div class="lif-archive-body">
-        <div style="font-size:11.5px;color:var(--text-3);font-weight:700;margin:10px 10px 2px;display:flex;align-items:center;gap:6px">${leisYear} 年共 ${yearItems.length} 条${leisType !== 'all' ? '（' + (leisType === 'trip' ? '仅出游' : '仅奖励') + '）' : ''}</div>
+        <div style="font-size:13px;color:var(--text-3);font-weight:700;margin:10px 10px 2px;display:flex;align-items:center;gap:6px">${leisYear} 年共 ${yearItems.length} 条${leisType !== 'all' ? '（' + (leisType === 'trip' ? '仅出游' : '仅奖励') + '）' : ''}</div>
         ${show.map((it) => archiveRow(it)).join('') || '<div class="lif-empty" style="margin:8px 10px"><b>该年份暂无归档数据</b></div>'}
-        ${rest > 0 ? `<div style="padding:8px 12px"><button class="lif-fold-btn" data-fold>${leisOpen ? '收起' : '展开全部'}</button><span style="font-size:11.5px;color:var(--text-3);margin-left:8px">还有 ${rest} 条</span></div>` : ''}
+        ${rest > 0 ? `<div style="padding:8px 12px"><button class="lif-fold-btn" data-fold>${leisOpen ? '收起' : '展开全部'}</button><span style="font-size:13px;color:var(--text-3);margin-left:8px">还有 ${rest} 条</span></div>` : ''}
       </div>
     </div>
   `;
@@ -146,7 +146,7 @@ function archiveRow(it) {
     return `<div class="lif-row lif-archive-row" data-view-trip-row="${it.id}" style="cursor:pointer" title="点击查看详情">
       <div class="lif-cat-bar" style="background:var(--blue)"></div>
       <div class="lif-r-main">
-        <div class="lif-r-title" style="font-size:13px">${esc(it.title)}<span class="badge gray">${it.status === 'done' ? '已出游' : '已取消'}</span></div>
+        <div class="lif-r-title" style="font-size:14.5px">${esc(it.title)}<span class="badge gray">${it.status === 'done' ? '已出游' : '已取消'}</span></div>
         <div class="lif-r-meta">${range}${[it.companions, it.transport].filter(Boolean).join(' · ') ? ' · ' + [it.companions, it.transport].filter(Boolean).join(' · ') : ''}</div>
       </div>
       <div class="lif-r-ops">
@@ -159,7 +159,7 @@ function archiveRow(it) {
   return `<div class="lif-row lif-archive-row" data-view-reward-row="${it.id}" style="cursor:pointer" title="点击查看详情">
     <div class="lif-cat-bar" style="background:var(--primary)"></div>
     <div class="lif-r-main">
-      <div class="lif-r-title" style="font-size:13px"><span style="font-weight:700">${esc(it.condition_txt)}</span><span style="color:var(--text-3)">→</span><span class="badge">${esc(it.reward)}</span></div>
+      <div class="lif-r-title" style="font-size:14.5px"><span style="font-weight:700">${esc(it.condition_txt)}</span><span style="color:var(--text-3)">→</span><span class="badge">${esc(it.reward)}</span></div>
       <div class="lif-r-meta">已达成</div>
     </div>
     <div class="lif-r-ops">
@@ -267,7 +267,7 @@ function tripModal(trip) {
         <textarea id="fPlan" class="input" maxlength="500" placeholder="如：D1 到达入住 · D2 景点A → 景点B" style="min-height:72px">${esc(data.plan_txt || '')}</textarea></div>
       <div class="form-row"><label>备注（可选）</label>
         <textarea id="fNote" class="input" maxlength="200" style="min-height:48px">${esc(data.note || '')}</textarea></div>
-      <div data-mErr style="color:var(--red);font-size:13px;min-height:18px"></div>`,
+      <div data-mErr style="color:var(--red);font-size:14.5px;min-height:18px"></div>`,
     onMount(el) {
       bodyEl = el;
       toPicker(el.querySelector('#fStart'));
@@ -307,8 +307,8 @@ function tripModal(trip) {
 // 详情行：标签 + 值（pre = 保留换行）；出游 / 奖励详情共用
 function dl(label, val, pre) {
   return `<div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--border-hair)">
-      <span style="flex:0 0 74px;font-size:12.5px;color:var(--text-3)">${label}</span>
-      <span style="flex:1;font-size:13px;color:var(--text)${pre ? ';white-space:pre-wrap' : ''};word-break:break-word">${val ? esc(String(val)) : '—'}</span>
+      <span style="flex:0 0 74px;font-size:14px;color:var(--text-3)">${label}</span>
+      <span style="flex:1;font-size:14.5px;color:var(--text)${pre ? ';white-space:pre-wrap' : ''};word-break:break-word">${val ? esc(String(val)) : '—'}</span>
     </div>`;
 }
 
@@ -323,7 +323,7 @@ function tripDetailModal(tr) {
     title: '出游详情',
     width: '480px',
     body: `
-      <div style="font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <div style="font-size:16.5px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         ${esc(tr.title)}<span class="badge ${tr.status === 'done' ? 'blue' : 'gray'}">${badgeTxt}</span>
       </div>
       <div style="margin-top:6px">
@@ -347,7 +347,7 @@ function rewardDetailModal(rw) {
     title: '奖励详情',
     width: '480px',
     body: `
-      <div style="font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <div style="font-size:16.5px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         ${esc(rw.condition_txt)}<span style="color:var(--text-3);font-weight:600">→</span><span class="badge">${esc(rw.reward)}</span>
         <span class="badge ${rw.status === 'done' ? 'blue' : 'gray'}">${rw.status === 'done' ? '已达成' : '进行中'}</span>
       </div>
@@ -371,8 +371,8 @@ function rewardPlusModal(rw) {
     body: `
       <div class="form-row"><label>本次金额</label>
         <input id="fAmt" type="number" min="0.01" step="0.01" class="input" placeholder="如：850"></div>
-      <div style="font-size:11px;color:var(--text-3)">「${esc(rw.condition_txt)}」当前已攒 ${rw.progress}${rw.unit}，还差 ${rest}${rw.unit} 达成「${esc(rw.reward)}」。</div>
-      <div data-mErr style="color:var(--red);font-size:13px;min-height:18px;margin-top:8px"></div>`,
+      <div style="font-size:12.5px;color:var(--text-3)">「${esc(rw.condition_txt)}」当前已攒 ${rw.progress}${rw.unit}，还差 ${rest}${rw.unit} 达成「${esc(rw.reward)}」。</div>
+      <div data-mErr style="color:var(--red);font-size:14.5px;min-height:18px;margin-top:8px"></div>`,
     onMount(el) {
       bodyEl = el;
       el.querySelector('#fAmt').focus();
@@ -426,7 +426,7 @@ function rewardModal(rw) {
       </div>
       <div class="form-row"><label>备注（可选）</label>
         <textarea id="fNote" class="input" maxlength="200" style="min-height:48px">${esc(data.note || '')}</textarea></div>
-      <div data-mErr style="color:var(--red);font-size:13px;min-height:18px"></div>`,
+      <div data-mErr style="color:var(--red);font-size:14.5px;min-height:18px"></div>`,
     onMount(el) {
       bodyEl = el;
       const typeSel = el.querySelector('#fType');

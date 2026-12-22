@@ -196,7 +196,7 @@ export function render(viewEl) {
         </select>`}
         ${isArchived ? '' : `<label class="chk-label"><input type="checkbox" data-filter="missing" ${q.missing ? 'checked' : ''}>缺资料</label>`}
         <button class="btn btn-sm" id="clearFilter">清除筛选</button>
-        <span id="prjCount" style="margin-left:auto;font-size:12px;color:var(--text-3);white-space:nowrap">共 ${state.projects.items.length} 个项目</span>
+        <span id="prjCount" style="margin-left:auto;font-size:13.5px;color:var(--text-3);white-space:nowrap">共 ${state.projects.items.length} 个项目</span>
       </div>
     </div>`;
 
@@ -205,7 +205,7 @@ export function render(viewEl) {
   viewEl.innerHTML = `
     <div class="wk-view">
     <div class="wk-pagehead">
-      <div class="wk-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('projects')}</div>
+      <div class="wk-ic">${icon('projects')}</div>
       <div><div class="wk-tit">${isArchived ? '完结台账' : '项目台账'}</div><div class="wk-desc" id="prjDesc">${headDesc}</div></div>
       <div class="wk-ops">
         <button class="btn btn-sm" data-prj-refresh>${icon('refresh')}<span>刷新</span></button>
@@ -380,7 +380,7 @@ function renderArchived(container) {
         <div class="hist-item">
           <span><a class="link" href="#/projects/${p.id}" data-opendetail="${p.id}">${esc(p.name)}</a>${p.audit_cents != null ? ` · 审定 ${fmt(p.audit_cents)}` : ''}</span>
           <span style="display:flex;align-items:center;gap:8px">
-            <span style="color:var(--text-3);font-size:12px">${esc(dash(p.code))}</span>
+            <span style="color:var(--text-3);font-size:13.5px">${esc(dash(p.code))}</span>
             <select class="status-inline" data-status="${p.id}" title="移出归档请改为进行中">${options('project_status', p.status, '')}</select>
           </span>
         </div>`).join('')}</div>`).join('');
@@ -389,12 +389,12 @@ function renderArchived(container) {
     const exp = !!state.yearsExpanded;
     container.innerHTML = years.map((y) => `
       <div class="past-month">
-        <div class="past-month-head" data-bmy="${y}"><span>${y} 年</span><span class="past-month-count">${byYear[y].length} 个</span><span class="past-month-caret">${exp ? '▾' : '▸'}</span></div>
+        <div class="past-month-head ${exp ? 'open' : ''}" data-bmy="${y}"><span>${y} 年</span><span class="past-month-count">${byYear[y].length} 个</span><span class="past-month-caret">${icon('chevD', { size: 16, stroke: 2 })}</span></div>
         <div class="past-month-body ${exp ? '' : 'hidden'}">${monthBlock(byYear[y])}</div>
       </div>`).join('');
     container.querySelectorAll('.past-month-head').forEach((h) => h.addEventListener('click', () => {
       const body = h.nextElementSibling; const o = body.classList.contains('hidden');
-      body.classList.toggle('hidden', !o); h.querySelector('.past-month-caret').textContent = o ? '▾' : '▸';
+      body.classList.toggle('hidden', !o); h.classList.toggle('open', o);
     }));
     // 归档项也可改状态（改回非终态即移出归档）；监听在 #view 委托上，避免重复绑定
   }).catch((e) => { container.innerHTML = `<div class="empty">已完结加载失败：${e.message}</div>`; });
@@ -490,7 +490,7 @@ export function openProjectModal(id, forcedP) {
         <div class="form-row"><label>项目类型</label><select id="f_type" class="input">${options('project_type', f('project_type'), '—')}</select></div>
         <div class="form-row"><label>报告文号</label>
           <input id="f_report" class="input" value="${esc(f('report_no'))}">
-          <span id="reportHint" style="font-size:12px;color:var(--orange);min-height:17px;display:block"></span>
+          <span id="reportHint" style="font-size:13.5px;color:var(--orange);min-height:17px;display:block"></span>
         </div>
         <div class="form-row"><label>项目区域</label><input id="f_region" class="input" value="${esc(f('region'))}"></div>
         <div class="form-row"><label>委托单位</label><input id="f_client" class="input" value="${esc(f('client_unit'))}"></div>
@@ -505,7 +505,7 @@ export function openProjectModal(id, forcedP) {
         <div class="form-row"><label>施工单位</label><input id="f_construct" class="input" value="${esc(f('construct_unit'))}"></div>
         <div class="form-row"><label id="f_submit_label">送审造价（元）· 对方编制送审</label><input id="f_submit" class="input" value="${p && p.submit_cents != null ? (p.submit_cents / 100) : ''}"></div>
         <div class="form-row"><label id="f_audit_label">审定造价（元）· 我方审核</label><input id="f_audit" class="input" value="${p && p.audit_cents != null ? (p.audit_cents / 100) : ''}"></div>
-        <div id="f_amount_hint" style="grid-column:1/-1;font-size:12px;color:var(--text-3);margin:-8px 0 8px"></div>
+        <div id="f_amount_hint" style="grid-column:1/-1;font-size:13.5px;color:var(--text-3);margin:-8px 0 8px"></div>
         <div class="form-row" style="grid-column:1/-1"><label>建筑面积（m²）</label><input id="f_area" class="input" value="${f('area_m2')}"></div>
         <div class="form-row"><label>项目状态</label><select id="f_status" class="input">${options('project_status', f('status'), '')}</select></div>
         <div class="form-row"><label>是否主办</label>

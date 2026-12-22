@@ -115,7 +115,7 @@ export function render(viewEl) {
   const viewSettled = state.feeView === 'settled';
   const feeHead = `
     <div class="wk-pagehead">
-      <div class="wk-ic" style="background:var(--green-soft,#E4F2E6);color:#2E7D43">${icon('fees')}</div>
+      <div class="wk-ic">${icon('fees')}</div>
       <div><div class="wk-tit">费用台账</div><div class="wk-desc">项目费用收支 · 按年归档</div></div>
       <div class="wk-ops">
         <button class="btn btn-sm" data-fee-refresh>${icon('refresh')}<span>刷新</span></button>
@@ -168,7 +168,7 @@ export function render(viewEl) {
   const mainHtml = `
     <div class="card" style="margin-top:12px">
       <div class="card-head"><h2>未收清费用台账</h2></div>
-      <div style="font-size:12px;color:var(--text-3);margin-bottom:6px">
+      <div style="font-size:13.5px;color:var(--text-3);margin-bottom:6px">
         当前：${topRows.length} 个项目 · 应收 ${fmt(shown.receivable)} · 未收 <b style="color:var(--red)">${fmt(shown.unpaid)}</b>
       </div>
       <div class="table-wrap"><table class="table table-fees">
@@ -257,7 +257,7 @@ export function render(viewEl) {
     const badList = viewEl.querySelector('#badList');
     const badRow = (r) => `<div class="hist-item">
       <span><a class="link" href="#/projects/${r.id}" data-opendetail="${r.id}">${esc(r.name)}</a><span style="margin-left:8px;color:var(--text-3)">${esc(r.project_type || '—')}</span></span>
-      <span style="color:var(--text-3);font-size:12px">应收 ${fmt(r.receivable)} · 已收 ${fmt(r.received)} · 未收 <b style="color:var(--red)">${fmt(r.unpaid)}</b></span>
+      <span style="color:var(--text-3);font-size:13.5px">应收 ${fmt(r.receivable)} · 已收 ${fmt(r.received)} · 未收 <b style="color:var(--red)">${fmt(r.unpaid)}</b></span>
     </div>`;
     if (!bad.length) {
       badList.innerHTML = `<div class="empty">该范围内暂无坏账项目</div>`;
@@ -270,12 +270,12 @@ export function render(viewEl) {
       const exp = !!state.yearsExpanded;
       badList.innerHTML = yrs.map((y) => `
         <div class="past-month">
-          <div class="past-month-head" data-bmy="${y}"><span>${y} 年</span><span class="past-month-count">${byY[y].length} 个</span><span class="past-month-caret">${exp ? '▾' : '▸'}</span></div>
+          <div class="past-month-head ${exp ? 'open' : ''}" data-bmy="${y}"><span>${y} 年</span><span class="past-month-count">${byY[y].length} 个</span><span class="past-month-caret">${icon('chevD', { size: 16, stroke: 2 })}</span></div>
           <div class="past-month-body ${exp ? '' : 'hidden'}">${byY[y].map(badRow).join('')}</div>
         </div>`).join('');
       badList.querySelectorAll('.past-month-head').forEach((h) => h.addEventListener('click', () => {
         const body = h.nextElementSibling; const o = body.classList.contains('hidden');
-        body.classList.toggle('hidden', !o); h.querySelector('.past-month-caret').textContent = o ? '▾' : '▸';
+        body.classList.toggle('hidden', !o); h.classList.toggle('open', o);
       }));
     }
   }
@@ -303,12 +303,12 @@ export function render(viewEl) {
       const exp = !!state.yearsExpanded;
       settledList.innerHTML = yearsShown.map((y) => `
         <div class="past-month">
-          <div class="past-month-head" data-bmy="${y}"><span>${y} 年</span><span class="past-month-count">${byYear[y].length} 个</span><span class="past-month-caret">${exp ? '▾' : '▸'}</span></div>
+          <div class="past-month-head ${exp ? 'open' : ''}" data-bmy="${y}"><span>${y} 年</span><span class="past-month-count">${byYear[y].length} 个</span><span class="past-month-caret">${icon('chevD', { size: 16, stroke: 2 })}</span></div>
           <div class="past-month-body ${exp ? '' : 'hidden'}">${monthBlock(byYear[y])}</div>
         </div>`).join('') || `<div class="empty">该范围内暂无已收清项目</div>`;
       settledList.querySelectorAll('.past-month-head').forEach((h) => h.addEventListener('click', () => {
         const body = h.nextElementSibling; const o = body.classList.contains('hidden');
-        body.classList.toggle('hidden', !o); h.querySelector('.past-month-caret').textContent = o ? '▾' : '▸';
+        body.classList.toggle('hidden', !o); h.classList.toggle('open', o);
       }));
     }
   }

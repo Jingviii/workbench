@@ -64,7 +64,7 @@ function render() {
 
   viewEl.innerHTML = `
     <div class="kb-head">
-      <div class="kb-head-ic">🔐</div>
+      <div class="kb-head-ic">${icon("passwords", { size: 24, stroke: 1.8 })}</div>
       <div class="kb-head-text">
         <div class="kb-head-tit">密码管理</div>
         <div class="kb-head-sub">集中管理账号密码 · 分类分组 · 一键复制</div>
@@ -89,7 +89,7 @@ function render() {
         </div>
       </aside>
       <section class="kb-main">
-        ${sel ? renderDetail(sel) : `<div class="pw-empty"><div class="pw-empty-ic">🔑</div><div class="nt-empty-tit">还没有选中账号</div><div class="nt-empty-sub">从左侧选择一条记录查看详情</div></div>`}
+        ${sel ? renderDetail(sel) : `<div class="pw-empty"><div class="pw-empty-ic">${icon('passwords', { size: 28, stroke: 1.8 })}</div><div class="nt-empty-tit">还没有选中账号</div><div class="nt-empty-sub">从左侧选择一条记录查看详情</div></div>`}
       </section>
     </div>`;
   bind();
@@ -142,7 +142,7 @@ function renderDetail(p) {
             <div class="pw-acc-row">
               <span class="pw-acc-label">${esc(a.label || '账号' + (i + 1))}</span>
               <span class="pw-acc-val">${esc(a.username || '')}</span>
-              ${a.remark ? `<span class="pw-acc-remark" style="color:var(--text-3);font-size:12px;margin-left:8px">${esc(a.remark)}</span>` : ''}
+              ${a.remark ? `<span class="pw-acc-remark" style="color:var(--text-3);font-size:13.5px;margin-left:8px">${esc(a.remark)}</span>` : ''}
               <button class="btn btn-xs" data-copy="${esc(a.username || '')}">复制</button>
             </div>
             <div class="pw-acc-row">

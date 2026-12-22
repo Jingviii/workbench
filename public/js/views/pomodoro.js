@@ -344,8 +344,8 @@ function renderTaskList() {
       </div>
       <div class="pomo-task-actions">
         <button class="pomo-ico-btn" data-act="active" title="${t.id === S.activeTaskId ? '取消活跃' : '设为当前任务'}">${t.id === S.activeTaskId ? '⏸' : '▶'}</button>
-        <button class="pomo-ico-btn" data-act="edit" title="编辑">✎</button>
-        <button class="pomo-ico-btn pomo-danger" data-act="delete" title="删除">🗑</button>
+        <button class="pomo-ico-btn" data-act="edit" title="编辑">${icon('edit', { size: 15, stroke: 1.8 })}</button>
+        <button class="pomo-ico-btn pomo-danger" data-act="delete" title="删除">${icon('trash', { size: 15, stroke: 1.8 })}</button>
       </div>
     </div>
   `).join('');

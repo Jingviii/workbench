@@ -204,7 +204,7 @@ function render() {
 
   viewEl.innerHTML = `
     <div class="kb-head">
-      <div class="kb-head-ic">📚</div>
+      <div class="kb-head-ic">${icon("notes", { size: 24, stroke: 1.8 })}</div>
       <div class="kb-head-text">
         <div class="kb-head-tit">个人知识库</div>
         <div class="kb-head-sub">Markdown 笔记 · 分类管理 · 导入导出</div>
@@ -233,7 +233,7 @@ function render() {
         </div>
       </aside>
       <section class="kb-main">
-        ${sel ? renderEditor(sel) : (ntNew ? renderEditor(null) : `<div class="nt-empty"><div class="nt-empty-ic">📝</div><div class="nt-empty-tit">还没有选中笔记</div><div class="nt-empty-sub">从左侧选择一篇笔记查看，或点击「新建笔记」开始记录</div></div>`)}
+        ${sel ? renderEditor(sel) : (ntNew ? renderEditor(null) : `<div class="nt-empty"><div class="nt-empty-ic">${icon('notes', { size: 28, stroke: 1.8 })}</div><div class="nt-empty-tit">还没有选中笔记</div><div class="nt-empty-sub">从左侧选择一篇笔记查看，或点击「新建笔记」开始记录</div></div>`)}
       </section>
     </div>`;
   bind();

@@ -255,24 +255,25 @@ const routes = async (app) => {
     return { id };
   });
   app.put('/api/settings/brand-icon-id', async (req, reply) => {
-    const id = String((req.body || {}).id || 'workbench');
+    const VALID_ICONS = ['workbench', 'case', 'book', 'star', 'chart', 'bolt', 'shield'];
+    let id = String((req.body || {}).id || 'workbench');
+    if (id === 'brief') id = 'workbench';
+    if (!VALID_ICONS.includes(id)) id = 'workbench';
     config.save({ brandIconId: id });
     return { ok: true, id };
   });
 
   // 主题 + 明暗模式（跨设备同步，存 config.json）
+  const VALID_THEMES = ['paper', 'apple'];
+  const normTheme = (t) => (VALID_THEMES.includes(String(t || '')) ? String(t) : 'paper');
   app.get('/api/settings/theme', async () => {
     const c = config.load();
-    return { theme: c.theme || 'paper', mode: c.mode || 'light' };
+    return { theme: normTheme(c.theme), mode: c.mode === 'dark' ? 'dark' : 'light' };
   });
   app.put('/api/settings/theme', async (req, reply) => {
     const b = req.body || {};
-    const VALID_THEMES = ['paper', 'default', 'apple', 'glass', 'editorial', 'brutalist', 'organic', 'morandi'];
     const patch = {};
-    if (b.theme) {
-      const t = String(b.theme).slice(0, 32);
-      patch.theme = VALID_THEMES.includes(t) ? t : 'paper';
-    }
+    if (b.theme) patch.theme = normTheme(String(b.theme).slice(0, 32));
     if (b.mode && ['light', 'dark'].includes(b.mode)) patch.mode = b.mode;
     if (Object.keys(patch).length) config.save(patch);
     return { ok: true, ...patch };

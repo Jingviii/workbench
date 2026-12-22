@@ -678,7 +678,7 @@ function warrantyTableHtml(rows, withAsset) {
 // 统计条：与「保质期」页一致的样式，给保修 / 保养用
 function summaryBar(items) {
   return `<div class="card" style="margin-bottom:12px"><div class="card-body" style="display:flex;gap:32px">
-    ${items.map(([label, value, color]) => `<div><b style="font-size:22px;${color ? 'color:' + color : ''}">${value}</b>
+    ${items.map(([label, value, color]) => `<div><b style="font-size:24px;${color ? 'color:' + color : ''}">${value}</b>
       <div class="fam-row-meta">${label}</div></div>`).join('')}
   </div></div>`;
 }
@@ -872,9 +872,9 @@ function expiryHtml() {
     '<button class="btn btn-primary" data-act="add-supply">' + icon('plus', { size: 16 }) + ' 新增用品</button>')}
     ${homeTabs()}
     <div class="card"><div class="card-body" style="display:flex;gap:32px">
-      <div><b style="font-size:22px">${rows.length}</b><div class="fam-row-meta">登记物品</div></div>
-      <div><b style="font-size:22px;color:var(--red)">${expired}</b><div class="fam-row-meta">已超期</div></div>
-      <div><b style="font-size:22px;color:var(--orange)">${soon}</b><div class="fam-row-meta">30 天内到期</div></div>
+      <div><b style="font-size:24px">${rows.length}</b><div class="fam-row-meta">登记物品</div></div>
+      <div><b style="font-size:24px;color:var(--red)">${expired}</b><div class="fam-row-meta">已超期</div></div>
+      <div><b style="font-size:24px;color:var(--orange)">${soon}</b><div class="fam-row-meta">30 天内到期</div></div>
     </div></div>
     <div style="margin-top:16px">${body}</div>`;
 }

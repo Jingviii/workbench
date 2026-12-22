@@ -76,7 +76,7 @@ function openJoinPlanModal(stageId) {
   const renderBody = () => `
     <div class="sch-form">
       <div class="field" style="margin-bottom:14px">
-        <label style="display:block;font-size:12.5px;font-weight:600;color:var(--text-2);margin-bottom:7px">加入日期</label>
+        <label style="display:block;font-size:14px;font-weight:600;color:var(--text-2);margin-bottom:7px">加入日期</label>
         <input id="joinDate" type="text" class="input datepicker" readonly value="${isoDate(0)}">
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
           <button type="button" class="btn btn-sm" data-jt="0">今天</button>
@@ -86,19 +86,19 @@ function openJoinPlanModal(stageId) {
         </div>
       </div>
       <div class="field" style="margin-bottom:14px">
-        <label style="display:block;font-size:12.5px;font-weight:600;color:var(--text-2);margin-bottom:8px">时间</label>
+        <label style="display:block;font-size:14px;font-weight:600;color:var(--text-2);margin-bottom:8px">时间</label>
         <div class="chips sch-modal-chips" id="joinSlots">
           ${slots.map((s) => `<button type="button" class="chip${selSlot === s ? ' active' : ''}" data-slot="${s}">${s}</button>`).join('')}
         </div>
         <div id="joinTimeRange" style="margin-top:10px;display:${selSlot === '指定时间' ? 'flex' : 'none'};align-items:center;gap:8px">
           <input id="joinTime" type="time" class="input" value="${selTime}">
-          <span style="font-size:12.5px;color:var(--text-3)">至</span>
+          <span style="font-size:14px;color:var(--text-3)">至</span>
           <input id="joinTimeEnd" type="time" class="input" value="${selEnd}">
-          <span style="font-size:11.5px;color:var(--text-3)">结束时间可不填</span>
+          <span style="font-size:13px;color:var(--text-3)">结束时间可不填</span>
         </div>
       </div>
       <div class="field">
-        <label style="display:block;font-size:12.5px;font-weight:600;color:var(--text-2);margin-bottom:8px">类型</label>
+        <label style="display:block;font-size:14px;font-weight:600;color:var(--text-2);margin-bottom:8px">类型</label>
         <div class="chips sch-modal-chips" id="joinTypes">
           ${types.map((t) => `<button type="button" class="chip${selType === t.key ? ' active' : ''}" data-type="${t.key}">${esc(t.label)}</button>`).join('')}
         </div>
@@ -197,11 +197,11 @@ export function render(viewEl, params) {
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:nowrap;gap:10px">
         <div style="flex:1;min-width:0">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span style="font-size:16px;font-weight:800">${esc(p.name)}</span>
+            <span style="font-size:17.5px;font-weight:800">${esc(p.name)}</span>
             ${p.is_lead ? '<span class="badge" style="background:var(--primary-light);color:var(--primary-dark)">主办</span>' : ''}
             ${p.is_bad_debt ? '<span class="badge gray">坏账</span>' : ''}
           </div>
-          <div style="color:var(--text-3);font-size:12px;margin-top:3px">${esc(dash(p.code))} · ${esc(dash(p.project_type))} · ${esc(dash(p.region))}</div>
+          <div style="color:var(--text-3);font-size:13.5px;margin-top:3px">${esc(dash(p.code))} · ${esc(dash(p.project_type))} · ${esc(dash(p.region))}</div>
         </div>
         <div class="btn-cluster" style="display:flex;gap:8px">
           <button class="btn btn-xs" data-action="edit">编辑</button>
@@ -274,7 +274,7 @@ function progressBar(p, stages) {
   const labels = stages.map((s) => `<span class="${cls(s)}">${esc(s.name)}</span>`).join('');
   const bars = stages.map((s) => `<div class="step ${cls(s)}"></div>`).join('');
   const curText = current ? ` · 当前阶段：<b style="color:var(--primary-dark)">${esc(current.name)}</b>` : '';
-  return `<div class="progress">${bars}</div><div class="progress-labels">${labels}</div><div style="color:var(--text-3);font-size:12px;margin-top:6px">已完成 ${done}/${stages.length} 阶段${curText}</div>`;
+  return `<div class="progress">${bars}</div><div class="progress-labels">${labels}</div><div style="color:var(--text-3);font-size:13.5px;margin-top:6px">已完成 ${done}/${stages.length} 阶段${curText}</div>`;
 }
 
 /** 备忘内容渲染：新数据是 HTML（后端已清洗）直接展示；旧数据是 Markdown 则先转 HTML（一次性迁移） */
@@ -331,7 +331,7 @@ function renderOverview(el, p, d) {
       </div>
     </div>
     <div class="card dt-col memo-col">
-      <div class="card-head"><h2>备忘 <span style="font-size:11px;color:var(--text-3);font-weight:400">富文本 · 所见即所得</span></h2></div>
+      <div class="card-head"><h2>备忘 <span style="font-size:12.5px;color:var(--text-3);font-weight:400">富文本 · 所见即所得</span></h2></div>
       <div class="dt-body">
         <div id="notesEdit"></div>
       </div>
@@ -378,7 +378,7 @@ function renderOverview(el, p, d) {
 
 function renderStages(el, p, d) {
   // 实际完成日期：可直接编辑，并显示完整年份（YYYY-MM-DD，不省略年）
-  const DATE_STYLE = 'min-height:30px;font-size:13px;padding:2px 6px;width:132px';
+  const DATE_STYLE = 'min-height:30px;font-size:14.5px;padding:2px 6px;width:132px';
   const rows = d.stages.map((s, idx) => {
     // 「开始」按钮：仅当前置阶段全部已完成时可用
     const prevAllDone = idx === 0 || d.stages.slice(0, idx).every((x) => x.status === '已完成');
@@ -392,7 +392,7 @@ function renderStages(el, p, d) {
         <input type="text" class="input datepicker" readonly style="${DATE_STYLE}" data-actual="${s.id}" value="${esc(s.actual_date || '')}">
       </td>
       <td>
-        <input class="input" style="min-height:30px;font-size:13px;padding:2px 8px;min-width:140px"
+        <input class="input" style="min-height:30px;font-size:14.5px;padding:2px 8px;min-width:140px"
                data-remark="${s.id}" value="${esc(s.remark || '')}" placeholder="随手记录…">
       </td>
       <td><span class="badge ${s.status === '已完成' ? 'green' : (s.status === '进行中' ? 'blue' : '')}">${esc(s.status)}</span></td>
@@ -408,7 +408,7 @@ function renderStages(el, p, d) {
   }).join('');
   el.innerHTML = `<div class="card">
     <div class="card-head"><h2>进度阶段</h2><button class="btn btn-sm" data-add>+ 阶段</button></div>
-    <div style="font-size:12px;color:var(--text-3);margin-bottom:6px">可点 ↑ / ↓ 调整本项目阶段顺序；看板列顺序仍以字典设置为准。</div>
+    <div style="font-size:13.5px;color:var(--text-3);margin-bottom:6px">可点 ↑ / ↓ 调整本项目阶段顺序；看板列顺序仍以字典设置为准。</div>
     <div class="table-wrap"><table class="table"><thead><tr>
       <th>阶段</th><th>计划日期</th><th>实际完成（可编辑）</th><th>备注</th><th>状态</th><th style="text-align:right">操作</th>
     </tr></thead><tbody>${rows}</tbody></table></div>
@@ -530,7 +530,7 @@ function renderDocsCore(el, p, d) {
           <span class="badge">${esc(c.direction || '')}</span>
           ${c.channel ? `<span class="badge">${esc(c.channel)}</span>` : ''}
           ${c.counterpart ? esc(c.counterpart) : ''}
-          <span style="color:var(--text-3);font-size:12px;margin-left:6px">${esc(String(c.occur_at).slice(0, 16))}</span>
+          <span style="color:var(--text-3);font-size:13.5px;margin-left:6px">${esc(String(c.occur_at).slice(0, 16))}</span>
         </div>
         <span class="btn-cluster">
           <button class="btn btn-sm" data-editcorr="${c.id}">修改</button>
@@ -831,7 +831,7 @@ function renderHandlers(el, p, d) {
   const totalAmount = list.reduce((s, h) => s + (h.amount_cents || 0), 0);
   const handlers = list.map((h) => {
     const isSelf = h.handler_name === '本人';
-    const tip = isSelf ? ' <span style="color:var(--text-3);font-size:12px">(固定行，不可删除)</span>' : '';
+    const tip = isSelf ? ' <span style="color:var(--text-3);font-size:13.5px">(固定行，不可删除)</span>' : '';
     return `<tr>
       <td>${esc(h.major_type || '—')}</td><td>${esc(h.handler_name)}${tip}</td>
       <td class="num">${h.amount_cents != null ? fmt(h.amount_cents) : '—'}</td>
@@ -900,8 +900,8 @@ function renderFeesCore(el, p, d) {
   const fees = feeRows.map(({ f, received, unpaid }) => {
     // 「本人收费」是常驻行（新建项目自动生成，金额默认 0）：只能改金额，不给删除
     const isSelf = f.fee_name === SELF_FEE_NAME;
-    const tip = isSelf ? ' <span style="color:var(--text-3);font-size:12px">(本人收费，默认 0，可改)</span>' : '';
-    return '<tr><td>' + esc(f.fee_name) + (f.remark ? ' <span style="color:var(--text-3);font-size:12px">· ' + esc(f.remark) + '</span>' : '') + tip + '</td>'
+    const tip = isSelf ? ' <span style="color:var(--text-3);font-size:13.5px">(本人收费，默认 0，可改)</span>' : '';
+    return '<tr><td>' + esc(f.fee_name) + (f.remark ? ' <span style="color:var(--text-3);font-size:13.5px">· ' + esc(f.remark) + '</span>' : '') + tip + '</td>'
       + '<td class="num">' + fmt(f.fee_cents) + '</td><td class="num">' + fmt(received) + '</td><td class="num" style="color:var(--red)">' + fmt(unpaid) + '</td>' +
       '<td style="text-align:right;white-space:nowrap"><span class="btn-cluster">' +
       '<button class="btn btn-sm" data-pay="' + f.id + '">收款</button>' +
@@ -912,7 +912,7 @@ function renderFeesCore(el, p, d) {
   }).join('');
   el.innerHTML = `<div class="card"><div class="card-head"><h2>收费</h2><button class="btn btn-sm" data-addfee>+ 费用</button></div>
     <div class="table-wrap"><table class="table"><thead><tr><th>费用</th><th class="num">应收</th><th class="num">已收</th><th class="num">未收</th><th style="text-align:right">操作</th></tr></thead>
-    <tbody>${fees || `<tr><td>${SELF_FEE_NAME} <span style="color:var(--text-3);font-size:12px">(默认 0，点「修改」填金额)</span></td><td class="num">${fmt(0)}</td><td class="num">—</td><td class="num">—</td><td></td></tr>`}${feeRows.length ? `<tr style="font-weight:600;background:var(--border-hair, rgba(0,0,0,.03))"><td>合计</td><td class="num">${fmt(tReceivable)}</td><td class="num">${fmt(tReceived)}</td><td class="num" style="color:var(--red)">${fmt(tUnpaid)}</td><td></td></tr>` : ''}</tbody></table></div>
+    <tbody>${fees || `<tr><td>${SELF_FEE_NAME} <span style="color:var(--text-3);font-size:13.5px">(默认 0，点「修改」填金额)</span></td><td class="num">${fmt(0)}</td><td class="num">—</td><td class="num">—</td><td></td></tr>`}${feeRows.length ? `<tr style="font-weight:600;background:var(--border-hair, rgba(0,0,0,.03))"><td>合计</td><td class="num">${fmt(tReceivable)}</td><td class="num">${fmt(tReceived)}</td><td class="num" style="color:var(--red)">${fmt(tUnpaid)}</td><td></td></tr>` : ''}</tbody></table></div>
   </div>`;
 
   el.querySelectorAll('[data-pay]').forEach((b) => b.addEventListener('click', () => {
@@ -965,11 +965,11 @@ function renderFeesCore(el, p, d) {
             box.innerHTML = `
               <div class="form-row"><label>计费基数（元）</label><input id="ef_base" class="input" type="number" step="0.01" value="${fee.base_cents != null ? (fee.base_cents / 100) : ''}"></div>
               <div class="form-row"><label>费率（%）</label><input id="ef_rate" class="input" type="number" step="0.01" value="${fee.rate != null ? fee.rate : ''}"></div>
-              <div style="font-size:12px;color:var(--text-3);margin:-4px 0 8px">应收 = 基数 × 费率%</div>`;
+              <div style="font-size:13.5px;color:var(--text-3);margin:-4px 0 8px">应收 = 基数 × 费率%</div>`;
           } else if (mode === 'cut_rate') {
             box.innerHTML = `
               <div class="form-row"><label>费率（%）</label><input id="ef_rate" class="input" type="number" step="0.01" value="${fee.rate != null ? fee.rate : ''}"></div>
-              <div style="font-size:12px;color:var(--text-3);margin:-4px 0 8px">应收 = 核减额 × 费率%（核减额 = 该项目的送审 − 审定）</div>`;
+              <div style="font-size:13.5px;color:var(--text-3);margin:-4px 0 8px">应收 = 核减额 × 费率%（核减额 = 该项目的送审 − 审定）</div>`;
           } else {
             box.innerHTML = `<div class="form-row"><label>应收金额（元）</label><input id="ef_amount" class="input" type="number" step="0.01" value="${fee.fee_cents != null ? (fee.fee_cents / 100) : ''}"></div>`;
           }
@@ -1102,7 +1102,7 @@ function renderFeesCore(el, p, d) {
 
 function renderAttachments(el, p, d) {
   const atts = d.attachments.map((a) => `<tr><td><a class="link" href="/api/attachments/${a.id}/raw" target="_blank">${esc(a.file_name)}</a></td>
-    <td><select class="input" data-cat="${a.id}" style="min-height:30px;font-size:13px">${options('attach_cat', a.category, '未分类')}</select></td>
+    <td><select class="input" data-cat="${a.id}" style="min-height:30px;font-size:14.5px">${options('attach_cat', a.category, '未分类')}</select></td>
     <td>${(a.file_size / 1024).toFixed(1)}KB</td>
     <td><button class="btn btn-sm" data-attdel="${a.id}">删除</button></td></tr>`).join('');
   el.innerHTML = `<div class="card">

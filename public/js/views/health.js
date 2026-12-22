@@ -85,7 +85,7 @@ export function render(viewEl, params = {}) {
   const people = state.healthPeople || [];
   viewEl.innerHTML = `
     <div class="wk-pagehead">
-      <div class="wk-ic" style="background:#D6336C1A;color:#D6336C">${icon('heart', { size: 24 })}</div>
+      <div class="wk-ic">${icon('heart', { size: 24 })}</div>
       <div>
         <div class="wk-tit">健康记录</div>
         <div class="wk-desc">家人和宠物的就诊、用药、疫苗与保险</div>
@@ -134,7 +134,7 @@ function renderPerson(viewEl, params) {
 
   viewEl.innerHTML = `
     <div class="wk-pagehead">
-      <div class="wk-ic" style="background:${color}1A;color:${color}">${icon(isPet ? 'heart' : 'user', { size: 24 })}</div>
+      <div class="wk-ic">${icon(isPet ? 'heart' : 'user', { size: 24 })}</div>
       <div>
         <div class="wk-tit">${esc(p.name)}</div>
         <div class="wk-desc">${[isPet ? '宠物' : '', p.relation, p.birthday ? ageOf(p.birthday) : ''].filter(Boolean).join(' · ') || '家庭成员'}</div>

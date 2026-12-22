@@ -235,7 +235,7 @@ export function promptDialog({
           <input class="input" data-pd-input maxlength="${maxlength}"
                  value="${esc(value)}" placeholder="${esc(placeholder)}" autocomplete="off">
         </div>
-        <div data-pd-err style="min-height:18px;font-size:13px;color:var(--red)"></div>`,
+        <div data-pd-err style="min-height:18px;font-size:14.5px;color:var(--red)"></div>`,
       onMount(bodyEl, close) {
         inputEl = bodyEl.querySelector('[data-pd-input]');
         errEl = bodyEl.querySelector('[data-pd-err]');

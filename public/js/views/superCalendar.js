@@ -224,14 +224,14 @@ export function render(viewEl) {
           </div>
         </div>
         ${calMonthGrid(y, m)}
-        <div style="padding:10px 14px 8px;font-size:11px;color:var(--text-3);display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+        <div style="padding:10px 14px 8px;font-size:12.5px;color:var(--text-3);display:flex;gap:12px;flex-wrap:wrap;align-items:center">
           <span>图例：</span>${cats.map((c) => `<span style="display:inline-flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:50%;background:${catColor(c.name)};display:inline-block"></span>${esc(c.name)}</span>`).join('')}
           <span style="margin-left:auto">点击日期查看当天事件</span>
         </div>
       </div>
       <div>
         <div class="card">
-          <div class="card-head"><h3>即将到来</h3><div style="margin-left:auto;font-size:12px;color:var(--text-3)">${upList.length} 条</div></div>
+          <div class="card-head"><h3>即将到来</h3><div style="margin-left:auto;font-size:13.5px;color:var(--text-3)">${upList.length} 条</div></div>
           <div class="card-body">${upList.length ? upList.map((e) => eventRow(e, false)).join('') : '<div class="lif-empty"><b>该筛选下暂无即将到来事件</b>点日历任意日期查看当天安排</div>'}</div>
         </div>
         ${calSel ? `
@@ -369,7 +369,7 @@ function openEventModal(ev = null) {
           <select class="input" data-f-lmonth>${monthOpts}</select>
           <select class="input" data-f-lday>${dayOpts}</select>
         </div>
-        <div class="lif-hint" style="font-size:12px;color:var(--text-3);margin-top:4px">农历日期每年对应的公历日不同，日历会自动换算。</div>
+        <div class="lif-hint" style="font-size:13.5px;color:var(--text-3);margin-top:4px">农历日期每年对应的公历日不同，日历会自动换算。</div>
       </div>
       <div class="form-row">
         <label>分类</label>
@@ -383,7 +383,7 @@ function openEventModal(ev = null) {
         <label>备注（可选）</label>
         <textarea class="input" data-f-note maxlength="200" style="min-height:60px">${esc(data.note || '')}</textarea>
       </div>
-      <div data-f-err style="min-height:18px;font-size:13px;color:var(--red)"></div>`,
+      <div data-f-err style="min-height:18px;font-size:14.5px;color:var(--red)"></div>`,
     onMount(el, close) {
       bodyEl = el;
       closeFn = close;
