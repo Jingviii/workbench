@@ -175,6 +175,28 @@ async function onStatusDelegate(e) {
   await refreshContentOnly();
 }
 
+// 当前生效的筛选条件 → 小标签（用于筛选栏下方展示与逐个移除）
+function activeFilterList(q) {
+  const list = [];
+  if (q.q) list.push({ key: 'q', label: `搜索「${q.q}」` });
+  if (q.year) list.push({ key: 'year', label: `${q.year} 年` });
+  const names = q.sourceNames || [];
+  if (names.length) {
+    list.push({ key: 'source', label: `来源：${names.slice(0, 2).join('、')}${names.length > 2 ? ` 等 ${names.length} 项` : ''}` });
+  }
+  if (q.type) list.push({ key: 'type', label: `类型：${q.type}` });
+  if (q.status) list.push({ key: 'status', label: `状态：${q.status}` });
+  if (q.alert) list.push({ key: 'alert', label: q.alert === 'overdue' ? '已超期' : '7 天内到期' });
+  if (q.missing) list.push({ key: 'missing', label: '缺资料' });
+  if (q.unpaid) list.push({ key: 'unpaid', label: '未收' });
+  if (q.toarchive) list.push({ key: 'toarchive', label: '待存档' });
+  if (q.sort && q.sort !== 'default') {
+    const sortMap = { code: '编号大→小', entrust: '接收时间近→远', deadline: '应完成时间近→远', created: '新建时间近→远' };
+    list.push({ key: 'sort', label: `排序：${sortMap[q.sort] || q.sort}` });
+  }
+  return list;
+}
+
 export function render(viewEl) {
   const items = state.projects.items || [];
   const q = state.projectQuery;
@@ -199,10 +221,14 @@ export function render(viewEl) {
       ? projYears.map((y) => `<option value="${y}"${q.year === y ? ' selected' : ''}>${y} 年</option>`)
       : []).join('');
 
-  // 筛选栏：年份 → 来源 → 类型 → 状态 → 超期 → 排序 → 缺资料 → 清除筛选 → 计数
+  // 筛选栏：年份 → 来源 → 类型 → 状态 → 超期 → 排序 → 缺资料 → 计数；有筛选时才显示条件标签和清除按钮
+  const activeList = activeFilterList(q);
+  const chipsHtml = activeList.length
+    ? `<div class="active-filters" id="activeFilters"><span class="af-label">已筛选 ${activeList.length} 项</span>${activeList.map((c) => `<button type="button" class="af-chip" data-chip-remove="${c.key}" title="移除该筛选">${esc(c.label)}${icon('close', { size: 12, stroke: 2 })}</button>`).join('')}<button type="button" class="af-clear" id="clearFilter">清除全部</button></div>`
+    : '';
   const filterCard = `
     <div class="card" style="margin-bottom:12px">
-      <div class="ledger-filters" style="margin-bottom:0">
+      <div class="ledger-filters" style="margin-bottom:${activeList.length ? '8px' : '0'}">
         <select class="filter-sel" data-filter="year">${yearOpts}</select>
         ${srcFilter}
         <select class="filter-sel" data-filter="type">${options('project_type', q.type, '类型：全部')}</select>
@@ -220,9 +246,9 @@ export function render(viewEl) {
           <option value="created"${q.sort === 'created' ? ' selected' : ''}>新建时间近→远</option>
         </select>`}
         ${isArchived ? '' : `<label class="chk-label"><input type="checkbox" data-filter="missing" ${q.missing ? 'checked' : ''}>缺资料</label>`}
-        <button class="btn btn-sm" id="clearFilter">清除筛选</button>
         <span id="prjCount" style="margin-left:auto;font-size:13.5px;color:var(--text-3);white-space:nowrap">共 ${state.projects.items.length} 个项目</span>
       </div>
+      ${chipsHtml}
     </div>`;
 
   const curView = isArchived ? 'archive' : (q.view === 'board' ? 'board' : 'list');
@@ -304,6 +330,16 @@ export function render(viewEl) {
   if (!viewBound) {
     viewBound = true;
     viewEl.addEventListener('click', (e) => {
+      const chip = e.target.closest && e.target.closest('[data-chip-remove]');
+      if (chip) {
+        const k = chip.dataset.chipRemove;
+        const q2 = state.projectQuery;
+        if (k === 'source') { q2.sourceCats = []; q2.sourceNames = []; }
+        else if (k === 'sort') { q2.sort = ''; }
+        else { q2[k] = ''; }
+        reload();
+        return;
+      }
       const st = e.target.closest && e.target.closest('[data-stat-action]');
       if (st) { applyStatAction(st.dataset.statAction); return; }
       const a = e.target.closest && e.target.closest('[data-opendetail]');

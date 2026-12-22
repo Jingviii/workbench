@@ -2680,3 +2680,13 @@ html[data-mode="dark"] .src-panel { background: #1d2025; border-color: rgba(255,
 .wk-stat-card.is-zero .wk-stat-ic { background: var(--bg-2) !important; color: var(--text-3) !important; }
 .wk-stat-card.is-zero .wk-stat-num { color: var(--text-3) !important; }
 .wk-stat-card.is-active { border-color: var(--primary) !important; box-shadow: 0 0 0 3px var(--primary-soft); }
+
+/* 项目台账：已筛选条件标签行（有筛选才渲染） */
+.active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 9px; border-top: 1px dashed var(--border-hair); }
+.active-filters .af-label { font-size: 12.5px; color: var(--text-3); margin-right: 2px; white-space: nowrap; }
+.active-filters .af-chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px 0 10px; border-radius: 999px; border: 1px solid var(--border-soft); background: var(--primary-soft); color: var(--primary-dark); font-size: 12.5px; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
+.active-filters .af-chip:hover { background: var(--card); border-color: var(--primary); }
+.active-filters .af-chip svg { opacity: .65; }
+.active-filters .af-chip:hover svg { opacity: 1; }
+.active-filters .af-clear { margin-left: 2px; border: 0; background: transparent; color: var(--text-3); font-size: 12.5px; cursor: pointer; padding: 4px 6px; border-radius: 8px; }
+.active-filters .af-clear:hover { color: var(--red); background: var(--red-bg); }
