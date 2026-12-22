@@ -275,10 +275,12 @@ function updateTimerUI() {
     const cfg = modeCfg();
     const total = (S.settings[cfg.key] || cfg.min) * 60;
     const ratio = total > 0 ? 1 - S.remain / total : 0;
-    const circ = 2 * Math.PI * 84;
+    const circ = 2 * Math.PI * 76;
     ring.setAttribute('stroke-dashoffset', circ * (1 - ratio));
     ring.setAttribute('stroke', cfg.cssVar);
   }
+  const wrap = document.querySelector('.pomo-timer-wrap');
+  if (wrap) wrap.classList.toggle('is-running', !!S.running);
   const label = document.querySelector('.pomo-mode-label');
   if (label) {
     const cfg = modeCfg();
@@ -402,7 +404,7 @@ export async function render() {
   const cfg = modeCfg();
   const total = (S.settings[cfg.key] || cfg.min) * 60;
   const ratio = total > 0 ? 1 - S.remain / total : 0;
-  const circ = 2 * Math.PI * 84;
+  const circ = 2 * Math.PI * 76;
   const activeTask = S.tasks.find(t => t.id === S.activeTaskId);
 
   viewEl.innerHTML = `
@@ -422,13 +424,23 @@ export async function render() {
             ${MODES.map(m => `<button class="pomo-mode-tab ${m.key === S.mode ? 'active' : ''}" data-mode="${m.key}" style="--mc:${m.cssVar}">${m.name}</button>`).join('')}
           </div>
 
-          <div class="pomo-timer-wrap">
+          <div class="pomo-timer-wrap${S.running ? ' is-running' : ''}">
             <div class="pomo-big-ring">
               <svg viewBox="0 0 200 200">
-                <circle cx="100" cy="100" r="84" fill="none" stroke="var(--pomo-ring-bg)" stroke-width="14"/>
-                <circle class="pomo-ring-progress" cx="100" cy="100" r="84" fill="none"
-                  stroke="${cfg.cssVar}" stroke-width="14" stroke-linecap="round"
-                  stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - ratio)}"
+                <g class="pomo-ticks" aria-hidden="true">
+                  ${Array.from({ length: 60 }, (_, i) => {
+                    const major = i % 5 === 0;
+                    const a = (i * 6 - 90) * Math.PI / 180;
+                    const r1 = major ? 86 : 90.5, r2 = 95;
+                    const x1 = (100 + Math.cos(a) * r1).toFixed(2), y1 = (100 + Math.sin(a) * r1).toFixed(2);
+                    const x2 = (100 + Math.cos(a) * r2).toFixed(2), y2 = (100 + Math.sin(a) * r2).toFixed(2);
+                    return `<line class="${major ? 'major' : ''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+                  }).join('')}
+                </g>
+                <circle class="pomo-ring-bg" cx="100" cy="100" r="76" fill="none" stroke-width="10"/>
+                <circle class="pomo-ring-progress" cx="100" cy="100" r="76" fill="none"
+                  stroke="${cfg.cssVar}" stroke-width="10" stroke-linecap="round"
+                  stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${(circ * (1 - ratio)).toFixed(2)}"
                   transform="rotate(-90 100 100)"/>
               </svg>
               <div class="pomo-big-time">${fmtTime(S.remain)}</div>

@@ -72,16 +72,18 @@ export function render(viewEl) {
   const h = state.home;
   const s = h.stats;
 
+  // 数字滚动（DawnUI「滚轮计数器」思路）：首次渲染时从 0 滚到目标值
+  const numSpan = (val, txt, unit = '') => `<span class="num-val" data-val="${val}"${unit ? ` data-unit="${unit}"` : ''}>${txt}</span>`;
   const statsHtml = `
-    <div class="stat-card" data-goto="projects?status=进行中"><div class="stat-num">${s.in_progress}</div><div class="stat-label">进行中项目</div></div>
-    <div class="stat-card" data-goto="projects?alert=overdue"><div class="stat-num red">${s.alert_overdue || 0}</div><div class="stat-label">已超期项目</div></div>
-    <div class="stat-card" data-goto="projects?alert=7d"><div class="stat-num">${s.alert_due7 || 0}</div>
+    <div class="stat-card" data-goto="projects?status=进行中"><div class="stat-num">${numSpan(s.in_progress, s.in_progress)}</div><div class="stat-label">进行中项目</div></div>
+    <div class="stat-card" data-goto="projects?alert=overdue"><div class="stat-num red">${numSpan(s.alert_overdue || 0, s.alert_overdue || 0)}</div><div class="stat-label">已超期项目</div></div>
+    <div class="stat-card" data-goto="projects?alert=7d"><div class="stat-num">${numSpan(s.alert_due7 || 0, s.alert_due7 || 0)}</div>
       <div class="stat-label">超期预警项目<div class="stat-sub">7天及7天内</div></div></div>
-    <div class="stat-card" data-goto="projects?missing=1"><div class="stat-num">${s.missing_docs}</div><div class="stat-label">缺资料项目</div></div>
-    <div class="stat-card" data-goto="projects?status=待结算"><div class="stat-num">${s.pending_settle || 0}</div><div class="stat-label">待结算项目</div></div>
-    <div class="stat-card" data-goto="projects?status=暂停中"><div class="stat-num">${s.pending_pause || 0}</div><div class="stat-label">暂停中项目</div></div>
-    <div class="stat-card" data-goto="projects?toarchive=1"><div class="stat-num">${s.to_archive || 0}</div><div class="stat-label">待存档项目</div></div>
-    <div class="stat-card" data-goto="fees?filter=unpaid"><div class="stat-num red">${fmtWan(s.total_unpaid)}<span style="font-size:13px">万</span></div><div class="stat-label">未收合计</div></div>
+    <div class="stat-card" data-goto="projects?missing=1"><div class="stat-num">${numSpan(s.missing_docs, s.missing_docs)}</div><div class="stat-label">缺资料项目</div></div>
+    <div class="stat-card" data-goto="projects?status=待结算"><div class="stat-num">${numSpan(s.pending_settle || 0, s.pending_settle || 0)}</div><div class="stat-label">待结算项目</div></div>
+    <div class="stat-card" data-goto="projects?status=暂停中"><div class="stat-num">${numSpan(s.pending_pause || 0, s.pending_pause || 0)}</div><div class="stat-label">暂停中项目</div></div>
+    <div class="stat-card" data-goto="projects?toarchive=1"><div class="stat-num">${numSpan(s.to_archive || 0, s.to_archive || 0)}</div><div class="stat-label">待存档项目</div></div>
+    <div class="stat-card" data-goto="fees?filter=unpaid"><div class="stat-num red">${numSpan(s.total_unpaid, fmtWan(s.total_unpaid), 'wan')}<span style="font-size:13px">万</span></div><div class="stat-label">未收合计</div></div>
     ${(h.customCards || []).map((c) => `
       <div class="stat-card" data-ccedit="${c.id}" title="编辑/删除" style="position:relative">
         ${editMode ? `<button class="cc-del" data-ccdel="${c.id}" title="删除该卡">−</button>` : ''}
@@ -269,6 +271,29 @@ export function render(viewEl) {
   // 今日计划模块渲染（复用日程计划的同一套渲染逻辑）
   const todayPlanEl = document.getElementById('home-today-plan');
   if (todayPlanEl) renderTodayModule(todayPlanEl);
+
+  // 数字滚轮：从 0 滚到目标值（600ms，减少动效偏好下跳过）
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  viewEl.querySelectorAll('.stat-card .num-val').forEach((el) => {
+    if (reduceMotion) return;
+    const raw = Number(el.dataset.val);
+    if (!Number.isFinite(raw)) return;
+    const isWan = el.dataset.unit === 'wan' || el.closest('.stat-num').textContent.includes('万');
+    const target = isWan ? raw / 1000000 : raw;
+    const decimals = isWan ? 2 : 0;
+    const t0 = performance.now();
+    const dur = 620;
+    el.classList.add('rolling');
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - p, 3);   // easeOutCubic
+      const v = target * e;
+      el.textContent = decimals ? v.toFixed(decimals) : String(Math.round(v));
+      if (p < 1) requestAnimationFrame(step);
+      else { el.textContent = decimals ? target.toFixed(decimals) : String(target); setTimeout(() => el.classList.remove('rolling'), 180); }
+    };
+    requestAnimationFrame(step);
+  });
 
   viewEl.querySelectorAll('.stat-card[data-goto]').forEach((c) => {
     c.addEventListener('click', () => { location.hash = '#/' + c.dataset.goto; });

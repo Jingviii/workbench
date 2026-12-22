@@ -1057,3 +1057,17 @@
   height: 15px;
   flex: none;
 }
+
+/* =========================================================================
+   番茄钟表盘增强（DawnUI「时钟扫动」思路）
+   60 个刻度点 + 运行呼吸光；环半径 84 → 76 给刻度留出外圈。
+   ========================================================================= */
+.pomo-ticks line { stroke: var(--pomo-ring-bg); opacity: .55; stroke-width: 1.4; stroke-linecap: round; }
+.pomo-ticks line.major { opacity: .95; stroke-width: 2; }
+.pomo-ring-bg { stroke: var(--pomo-ring-bg); opacity: .75; }
+.pomo-big-ring .pomo-ring-progress { transition: stroke-dashoffset .5s linear, stroke .2s ease; }
+.pomo-timer-wrap.is-running .pomo-big-ring { animation: pomoBreath 2.6s ease-in-out infinite; }
+@keyframes pomoBreath { 0%,100% { transform: scale(1); } 50% { transform: scale(1.012); } }
+@media (prefers-reduced-motion: reduce) {
+  .pomo-timer-wrap.is-running .pomo-big-ring { animation: none; }
+}

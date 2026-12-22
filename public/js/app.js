@@ -390,6 +390,7 @@ async function navigate() {
     if (view.load) await view.load(state.route.params);
     state.route = parseHash();
     refreshAll();
+    pulseViewEnter();   // 路由切换轻微进场（refreshAll 内部重绘不触发）
     refreshTicker();   // 顶栏临期提醒随手刷新，不阻塞页面渲染
     // 主内容区是独立滚动容器（见 app.css 的 .view），切换页面要重置它的滚动位置；
     // 数据刷新（refreshAll）本身不回顶部，删一条记录不会弹回顶端。
@@ -567,10 +568,179 @@ async function showChangelog() {
   });
 }
 
+// ============================================================
+// DawnUI 风格交互增强（v5.9 预览）
+// 1) 侧栏收起  2) Ctrl+K 快捷指令  3) 路由进场  4) 明暗切换图标动画
+// ============================================================
+
+let _viewEnterTimer = null;
+function pulseViewEnter() {
+  const el = qs('#view');
+  if (!el) return;
+  el.classList.remove('view-enter');
+  void el.offsetWidth;            // 强制回流，让动画可以重新播放
+  el.classList.add('view-enter');
+  if (_viewEnterTimer) clearTimeout(_viewEnterTimer);
+  _viewEnterTimer = setTimeout(() => el.classList.remove('view-enter'), 380);
+}
+
+function initSidebarCollapse() {
+  const layout = qs('.layout');
+  const btn = qs('#sidebarToggle');
+  if (!layout || !btn) return;
+  const apply = (collapsed) => {
+    layout.classList.toggle('side-collapsed', collapsed);
+    btn.setAttribute('aria-pressed', collapsed ? 'true' : 'false');
+    btn.title = collapsed ? '展开侧栏' : '收起侧栏';
+  };
+  apply(localStorage.getItem('sidebarCollapsed') === '1');
+  btn.addEventListener('click', () => {
+    const next = !layout.classList.contains('side-collapsed');
+    localStorage.setItem('sidebarCollapsed', next ? '1' : '0');
+    apply(next);
+  });
+  // 收起后的悬停气泡文字 = 导航标题
+  qsa('.sidebar .nav-item').forEach((a) => {
+    const t = a.querySelector('.nav-title');
+    if (t) a.dataset.tip = t.textContent.trim();
+  });
+}
+
+// ---------- Ctrl+K 快捷指令（页面跳转 + 全局搜索） ----------
+const cmdk = { open: false, items: [], index: 0, reqId: 0, timer: null };
+const cmdkEsc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function cmdkHl(s, kw) {
+  const t = cmdkEsc(s);
+  if (!kw) return t;
+  const k = cmdkEsc(kw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  try { return t.replace(new RegExp(k, 'gi'), (m) => `<mark>${m}</mark>`); } catch { return t; }
+}
+function cmdkNavItems() {
+  return qsa('.sidebar .nav-item').filter((a) => a.offsetParent !== null).map((a) => ({
+    sec: '页面',
+    label: (a.querySelector('.nav-title') || {}).textContent || '',
+    sub: '',
+    ic: (a.querySelector('.nav-ic') || {}).innerHTML || '',
+    go: a.getAttribute('href') || '#/home',
+  }));
+}
+function cmdkRender() {
+  const list = qs('#cmdkList');
+  if (!list) return;
+  if (!cmdk.items.length) { list.innerHTML = '<div class="cmdk-empty">没有匹配的内容</div>'; return; }
+  let html = '';
+  let lastSec = '';
+  cmdk.items.forEach((it, i) => {
+    if (it.sec !== lastSec) { lastSec = it.sec; html += `<div class="cmdk-sec">${cmdkEsc(it.sec)}</div>`; }
+    html += `<div class="cmdk-item${i === cmdk.index ? ' active' : ''}" data-i="${i}">
+      <span class="cmdk-ic">${it.ic || icon('search', { size: 16 })}</span>
+      <span class="cmdk-label">${it.html || cmdkEsc(it.label)}</span>
+      ${it.sub ? `<span class="cmdk-sub">${cmdkEsc(it.sub)}</span>` : ''}
+    </div>`;
+  });
+  list.innerHTML = html;
+  const act = list.querySelector('.cmdk-item.active');
+  if (act && act.scrollIntoView) act.scrollIntoView({ block: 'nearest' });
+}
+async function cmdkSearch(q) {
+  const id = ++cmdk.reqId;
+  const nav = cmdkNavItems();
+  if (!q) { cmdk.items = nav; cmdk.index = 0; cmdkRender(); return; }
+  const kw = q.toLowerCase();
+  const navHit = nav.filter((it) => it.label.toLowerCase().includes(kw));
+  try {
+    const r = await (await fetch(`/api/search?q=${encodeURIComponent(q)}`, { credentials: 'same-origin', headers: authHeaders() })).json();
+    if (id !== cmdk.reqId) return;
+    const rows = (r.results || []).slice(0, 20).map((it) => ({
+      sec: '搜索结果', label: it.text, html: cmdkHl(it.text, q),
+      sub: String(it.kind || '').split(' · ')[0],
+      ic: icon('search', { size: 16 }), go: it.target,
+    }));
+    cmdk.items = [...navHit, ...rows];
+  } catch {
+    if (id !== cmdk.reqId) return;
+    cmdk.items = navHit;
+  }
+  cmdk.index = 0;
+  cmdkRender();
+}
+function closeCmdk() {
+  cmdk.open = false;
+  const root = qs('#cmdkRoot');
+  if (root) root.innerHTML = '';
+}
+function cmdkExec(it) {
+  if (!it) return;
+  closeCmdk();
+  if (!it.go) return;
+  const go = String(it.go);
+  if (go.startsWith('#')) location.hash = go;
+  else location.hash = '#/' + go.replace(/^\/+/, '');
+}
+function openCmdk() {
+  const root = qs('#cmdkRoot');
+  if (!root || cmdk.open) return;
+  cmdk.open = true;
+  root.innerHTML = `<div class="cmdk-mask">
+    <div class="cmdk" role="dialog" aria-modal="true" aria-label="快捷指令">
+      <div class="cmdk-input-row">${icon('search', { size: 18 })}
+        <input id="cmdkInput" placeholder="跳转页面，或输入关键词搜索项目 / 生活记录…" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="cmdk-list" id="cmdkList"></div>
+      <div class="cmdk-foot"><span><kbd>↑</kbd><kbd>↓</kbd> 选择</span><span><kbd>Enter</kbd> 打开</span><span><kbd>Esc</kbd> 关闭</span></div>
+    </div>
+  </div>`;
+  cmdk.items = cmdkNavItems();
+  cmdk.index = 0;
+  cmdkRender();
+  const input = qs('#cmdkInput');
+  input.focus();
+  input.addEventListener('input', () => {
+    clearTimeout(cmdk.timer);
+    const q = input.value.trim();
+    cmdk.timer = setTimeout(() => cmdkSearch(q), 180);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); cmdk.index = Math.min(cmdk.items.length - 1, cmdk.index + 1); cmdkRender(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); cmdk.index = Math.max(0, cmdk.index - 1); cmdkRender(); }
+    else if (e.key === 'Enter') { e.preventDefault(); cmdkExec(cmdk.items[cmdk.index]); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeCmdk(); }
+  });
+  const mask = root.querySelector('.cmdk-mask');
+  mask.addEventListener('mousedown', (e) => { if (e.target === mask) closeCmdk(); });
+  const list = root.querySelector('#cmdkList');
+  list.addEventListener('click', (e) => {
+    const el = e.target.closest('.cmdk-item');
+    if (!el) return;
+    cmdkExec(cmdk.items[Number(el.dataset.i)]);
+  });
+  list.addEventListener('mousemove', (e) => {
+    const el = e.target.closest('.cmdk-item');
+    if (!el) return;
+    const i = Number(el.dataset.i);
+    if (i === cmdk.index) return;
+    cmdk.index = i;
+    list.querySelectorAll('.cmdk-item').forEach((n, k) => n.classList.toggle('active', k === i));
+  });
+}
+function initCommandPalette() {
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+      e.preventDefault();
+      if (cmdk.open) closeCmdk(); else openCmdk();
+    } else if (e.key === 'Escape' && cmdk.open && !qs('#cmdkInput')) {
+      closeCmdk();
+    }
+  });
+  window.__zj.openCmdk = openCmdk;
+}
+
 async function init() {
   // 注入图标占位
   qsa('[data-ic]').forEach((el) => { el.innerHTML = icon(el.dataset.ic); });
   qs('#logoutBtn').innerHTML = icon('logout');
+  initSidebarCollapse();
+  initCommandPalette();
   applyBrand();   // 顶栏自定义图标 + 名字
 
   // status 接口失败时不能当成「未初始化」——那会弹「设置密码」层，
@@ -620,7 +790,13 @@ async function init() {
 
   // 明/暗模式切换（顶栏按钮；图标靠 html[data-mode] 选择器自动切换）
   const modeBtn = qs('#modeToggle');
-  if (modeBtn) modeBtn.addEventListener('click', toggleMode);
+  if (modeBtn) modeBtn.addEventListener('click', () => {
+    toggleMode();
+    modeBtn.classList.remove('mode-pulse');
+    void modeBtn.offsetWidth;
+    modeBtn.classList.add('mode-pulse');
+    setTimeout(() => modeBtn.classList.remove('mode-pulse'), 520);
+  });
 
   // 顶栏日期 / 农历（上下两行，跨分钟后仍一致，故每 30s 刷一次）
   const clockEl = qs('#topClock');

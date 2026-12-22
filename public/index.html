@@ -95,6 +95,9 @@
 
   <!-- 顶栏 -->
   <header class="topbar" role="banner">
+    <button id="sidebarToggle" class="icon-btn sidebar-toggle" title="收起侧栏" aria-label="收起侧栏" aria-pressed="false">
+      <span data-ic="panel" aria-hidden="true"></span>
+    </button>
     <div class="brand">
       <span class="brand-mark" id="brandMark" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 32 32" fill="none"><path d="M9 23V11h3v9H20v2H9z" fill="currentColor"/></svg>
@@ -102,7 +105,8 @@
       <span class="brand-text" id="brandText">工作台</span>
     </div>
     <div class="search-wrap">
-      <input id="globalSearch" class="search" type="search" placeholder="搜索项目 / 编号 / 生活…" autocomplete="off">
+      <input id="globalSearch" class="search" type="search" placeholder="搜索项目 / 编号 / 生活…" autocomplete="off" title="回车搜索；Ctrl+K 打开快捷指令">
+      <span class="search-kbd" aria-hidden="true">Ctrl K</span>
       <div id="searchResults" class="search-results" hidden></div>
     </div>
     <!-- 临期提醒：铃铛在前，点开看全部条目；右侧滚动条只做概览 -->
@@ -242,6 +246,8 @@
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <div id="toastStack" aria-live="polite" aria-atomic="false"></div>
+  <div id="cmdkRoot"></div>
   <div id="modalRoot"></div>
 </div>
 <script type="module" src="/js/app.js"></script>
