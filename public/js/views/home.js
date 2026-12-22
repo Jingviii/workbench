@@ -235,9 +235,22 @@ export function render(viewEl) {
       ${lifeHtml}
     </div>`;
 
+  // 首屏问候（参考 DawnUI Workspace 的大字号问候区）
+  const now = new Date();
+  const hr = now.getHours();
+  const greet = hr < 5 ? '夜深了' : hr < 9 ? '早上好' : hr < 12 ? '上午好' : hr < 14 ? '中午好' : hr < 18 ? '下午好' : '晚上好';
+  const weekZh = '日一二三四五六'[now.getDay()];
+  const todayStr2 = todayStr();
+  const todayOpen = ((state.todos && state.todos.items) || []).filter((x) => x.plan_date === todayStr2 && !x.done).length;
+
   // 工作区在上，生活区在下
   // 今日计划：直接复用日程计划的今日计划模块
   viewEl.innerHTML = `
+    <div class="home-hero">
+      <div class="hh-date">${now.getMonth() + 1} 月 ${now.getDate()} 日 · 周${weekZh}</div>
+      <div class="hh-greet">${greet}，<span class="hh-name">张敬畏</span></div>
+      <div class="hh-sub">今天还有 ${todayOpen} 项日程，${s.in_progress} 个项目正在推进。</div>
+    </div>
     <div class="card">
       <div class="card-head"><h2>工作总览</h2><div style="display:flex;gap:8px"><button class="btn btn-sm" id="editCustomBtn">${editMode ? '完成' : '编辑'}</button><button class="btn btn-sm" id="addCustomBtn">＋ 添加自定义</button></div></div>
       <div class="grid grid-4">${statsHtml}</div>

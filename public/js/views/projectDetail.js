@@ -28,6 +28,16 @@ const SELF_FEE_NAME = '本人收费';
 // 所以这里记住自己的宿主容器和当前页签，改完数据优先只重画自己那一块。
 let selfHost = null;   // { el, id, tab }
 
+// 整页详情（非浮层）时，项目编辑表单保存后收到通知 → 重新拉取当前项目并重画
+if (typeof window !== 'undefined') {
+  window.addEventListener('zj:project-saved', (e) => {
+    if (selfHost) return;              // 浮层已由 refreshIfOpen 处理
+    const r = state.route;
+    const rid = r && r.params && r.params.id;
+    if (r && r.name === 'projectDetail' && Number(rid) === Number(e.detail && e.detail.id)) reload(e.detail.id);
+  });
+}
+
 function renderSelf() {
   if (!selfHost) return false;
   const { el, id, tab } = selfHost;
@@ -310,6 +320,7 @@ function renderOverview(el, p, d) {
         ${row('委托时间', md(p.entrust_date))}
         ${row('应完成日期', md(p.deadline_date))}
         ${row('专业经办', handlers)}
+        ${row('备注', `<span class="dt-remark">${p.remark ? esc(p.remark).replace(/\n/g, '<br>') : '<span style="color:var(--text-3)">—</span>'}</span><button class="btn btn-xs dt-remark-edit" data-editremark title="在项目编辑表单中修改">修改</button>`)}
       </div>
     </div>
     <div class="card dt-col">
@@ -331,6 +342,15 @@ function renderOverview(el, p, d) {
       <div class="dt-body">${progressBar(p, d.stages)}</div>
     </div>
   </div>`;
+
+  // 备注（projects.remark）：详情只读展示，点「修改」走同一张项目编辑表单，保存后自动回显
+  const remarkBtn = el.querySelector('[data-editremark]');
+  if (remarkBtn) {
+    remarkBtn.addEventListener('click', async () => {
+      const { openProjectModal } = await import('./projects.js');
+      openProjectModal(p.id);
+    });
+  }
 
   // 备忘：富文本即时保存（mountWysiwyg 挂载 + 输入防抖自动保存）
   const notesEdit = el.querySelector('#notesEdit');

@@ -246,7 +246,7 @@ window.__zj = { refreshAll, reloadAndRefresh, refreshShell: renderShell, refresh
 // 必须与 applyTheme 里的 VALID_THEMES、settings 页的主题卡片三处保持一致，
 // 否则新主题取不到颜色（回退到 paper），老主题则成了永远选不到的死配置。
 const THEME_PALETTES = {
-  paper:     { light: '#3F5BE3', dark: '#6E7FFF' },  // 简约日常（默认）
+  paper:     { light: '#E85D3D', dark: '#FF7A59' },  // 晨曦玻璃（默认）
   default:   { light: '#D6336C', dark: '#FF6B9D' },  // 暖橘拟物
   apple:     { light: '#1A6DD0', dark: '#0E4FAE' },
   glass:     { light: '#0A84FF', dark: '#0A84FF' },
@@ -593,7 +593,8 @@ function initSidebarCollapse() {
     btn.setAttribute('aria-pressed', collapsed ? 'true' : 'false');
     btn.title = collapsed ? '展开侧栏' : '收起侧栏';
   };
-  apply(localStorage.getItem('sidebarCollapsed') === '1');
+  // 默认收起成图标栏（DawnUI Workspace 的 rail 形态），点一下展开完整导航；状态记本机
+  apply(localStorage.getItem('sidebarCollapsed') !== '0');
   btn.addEventListener('click', () => {
     const next = !layout.classList.contains('side-collapsed');
     localStorage.setItem('sidebarCollapsed', next ? '1' : '0');

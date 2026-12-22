@@ -546,6 +546,8 @@ export function openProjectModal(id, forcedP) {
           close(); toast('已保存');
           await refreshContentOnly();
           await refreshIfOpen();   // 详情浮层同步刷新（如「主办」徽章增减）
+          // 整页详情（hash 路由）也通知自刷新（例如备注修改后要立即回显）
+          window.dispatchEvent(new CustomEvent('zj:project-saved', { detail: { id } }));
         } catch (e) { err(e.message); }
       } },
     ],

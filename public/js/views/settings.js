@@ -1318,7 +1318,7 @@ function renderTheme(el) {
   const currentTheme = safeStorage.getItem('theme') || 'paper';
   const currentMode  = safeStorage.getItem('mode')  || 'light';
   const themeCards = [
-    { id: 'paper',   label: '简约日常', desc: '柔和阴影 · 低饱和 · 克制精致', swatch: 'linear-gradient(135deg,#3F5BE3 0%,#E8EBf7 100%)' },
+    { id: 'paper',   label: '晨曦玻璃', desc: '渐变画布 · 玻璃卡片 · 图标栏', swatch: 'linear-gradient(135deg,#ea6240 0%,#98d67b 52%,#ff9145 100%)' },
     { id: 'default', label: '暖橘拟物',   desc: '粉红主操作 · 奶油纸感 · 网格底', swatch: 'linear-gradient(135deg,#D6336C 0%,#F2E8D5 100%)' },
     { id: 'apple',  label: 'Aqua 拟物', desc: '水滴塑料 · 糖果按钮 · 金属拉丝', swatch: 'linear-gradient(135deg,#2A9BE8 0%,#1A6DD0 50%,#0E4FAE 100%)' },
     { id: 'glass',  label: 'iOS 液态玻璃', desc: '弥散渐变 · 毛玻璃卡片 · iOS 蓝', swatch: 'linear-gradient(135deg,#0A84FF 0%,#F1E9FE 55%,#FCE9EF 100%)' },
