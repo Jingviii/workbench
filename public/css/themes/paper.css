@@ -8,6 +8,11 @@
 /* ---------- Light tokens ---------- */
 html[data-theme="paper"] {
   --bg-2: var(--secondary);
+  --border-soft: var(--border-hair);
+  --ink: var(--text); --ink-2: var(--text-2); --ink-3: var(--text-3);
+  --card-2: var(--secondary); --gray-bg: var(--secondary); --hair: var(--border-hair);
+  --blue: var(--primary); --sans: var(--font); --serif: var(--font-serif);
+  --radius-sm: 10px; --radius-md: 14px;
   --primary:        #e85d3d;
   --primary-dark:   #d24b2b;
   --primary-600:    #b63c1f;
