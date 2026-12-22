@@ -197,7 +197,7 @@ export function render(viewEl, params) {
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:nowrap;gap:10px">
         <div style="flex:1;min-width:0">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span style="font-size:17.5px;font-weight:800">${esc(p.name)}</span>
+            <span class="dt-title">${esc(p.name)}</span>
             ${p.is_lead ? '<span class="badge" style="background:var(--primary-light);color:var(--primary-dark)">主办</span>' : ''}
             ${p.is_bad_debt ? '<span class="badge gray">坏账</span>' : ''}
           </div>

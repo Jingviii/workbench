@@ -247,7 +247,7 @@ window.__zj = { refreshAll, reloadAndRefresh, refreshShell: renderShell, refresh
 // 必须与 applyTheme 里的 VALID_THEMES、settings 页的主题卡片三处保持一致，
 // 否则新主题取不到颜色（回退到 paper），老主题则成了永远选不到的死配置。
 const THEME_PALETTES = {
-  paper: { light: '#E85D3D', dark: '#FF7A59' },  // 晨曦玻璃（默认）
+  paper: { light: '#E85D3D', dark: '#FF7A59' },  // 晨雾微光（默认）
   apple: { light: '#1A6DD0', dark: '#0E4FAE' },  // Aqua 拟物
 };
 
@@ -270,7 +270,7 @@ function pulseThemeTransition() {
 }
 
 export function applyTheme(themeId) {
-  // 有效主题白名单（只保留「晨曦玻璃」和「Aqua 拟物」，旧主题自动回退到 paper）
+  // 有效主题白名单（只保留「晨雾微光」和「Aqua 拟物」，旧主题自动回退到 paper）
   const VALID_THEMES = ['paper', 'apple'];
   if (!themeId || VALID_THEMES.indexOf(themeId) < 0) themeId = 'paper';
   const link = qs('#themeLink');

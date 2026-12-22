@@ -51,12 +51,14 @@ export function render(viewEl, params) {
 
   // ---------- 用"字符串先组装 + 一次性写入 + 真实 DOM 再渲染事件"的策略 ----------
   const tabsHTML = `
-    <div class="card" style="padding:12px">
-      <div class="settings-tabs" role="tablist">
-        ${nav.map(([key, label]) => `
-          <a href="#/settings/${key}" class="${section === key ? 'active' : ''}" role="tab" aria-selected="${section === key}">${label}</a>
-        `).join('')}
-      </div>
+    <div class="page-head">
+      <div class="page-ic">${icon('settings')}</div>
+      <div><div class="page-tit">设置</div><div class="page-desc">主题外观 · 数据备份 · 字典与运行规则</div></div>
+    </div>
+    <div class="settings-tabs" role="tablist">
+      ${nav.map(([key, label]) => `
+        <a href="#/settings/${key}" class="${section === key ? 'active' : ''}" role="tab" aria-selected="${section === key}">${label}</a>
+      `).join('')}
     </div>`;
 
   // 1) 先 capture 每个 section 的 body HTML（用于测试桩 fakeEl 的一次性断言）
@@ -1318,7 +1320,7 @@ function renderTheme(el) {
   const currentTheme = safeStorage.getItem('theme') || 'paper';
   const currentMode  = safeStorage.getItem('mode')  || 'light';
   const themeCards = [
-    { id: 'paper', label: '晨曦玻璃', desc: '渐变画布 · 玻璃卡片 · 图标栏', swatch: 'linear-gradient(135deg,#ea6240 0%,#98d67b 52%,#ff9145 100%)' },
+    { id: 'paper', label: '晨雾微光', desc: '极光画布 · 毛玻璃卡片', swatch: 'linear-gradient(135deg,#ea6240 0%,#98d67b 52%,#ff9145 100%)' },
     { id: 'apple', label: 'Aqua 拟物', desc: '水滴塑料 · 糖果按钮 · 金属拉丝', swatch: 'linear-gradient(135deg,#2A9BE8 0%,#1A6DD0 50%,#0E4FAE 100%)' },
   ].map((t) => `
     <label class="theme-card ${t.id === currentTheme ? 'is-active' : ''}" title="${t.desc}">

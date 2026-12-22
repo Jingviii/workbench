@@ -18,6 +18,35 @@ import { icon } from '../icons.js';
 const refresh = () => window.__zj && window.__zj.refreshAll();
 let srcPanelOpen = false;   // 来源面板是否保持展开（reload 重渲染后自动恢复）
 let viewBound = false;      // #view 上的委托监听是否已绑定（防重复叠加）
+let filtersRestored = false; // 上次筛选条件是否已从本地恢复
+
+const PRJ_FILTER_KEY = 'zj_project_filters_v1';
+const FILTER_KEYS = ['q', 'status', 'type', 'sourceCats', 'sourceNames', 'client', 'bad', 'unpaid', 'missing', 'year', 'alert', 'toarchive', 'sort', 'dir', 'done', 'view'];
+function resetProjectFilters(q) {
+  Object.assign(q, { q: '', status: '', type: '', source: '', sourceCats: [], sourceNames: [], client: '', bad: '', unpaid: '', missing: '', year: '', alert: '', toarchive: '', sort: '', dir: '', done: '' });
+}
+function saveProjectFilters() {
+  try {
+    const q = state.projectQuery;
+    const o = {};
+    FILTER_KEYS.forEach((k) => { o[k] = q[k]; });
+    localStorage.setItem(PRJ_FILTER_KEY, JSON.stringify(o));
+  } catch {}
+}
+function restoreProjectFilters() {
+  if (filtersRestored) return;
+  filtersRestored = true;
+  try {
+    const raw = localStorage.getItem(PRJ_FILTER_KEY);
+    if (!raw) return;
+    const o = JSON.parse(raw);
+    const q = state.projectQuery;
+    FILTER_KEYS.forEach((k) => {
+      if (k in o) q[k] = Array.isArray(q[k]) ? (Array.isArray(o[k]) ? o[k] : []) : (o[k] == null ? '' : o[k]);
+    });
+    if (!['list', 'board'].includes(q.view)) q.view = 'list';
+  } catch {}
+}
 
 // 注意：必须 export，否则导航切换时 app.js 的 navigate() 调不到，
 // 列表会一直停在初始的空数据（这是"点台账显示 0 条"的根因）
@@ -31,10 +60,9 @@ export async function load(params) {
   );
   if (hasCardFilter) {
     // 从首页卡片点进来 = 只想看这一类，清空之前的所有筛选，避免叠加
-    const q = state.projectQuery;
-    q.q = ''; q.status = ''; q.type = ''; q.source = '';
-    q.sourceCats = []; q.sourceNames = []; q.client = ''; q.bad = '';
-    q.unpaid = ''; q.missing = ''; q.year = ''; q.toarchive = ''; q.alert = ''; q.sort = ''; q.dir = '';
+    resetProjectFilters(state.projectQuery);
+  } else {
+    restoreProjectFilters();
   }
   if (params && params.missing === '1') state.projectQuery.missing = '1';
   if (params && params.unpaid === '1') state.projectQuery.unpaid = '1';
@@ -58,8 +86,10 @@ export async function load(params) {
   if (q.toarchive) usp.set('toarchive', q.toarchive);
   if (q.sort && q.sort !== 'default') usp.set('sort', q.sort);
   if (q.dir) usp.set('dir', q.dir);
+  if (q.done) usp.set('done', q.done);
   if (state.projectView === 'archived') usp.set('archived', '1');
   state.projects = await api(`/api/projects?${usp}`);
+  saveProjectFilters();
   // 来源筛选项：从后端取已用到的类别与名称
   state.projects.sourceCats = state.projects.sourceCats || [];
   state.projects.sourceNames = state.projects.sourceNames || [];
@@ -108,7 +138,7 @@ function statHtml(isArchived) {
     <div class="wk-stat-card${zeroCls(s.activeCount)}${actCls(!q.status && !q.missing && !q.alert && !q.year && !q.type && !(q.sourceNames || []).length)}" data-stat-action="active" role="button" tabindex="0" title="清除筛选，查看全部在办项目"><span class="wk-stat-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('doc')}</span><div><div class="wk-stat-num" style="color:var(--primary-dark)">${s.activeCount}<small> 个</small></div><div class="wk-stat-lbl">在办项目</div></div></div>
     <div class="wk-stat-card${zeroCls(s.missingCount)}${actCls(!!q.missing)}" data-stat-action="missing" role="button" tabindex="0" title="只看缺资料项目"><span class="wk-stat-ic" style="background:var(--red-bg);color:var(--red)">${icon('alert')}</span><div><div class="wk-stat-num" style="color:var(--red)">${s.missingCount}<small> 个</small></div><div class="wk-stat-lbl">缺件项目</div></div></div>
     <div class="wk-stat-card${zeroCls(s.overdue)}${actCls(q.alert === 'overdue')}" data-stat-action="overdue" role="button" tabindex="0" title="只看已超期项目"><span class="wk-stat-ic" style="background:var(--orange-bg);color:var(--orange)">${icon('clock')}</span><div><div class="wk-stat-num" style="color:var(--orange)">${s.overdue}<small> 个</small></div><div class="wk-stat-lbl">超期项目</div></div></div>
-    <div class="wk-stat-card${zeroCls(s.yearDone)}"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num" style="color:var(--green)">${s.yearDone}<small> 个</small></div><div class="wk-stat-lbl">本年已完成</div></div></div>`;
+    <div class="wk-stat-card${zeroCls(s.yearDone)}${actCls(q.done === 'year')}" data-stat-action="yearDone" role="button" tabindex="0" title="只看本年已完成项目"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num" style="color:var(--green)">${s.yearDone}<small> 个</small></div><div class="wk-stat-lbl">本年已完成</div></div></div>`;
 }
 
 // 统计卡点击 → 应用对应筛选 / 切到完结台账
@@ -117,14 +147,17 @@ function applyStatAction(action) {
   const curY = String(new Date().getFullYear());
   if (action === 'active') {
     state.projectView = 'main';
-    q.view = 'list'; q.status = ''; q.type = ''; q.year = ''; q.alert = ''; q.missing = ''; q.toarchive = '';
-    q.sourceCats = []; q.sourceNames = []; q.sort = 'default'; q.q = '';
+    q.view = 'list';
+    resetProjectFilters(q); q.sort = 'default';
   } else if (action === 'missing') {
     state.projectView = 'main'; q.view = 'list';
     q.missing = q.missing ? '' : '1';
   } else if (action === 'overdue') {
     state.projectView = 'main'; q.view = 'list';
     q.alert = q.alert === 'overdue' ? '' : 'overdue';
+  } else if (action === 'yearDone') {
+    state.projectView = 'main'; q.view = 'list';
+    q.done = q.done === 'year' ? '' : 'year';
   } else if (action === 'yearArchived') {
     state.projectView = 'archived'; q.view = 'list'; q.year = curY;
   } else if (action === 'historyArchived') {
@@ -153,7 +186,7 @@ async function refreshContentOnly() {
   if (descEl) {
     descEl.textContent = isArchived
       ? '按接收年份归档 · 点击年份展开'
-      : `共 ${items.length} 个项目 · 状态可在列表内直接切换`;
+      : '状态可在列表内直接切换 · 点击统计卡可快速筛选';
   }
   const countEl = viewEl.querySelector('#prjCount');
   if (countEl) countEl.textContent = `共 ${items.length} 个项目`;
@@ -190,6 +223,7 @@ function activeFilterList(q) {
   if (q.missing) list.push({ key: 'missing', label: '缺资料' });
   if (q.unpaid) list.push({ key: 'unpaid', label: '未收' });
   if (q.toarchive) list.push({ key: 'toarchive', label: '待存档' });
+  if (q.done === 'year') list.push({ key: 'done', label: '本年已完成' });
   if (q.sort && q.sort !== 'default') {
     const sortMap = { code: '编号大→小', entrust: '接收时间近→远', deadline: '应完成时间近→远', created: '新建时间近→远' };
     list.push({ key: 'sort', label: `排序：${sortMap[q.sort] || q.sort}` });
@@ -207,7 +241,7 @@ export function render(viewEl) {
   const s = computeStats(items, isArchived);
   const headDesc = isArchived
     ? '按接收年份归档 · 点击年份展开'
-    : `共 ${items.length} 个项目 · 状态可在列表内直接切换`;
+    : '状态可在列表内直接切换 · 点击统计卡可快速筛选';
 
   // 来源多选筛选
   const pNames = state.projectQuery.sourceNames || [];
@@ -249,7 +283,6 @@ export function render(viewEl) {
           <option value=""${!q.missing ? ' selected' : ''}>缺资料：全部</option>
           <option value="1"${q.missing ? ' selected' : ''}>缺资料：仅缺件</option>
         </select>`}
-        <span id="prjCount" style="margin-left:auto;font-size:13.5px;color:var(--text-3);white-space:nowrap">共 ${state.projects.items.length} 个项目</span>
       </div>
       ${chipsHtml}
     </div>`;
@@ -262,6 +295,7 @@ export function render(viewEl) {
       <div class="wk-ic">${icon('projects')}</div>
       <div><div class="wk-tit">${isArchived ? '完结台账' : '项目台账'}</div><div class="wk-desc" id="prjDesc">${headDesc}</div></div>
       <div class="wk-ops">
+        <span id="prjCount" class="prj-count">共 ${state.projects.items.length} 个项目</span>
         <button class="btn btn-sm" data-prj-refresh>${icon('refresh')}<span>刷新</span></button>
         ${isArchived ? '' : `<button class="btn btn-primary btn-sm" data-new>${icon('plus')}<span>新建项目</span></button>`}
       </div>
@@ -292,7 +326,7 @@ export function render(viewEl) {
   // 刷新按钮：复位筛选并重载
   const rfBtn = viewEl.querySelector('[data-prj-refresh]');
   if (rfBtn) rfBtn.addEventListener('click', () => {
-    Object.assign(q, { q: '', status: '', type: '', source: '', sourceCats: [], sourceNames: [], client: '', bad: '', unpaid: '', missing: '', year: '', alert: '', toarchive: '', sort: '', dir: '' });
+    resetProjectFilters(q);
     reload();
     toast('已刷新');
   });
@@ -305,7 +339,7 @@ export function render(viewEl) {
   // 清除所有筛选：一键恢复默认
   const clearBtn = viewEl.querySelector('#clearFilter');
   if (clearBtn) clearBtn.addEventListener('click', () => {
-    Object.assign(q, { q: '', status: '', type: '', source: '', sourceCats: [], sourceNames: [], client: '', bad: '', unpaid: '', missing: '', year: '', alert: '', toarchive: '', sort: '', dir: '' });
+    resetProjectFilters(q);
     reload();
   });
   // 来源下拉面板（浮层挂在 body 上，不受卡片 transform 影响，也不会被滚动容器裁剪）
@@ -333,6 +367,8 @@ export function render(viewEl) {
   if (!viewBound) {
     viewBound = true;
     viewEl.addEventListener('click', (e) => {
+      const ce = e.target.closest && e.target.closest('[data-clear-empty]');
+      if (ce) { resetProjectFilters(state.projectQuery); reload(); return; }
       const chip = e.target.closest && e.target.closest('[data-chip-remove]');
       if (chip) {
         const k = chip.dataset.chipRemove;
@@ -345,6 +381,7 @@ export function render(viewEl) {
       }
       const st = e.target.closest && e.target.closest('[data-stat-action]');
       if (st) { applyStatAction(st.dataset.statAction); return; }
+      if (e.target.closest && e.target.closest('select, option, button, a, input, label, .ds, .ds-pop, .btn')) return;
       const a = e.target.closest && e.target.closest('[data-opendetail]');
       if (a) { e.preventDefault(); openDetailModal(a.dataset.opendetail); }
     });
@@ -359,19 +396,21 @@ export function render(viewEl) {
 
 function renderList(container) {
   if (!state.projects.items.length) {
-    container.innerHTML = `<div class="empty">暂无项目，点右上角「新建项目」开始</div>`;
+    const filtered = activeFilterList(state.projectQuery).length > 0;
+    container.innerHTML = filtered
+      ? `<div class="empty empty-filtered"><div>没有符合当前筛选条件的项目</div><button type="button" class="btn btn-sm" data-clear-empty>${icon('refresh')}<span>清除全部筛选</span></button></div>`
+      : `<div class="empty">暂无项目，点右上角「新建项目」开始</div>`;
     return;
   }
-  // 造价金额两行显示：预算/编制类上面「编制」下面「审定」，审核类上面「送审」下面「审定」
+  // 造价金额按实际存在的值显示：无审定就不占第二行，避免空「—」把行高撑高
   const amountHtml = (p) => {
     const isAudit = String(p.project_type || '').includes('审核');
     const firstTag = isAudit ? '送审' : '编制';
-    const first = p.submit_cents != null ? fmt(p.submit_cents) : '—';
-    const second = p.audit_cents != null ? fmt(p.audit_cents) : '—';
-    return `<div class="amt-two">
-      <div class="amt-line"><span class="amt-tag">${firstTag}</span><span class="amt-num">${first}</span></div>
-      <div class="amt-line"><span class="amt-tag">审定</span><span class="amt-num">${second}</span></div>
-    </div>`;
+    const lines = [];
+    if (p.submit_cents != null) lines.push(`<div class="amt-line"><span class="amt-tag">${firstTag}</span><span class="amt-num">${fmt(p.submit_cents)}</span></div>`);
+    if (p.audit_cents != null) lines.push(`<div class="amt-line"><span class="amt-tag">审定</span><span class="amt-num">${fmt(p.audit_cents)}</span></div>`);
+    if (!lines.length) return '<span class="amt-none">—</span>';
+    return `<div class="amt-two">${lines.join('')}</div>`;
   };
   // 应完成日期 + 超期/临期 badge（日期与徽标分两行，避免长徽标顶宽单元格撑出横向滚动条）
   const deadlineHtml = (p) => {
@@ -393,7 +432,7 @@ function renderList(container) {
     const overdueRow = !p.stage_done && p.remaining_days != null && p.remaining_days < 0;
     const missingRow = (p.missing_docs || 0) > 0;
     return `
-    <tr class="pj-row${overdueRow ? ' is-overdue' : ''}${missingRow ? ' is-missing' : ''}">
+    <tr class="pj-row${overdueRow ? ' is-overdue' : ''}${missingRow ? ' is-missing' : ''}" data-opendetail="${p.id}">
       <td>
         <div class="pj-name" data-opendetail="${p.id}">${esc(p.name)}</div>
         <div class="pj-meta">${esc(dash(p.code))}${p.is_lead ? '<span class="badge blue">主办</span>' : ''}${p.missing_docs > 0 ? `<span class="badge red">缺件 ${p.missing_docs}</span>` : ''}</div>
@@ -488,41 +527,64 @@ function renderBoard(container) {
   const qs = usp.toString();
   Promise.all(BOARD_CATS.map(([key]) => api(`/api/projects/board?cat=${key}${qs ? '&' + qs : ''}`)))
     .then((results) => {
-      // 三类（编制/审核/自定义）同时平铺展示，各自一个可横向看板
-      container.innerHTML = results.map((b, ix) => {
+      const boards = results.map((b, ix) => {
         const [, catLabel] = BOARD_CATS[ix];
-        return `<div class="board-cat">
-          <div class="board-cat-head">${catLabel}</div>
+        const total = b.columns.reduce((n, c) => n + c.projects.length, 0);
+        return { b, catLabel, total };
+      }).filter((x) => x.total > 0);
+      if (!boards.length) {
+        container.innerHTML = activeFilterList(q).length
+          ? `<div class="empty empty-filtered"><div>当前筛选下没有可展示的看板项目</div><button type="button" class="btn btn-sm" data-clear-empty>${icon('refresh')}<span>清除全部筛选</span></button></div>`
+          : `<div class="empty">暂无进行中的看板项目，去「台账列表」查看全部</div>`;
+        return;
+      }
+      // 只展示有项目的看板组；每组一行四阶段网格铺满，多于四列时横向滚动
+      container.innerHTML = `<div class="board-tip">${icon('grip', { size: 13 })}<span>拖动卡片到其它阶段列即可推进阶段</span></div>` + boards.map(({ b, catLabel, total }) => `
+        <div class="board-cat">
+          <div class="board-cat-head"><span>${catLabel}</span><span class="board-cnt">${total}</span></div>
           <div class="board">${b.columns.map((col) => `
             <div class="board-col" data-stage="${esc(col.name)}">
-              <h3>${esc(col.name)} <span style="color:var(--text-3)">${col.projects.length}</span></h3>
+              <h3><span>${esc(col.name)}</span><span class="col-cnt">${col.projects.length}</span></h3>
               ${col.projects.map((p) => {
                 const doOverdue = !p.stage_done && p.remaining_days < 0;
                 const doDueSoon = !p.stage_done && p.remaining_days >= 0 && p.remaining_days <= 3;
                 const dayTxt = (!p.stage_done && p.remaining_days != null)
-                  ? ` · ${p.remaining_days < 0 ? '超' + -p.remaining_days + '天' : p.remaining_days + '天'}` : '';
+                  ? (p.remaining_days < 0 ? `超 ${-p.remaining_days} 天` : `${p.remaining_days} 天`) : '';
                 const cls = doOverdue ? 'overdue' : (doDueSoon ? 'duesoon' : '');
+                const metaParts = [];
+                if (p.code) metaParts.push(`<span class="board-code">${esc(p.code)}</span>`);
+                if (p.client_unit) metaParts.push(`<span>${esc(p.client_unit)}</span>`);
+                if (dayTxt) metaParts.push(`<span class="board-days${doOverdue ? ' overdue' : (doDueSoon ? ' soon' : '')}">${dayTxt}</span>`);
+                if (p.missing_docs > 0) metaParts.push(`<span class="badge red">缺件 ${p.missing_docs}</span>`);
                 return `
-                <div class="board-card ${cls}" draggable="true" data-id="${p.id}">
-                  <div class="name"><a class="link" href="#/projects/${p.id}" data-opendetail="${p.id}">${esc(p.name)}</a></div>
-                  <div class="meta">${esc(dash(p.client_unit))}${dayTxt}
-                    ${p.missing_docs > 0 ? ` <span class="badge red">缺件 ${p.missing_docs}</span>` : ''}</div>
+                <div class="board-card ${cls}" draggable="true" data-id="${p.id}" title="按住卡片拖到其它阶段列即可推进阶段">
+                  <div class="name"><span class="board-grip">${icon('grip', { size: 13 })}</span><a class="link" href="#/projects/${p.id}" data-opendetail="${p.id}">${esc(p.name)}</a></div>
+                  ${metaParts.length ? `<div class="meta">${metaParts.join('')}</div>` : ''}
                 </div>`;
               }).join('')}
             </div>`).join('')}
-          </div></div>`;
-      }).join('');
+          </div>
+        </div>`).join('');
 
       // 拖拽推进阶段：仅在同一看板组内
       let dragId = null, dragBoard = null;
+      const clearDrag = () => {
+        container.querySelectorAll('.board-card.dragging').forEach((c) => c.classList.remove('dragging'));
+        container.querySelectorAll('.board-col.drag-over').forEach((c) => c.classList.remove('drag-over'));
+      };
       container.querySelectorAll('.board-card').forEach((card) => {
-        card.addEventListener('dragstart', () => { dragId = card.dataset.id; dragBoard = card.closest('.board'); });
+        card.addEventListener('dragstart', (e) => {
+          dragId = card.dataset.id; dragBoard = card.closest('.board');
+          card.classList.add('dragging');
+          if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); }
+        });
+        card.addEventListener('dragend', clearDrag);
       });
       container.querySelectorAll('.board-col').forEach((col) => {
         col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('drag-over'); });
         col.addEventListener('dragleave', () => col.classList.remove('drag-over'));
         col.addEventListener('drop', async (e) => {
-          e.preventDefault(); col.classList.remove('drag-over');
+          e.preventDefault(); clearDrag();
           if (!dragId || col.closest('.board') !== dragBoard) { dragId = null; return; }
           const stageName = col.dataset.stage;
           const det = await api(`/api/projects/${dragId}`);
@@ -544,7 +606,6 @@ function renderBoard(container) {
       });
     }).catch((e) => { container.innerHTML = `<div class="empty">看板加载失败：${e.message}</div>`; });
 }
-
 export function openProjectModal(id, forcedP) {
   const isEdit = !!id;
   const p = forcedP || state.projects.items.find((x) => x.id === id);

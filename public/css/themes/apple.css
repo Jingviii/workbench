@@ -675,3 +675,12 @@ html[data-theme="apple"][data-mode="dark"].is-scrolling::-webkit-scrollbar-thumb
 html[data-theme="apple"] .sidebar,
 html[data-theme="apple"] .layout.side-collapsed .sidebar { scrollbar-width: auto; }
 html[data-theme="apple"] .layout.side-collapsed .sidebar::-webkit-scrollbar { width: 8px; height: 8px; }
+
+/* 设置页签与项目台账分段页签同一套 Aqua 胶囊风格 */
+html[data-theme="apple"] .settings-tabs { background: rgba(255, 255, 255, 0.5); }
+html[data-theme="apple"] .settings-tabs a.active { background: linear-gradient(180deg, #6EC5FF 0%, #2B8BE8 52%, #1466C8 100%); color: #fff; box-shadow: 0 4px 10px rgba(26, 109, 208, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+html[data-theme="apple"] .settings-tabs a:hover { background: rgba(255, 255, 255, 0.72); color: var(--text); }
+html[data-theme="apple"] .settings-tabs a.active:hover { color: #fff; }
+html[data-theme="apple"][data-mode="dark"] .settings-tabs { background: rgba(255, 255, 255, 0.07); }
+html[data-theme="apple"][data-mode="dark"] .settings-tabs a:hover { background: rgba(255, 255, 255, 0.10); color: var(--text); }
+html[data-theme="apple"][data-mode="dark"] .settings-tabs a.active:hover { background: linear-gradient(180deg, #6EC5FF 0%, #2B8BE8 52%, #1466C8 100%); color: #fff; }

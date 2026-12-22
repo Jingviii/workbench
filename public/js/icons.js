@@ -9,6 +9,7 @@
 //   · 纯 path 的 d 字符串（绝大多数）
 //   · 需要 rect / circle 时写完整子元素片段（cal / car / run / medal / users）
 const P = {
+  grip: '<circle cx="9" cy="7" r="1.15" fill="currentColor" stroke="none"/><circle cx="15" cy="7" r="1.15" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.15" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.15" fill="currentColor" stroke="none"/><circle cx="9" cy="17" r="1.15" fill="currentColor" stroke="none"/><circle cx="15" cy="17" r="1.15" fill="currentColor" stroke="none"/>',
   folder: 'M3.6 8.1A2.1 2.1 0 0 1 5.7 6h4.1l1.9 2.1h6.6a2.1 2.1 0 0 1 2.1 2.1v7.3a2.1 2.1 0 0 1-2.1 2.1H5.7a2.1 2.1 0 0 1-2.1-2.1V8.1z',
   folderOpen: 'M3.6 9.2V7.9A2.1 2.1 0 0 1 5.7 5.8h4l1.8 2h5.8a2.1 2.1 0 0 1 2.1 2.1v1.3M4.8 10.2h15.6a1.4 1.4 0 0 1 1.36 1.74l-1.4 6.1a2.1 2.1 0 0 1-2.05 1.62H5.9a2.1 2.1 0 0 1-2.05-1.62l-1.4-6.1A1.4 1.4 0 0 1 4.8 10.2z',
   lock: '<rect x="5" y="10.4" width="14" height="10" rx="2.4"/><path d="M8 10.4V7.8a4 4 0 0 1 8 0v2.6"/><circle cx="12" cy="15.4" r="1.1" fill="currentColor" stroke="none"/>',

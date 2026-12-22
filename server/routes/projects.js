@@ -89,6 +89,13 @@ const routes = async (app) => {
     if (q.toarchive === '1') {
       where.push(`p.status='待存档'`);
     }
+    // 本年已完成：所有阶段已完成 + 最后完成阶段实际日期在本年（与统计卡 yearDone 同口径）
+    if (q.done === 'year') {
+      const yNow = d.today().slice(0, 4);
+      where.push(`(SELECT COUNT(*) FROM stages st WHERE st.project_id=p.id AND st.status <> '已完成') = 0
+        AND substr((SELECT MAX(actual_date) FROM stages st WHERE st.project_id=p.id AND st.status='已完成'),1,4) = ?`);
+      params.push(yNow);
+    }
     // 已完结台账：只归"已完结/已终止"；主列表默认不含这两者
     const TERMINAL = ['已完结', '已终止'];
     if (q.archived === '1') {

@@ -668,6 +668,8 @@ html[data-theme="paper"] .fam-card,
 html[data-theme="paper"] .board-card,
 html[data-theme="paper"] .lif-stat-card,
 html[data-theme="paper"] .wk-stat-card,
+html[data-theme="paper"] .stat-grid .stat-card,
+html[data-theme="paper"] .pomo-stat-item,
 html[data-theme="paper"] .fam-row,
 html[data-theme="paper"] .lif-row {
   border-radius: 18px;
@@ -887,3 +889,15 @@ html[data-theme="paper"][data-mode="dark"].is-scrolling::-webkit-scrollbar-thumb
 html[data-theme="paper"] .sidebar,
 html[data-theme="paper"] .layout.side-collapsed .sidebar { scrollbar-width: auto; }
 html[data-theme="paper"] .layout.side-collapsed .sidebar::-webkit-scrollbar { width: 8px; height: 8px; }
+
+/* 深色模式补全：首页指标卡、家庭/生活统计卡、番茄钟统计卡不走浅色白底 */
+html[data-theme="paper"][data-mode="dark"] .stat-card.stat-risk,
+html[data-theme="paper"][data-mode="dark"] .stat-card.stat-mini { background: rgba(255, 255, 255, .055); border-color: rgba(255, 255, 255, .10); }
+html[data-theme="paper"][data-mode="dark"] .stat-card.stat-mini:hover { background: rgba(255, 255, 255, .09); }
+html[data-theme="paper"][data-mode="dark"] .stat-card.stat-risk.has-risk { background: linear-gradient(160deg, rgba(96, 56, 44, .72), rgba(68, 38, 36, .62)); border-color: rgba(255, 160, 120, .24); }
+html[data-theme="paper"][data-mode="dark"] .risk-item { background: rgba(255, 255, 255, .06); }
+html[data-theme="paper"][data-mode="dark"] .risk-item:hover { background: rgba(255, 255, 255, .10); }
+html[data-theme="paper"][data-mode="dark"] .risk-item.is-alert { background: var(--red-bg); }
+html[data-theme="paper"][data-mode="dark"] .stat-grid .stat-card,
+html[data-theme="paper"][data-mode="dark"] .pomo-stat-item { background: rgba(255, 255, 255, .055); border-color: rgba(255, 255, 255, .10); }
+html[data-theme="paper"][data-mode="dark"] .stat-grid .stat-card:hover { background: rgba(255, 255, 255, .08); }

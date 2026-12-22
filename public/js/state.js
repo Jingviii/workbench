@@ -17,7 +17,7 @@ export const state = {
 
   // 台账
   projects: { items: [], total: 0 },
-  projectQuery: { q: '', status: '', type: '', source: '', sourceCats: [], sourceNames: [], client: '', bad: '', unpaid: '', missing: '', year: '', sort: '', dir: '', view: 'list' },
+  projectQuery: { q: '', status: '', type: '', source: '', sourceCats: [], sourceNames: [], client: '', bad: '', unpaid: '', missing: '', year: '', sort: '', dir: '', done: '', view: 'list' },
   projectView: 'main',        // main | archived（项目台账 / 完结台账，对齐费用台账的 feeView）
   currentProject: null,   // 详情（含子表）
 

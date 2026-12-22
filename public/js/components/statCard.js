@@ -19,7 +19,7 @@ import { esc } from '../util/dom.js';
 export function statCard(icon, color, num, unit, label, sub) {
   return `<div class="lif-stat-card">
     <div class="lif-stat-ic" style="background:${color}1A;color:${color}">${icon}</div>
-    <div><div class="lif-stat-num">${num}${unit ? `<small>${unit}</small>` : ''}</div>
-    <div class="lif-stat-label">${esc(label)}</div>${sub ? `<div class="lif-stat-label" style="font-size:12.5px;opacity:.8">${sub}</div>` : ''}</div>
+    <div class="lif-stat-text"><div class="lif-stat-num">${num}${unit ? `<small>${unit}</small>` : ''}</div>
+    <div class="lif-stat-label"><span>${esc(label)}</span>${sub ? `<span class="lif-stat-sub">${esc(sub)}</span>` : ''}</div></div>
   </div>`;
 }
