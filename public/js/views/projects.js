@@ -95,16 +95,42 @@ function computeStats(items, isArchived) {
 // 顶部统计卡 HTML（主视图 4 卡 / 完结台账 2 卡，横向：图标 + 数字 + 标签）
 function statHtml(isArchived) {
   const s = computeStats(state.projects.items || [], isArchived);
+  const q = state.projectQuery || {};
+  const zeroCls = (n) => (Number(n) === 0 ? ' is-zero' : '');
+  const actCls = (on) => (on ? ' is-active' : '');
   if (isArchived) {
+    const curY = String(new Date().getFullYear());
     return `
-      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num" style="color:var(--green)">${s.yearArchived}<small> 个</small></div><div class="wk-stat-lbl">本年完结项目</div></div></div>
-      <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--bg-2);color:var(--text-2)">${icon('file')}</span><div><div class="wk-stat-num">${s.historyArchived}<small> 个</small></div><div class="wk-stat-lbl">历史完结项目</div></div></div>`;
+      <div class="wk-stat-card${zeroCls(s.yearArchived)}${actCls(q.year === curY)}" data-stat-action="yearArchived" role="button" tabindex="0" title="查看本年完结项目"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num" style="color:var(--green)">${s.yearArchived}<small> 个</small></div><div class="wk-stat-lbl">本年完结项目</div></div></div>
+      <div class="wk-stat-card${zeroCls(s.historyArchived)}${actCls(!q.year)}" data-stat-action="historyArchived" role="button" tabindex="0" title="查看全部历史完结项目"><span class="wk-stat-ic" style="background:var(--bg-2);color:var(--text-2)">${icon('file')}</span><div><div class="wk-stat-num">${s.historyArchived}<small> 个</small></div><div class="wk-stat-lbl">历史完结项目</div></div></div>`;
   }
   return `
-    <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('doc')}</span><div><div class="wk-stat-num" style="color:var(--primary-dark)">${s.activeCount}<small> 个</small></div><div class="wk-stat-lbl">在办项目</div></div></div>
-    <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--red-bg);color:var(--red)">${icon('alert')}</span><div><div class="wk-stat-num" style="color:var(--red)">${s.missingCount}<small> 个</small></div><div class="wk-stat-lbl">缺件项目</div></div></div>
-    <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--orange-bg);color:var(--orange)">${icon('clock')}</span><div><div class="wk-stat-num" style="color:var(--orange)">${s.overdue}<small> 个</small></div><div class="wk-stat-lbl">超期项目</div></div></div>
-    <div class="wk-stat-card"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num" style="color:var(--green)">${s.yearDone}<small> 个</small></div><div class="wk-stat-lbl">本年已完成</div></div></div>`;
+    <div class="wk-stat-card${zeroCls(s.activeCount)}${actCls(!q.status && !q.missing && !q.alert && !q.year && !q.type && !(q.sourceNames || []).length)}" data-stat-action="active" role="button" tabindex="0" title="清除筛选，查看全部在办项目"><span class="wk-stat-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('doc')}</span><div><div class="wk-stat-num" style="color:var(--primary-dark)">${s.activeCount}<small> 个</small></div><div class="wk-stat-lbl">在办项目</div></div></div>
+    <div class="wk-stat-card${zeroCls(s.missingCount)}${actCls(!!q.missing)}" data-stat-action="missing" role="button" tabindex="0" title="只看缺资料项目"><span class="wk-stat-ic" style="background:var(--red-bg);color:var(--red)">${icon('alert')}</span><div><div class="wk-stat-num" style="color:var(--red)">${s.missingCount}<small> 个</small></div><div class="wk-stat-lbl">缺件项目</div></div></div>
+    <div class="wk-stat-card${zeroCls(s.overdue)}${actCls(q.alert === 'overdue')}" data-stat-action="overdue" role="button" tabindex="0" title="只看已超期项目"><span class="wk-stat-ic" style="background:var(--orange-bg);color:var(--orange)">${icon('clock')}</span><div><div class="wk-stat-num" style="color:var(--orange)">${s.overdue}<small> 个</small></div><div class="wk-stat-lbl">超期项目</div></div></div>
+    <div class="wk-stat-card${zeroCls(s.yearDone)}"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num" style="color:var(--green)">${s.yearDone}<small> 个</small></div><div class="wk-stat-lbl">本年已完成</div></div></div>`;
+}
+
+// 统计卡点击 → 应用对应筛选 / 切到完结台账
+function applyStatAction(action) {
+  const q = state.projectQuery;
+  const curY = String(new Date().getFullYear());
+  if (action === 'active') {
+    state.projectView = 'main';
+    q.view = 'list'; q.status = ''; q.type = ''; q.year = ''; q.alert = ''; q.missing = ''; q.toarchive = '';
+    q.sourceCats = []; q.sourceNames = []; q.sort = 'default'; q.q = '';
+  } else if (action === 'missing') {
+    state.projectView = 'main'; q.view = 'list';
+    q.missing = q.missing ? '' : '1';
+  } else if (action === 'overdue') {
+    state.projectView = 'main'; q.view = 'list';
+    q.alert = q.alert === 'overdue' ? '' : 'overdue';
+  } else if (action === 'yearArchived') {
+    state.projectView = 'archived'; q.view = 'list'; q.year = curY;
+  } else if (action === 'historyArchived') {
+    state.projectView = 'archived'; q.view = 'list'; q.year = '';
+  }
+  reload();
 }
 
 // 内容区渲染分发：列表 / 阶段看板 / 完结台账
@@ -125,10 +151,9 @@ async function refreshContentOnly() {
   if (statsEl) statsEl.innerHTML = statHtml(isArchived);
   const descEl = viewEl.querySelector('#prjDesc');
   if (descEl) {
-    const nd = computeStats(items, isArchived);
     descEl.textContent = isArchived
-      ? `完结归档 ${items.length} 个项目 · 按年折叠查看`
-      : `在办 ${nd.activeCount} 个 · 缺件 ${nd.missingCount} 个 · 超期 ${nd.overdue} 个 · 本年已完成 ${nd.yearDone} 个`;
+      ? '按接收年份归档 · 点击年份展开'
+      : `共 ${items.length} 个项目 · 状态可在列表内直接切换`;
   }
   const countEl = viewEl.querySelector('#prjCount');
   if (countEl) countEl.textContent = `共 ${items.length} 个项目`;
@@ -159,8 +184,8 @@ export function render(viewEl) {
 
   const s = computeStats(items, isArchived);
   const headDesc = isArchived
-    ? `完结归档 ${items.length} 个项目 · 按年折叠查看`
-    : `在办 ${s.activeCount} 个 · 缺件 ${s.missingCount} 个 · 超期 ${s.overdue} 个 · 本年已完成 ${s.yearDone} 个`;
+    ? '按接收年份归档 · 点击年份展开'
+    : `共 ${items.length} 个项目 · 状态可在列表内直接切换`;
 
   // 来源多选筛选
   const pNames = state.projectQuery.sourceNames || [];
@@ -279,8 +304,14 @@ export function render(viewEl) {
   if (!viewBound) {
     viewBound = true;
     viewEl.addEventListener('click', (e) => {
+      const st = e.target.closest && e.target.closest('[data-stat-action]');
+      if (st) { applyStatAction(st.dataset.statAction); return; }
       const a = e.target.closest && e.target.closest('[data-opendetail]');
       if (a) { e.preventDefault(); openDetailModal(a.dataset.opendetail); }
+    });
+    viewEl.addEventListener('keydown', (e) => {
+      const st = e.target.closest && e.target.closest('[data-stat-action]');
+      if (st && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); applyStatAction(st.dataset.statAction); }
     });
     // 状态内联下拉（列表/完结台账共用）：委托到 #view，重绘时无需反复绑定
     viewEl.addEventListener('change', onStatusDelegate);

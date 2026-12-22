@@ -2672,3 +2672,11 @@ html[data-mode="dark"] .src-panel { background: #1d2025; border-color: rgba(255,
 }
 .stat-mini:hover .mini-go { opacity: 1; transform: none; background: var(--primary-soft); color: var(--primary); }
 @media (hover: none) { .stat-mini .mini-go { display: none; } }
+
+/* 项目台账统计卡：可点击筛选、0 值弱化、选中态高亮 */
+.wk-stat-card[data-stat-action] { cursor: pointer; transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease, background .16s ease; }
+.wk-stat-card[data-stat-action]:hover { transform: translateY(-2px); border-color: var(--border-strong, var(--border)); box-shadow: 0 6px 18px rgba(20, 24, 30, .07); }
+.wk-stat-card[data-stat-action]:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.wk-stat-card.is-zero .wk-stat-ic { background: var(--bg-2) !important; color: var(--text-3) !important; }
+.wk-stat-card.is-zero .wk-stat-num { color: var(--text-3) !important; }
+.wk-stat-card.is-active { border-color: var(--primary) !important; box-shadow: 0 0 0 3px var(--primary-soft); }
