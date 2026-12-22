@@ -799,11 +799,48 @@ function initRipple() {
   }, { passive: true });
 }
 
+// 全局滚动条：滚动时才显示（给正在滚动的容器临时挂 .is-scrolling，样式里控制滑块显隐）
+function initLazyScrollbars() {
+  if (window.__lazyScrollbarsBound) return;
+  window.__lazyScrollbarsBound = true;
+  const timers = new WeakMap();
+  const mark = (el) => {
+    if (!el || el.nodeType !== 1) return;
+    el.classList.add('is-scrolling');
+    const old = timers.get(el);
+    if (old) clearTimeout(old);
+    timers.set(el, setTimeout(() => {
+      el.classList.remove('is-scrolling');
+      timers.delete(el);
+    }, 900));
+  };
+  document.addEventListener('scroll', (e) => {
+    if (e.target === document) mark(document.scrollingElement || document.documentElement);
+    else mark(e.target);
+  }, true);
+  // 滚轮刚按下时 scroll 事件可能还没派发，同步把正在滚的容器标出来，滑块即时出现
+  const scrollableAncestor = (node) => {
+    let n = node && node.nodeType === 1 ? node : node && node.parentElement;
+    while (n && n !== document.body) {
+      const cs = getComputedStyle(n);
+      if (/(auto|scroll|overlay)/.test(cs.overflowY + ' ' + cs.overflowX) &&
+          (n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1)) return n;
+      n = n.parentElement;
+    }
+    return null;
+  };
+  document.addEventListener('wheel', (e) => {
+    const el = scrollableAncestor(e.target);
+    if (el) mark(el);
+  }, { capture: true, passive: true });
+}
+
 async function init() {
   // 注入图标占位
   qsa('[data-ic]').forEach((el) => { el.innerHTML = icon(el.dataset.ic); });
   qs('#logoutBtn').innerHTML = icon('logout');
   initSidebarCollapse();
+  initLazyScrollbars();
   initCommandPalette();
   initRipple();
   initDropdowns();

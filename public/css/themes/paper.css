@@ -866,3 +866,24 @@ html[data-theme="paper"] .stat-card.stat-mini:hover { background: rgba(255,255,2
 html[data-theme="paper"] .stat-card.stat-mini .mini-num { color: var(--text); }
 html[data-theme="paper"] .stat-card.stat-mini .double, html[data-theme="paper"] .stat-card.stat-mini .mini-num .num-val { color: var(--text); }
 html[data-theme="paper"] .stat-card.stat-mini[data-goto="fees?filter=unpaid"] .mini-num { color: var(--text); }
+
+/* ==========================================================
+   滚动条：细圆角胶囊、无上下箭头、仅滚动时显示
+   ========================================================== */
+html[data-theme="paper"] ::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+html[data-theme="paper"] ::-webkit-scrollbar-track,
+html[data-theme="paper"] ::-webkit-scrollbar-corner { background: transparent; }
+html[data-theme="paper"] ::-webkit-scrollbar-button { display: none; width: 0; height: 0; background: transparent; }
+html[data-theme="paper"] ::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+html[data-theme="paper"] .is-scrolling::-webkit-scrollbar-thumb,
+html[data-theme="paper"].is-scrolling::-webkit-scrollbar-thumb { background: rgba(20, 24, 30, 0.24); background-clip: content-box; }
+html[data-theme="paper"] .is-scrolling::-webkit-scrollbar-thumb:hover,
+html[data-theme="paper"].is-scrolling::-webkit-scrollbar-thumb:hover { background: rgba(20, 24, 30, 0.40); background-clip: content-box; }
+html[data-theme="paper"][data-mode="dark"] ::-webkit-scrollbar-thumb { background: transparent; background-clip: content-box; }
+html[data-theme="paper"][data-mode="dark"] .is-scrolling::-webkit-scrollbar-thumb,
+html[data-theme="paper"][data-mode="dark"].is-scrolling::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28); background-clip: content-box; }
+html[data-theme="paper"][data-mode="dark"] .is-scrolling::-webkit-scrollbar-thumb:hover,
+html[data-theme="paper"][data-mode="dark"].is-scrolling::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.44); background-clip: content-box; }
+html[data-theme="paper"] .sidebar,
+html[data-theme="paper"] .layout.side-collapsed .sidebar { scrollbar-width: auto; }
+html[data-theme="paper"] .layout.side-collapsed .sidebar::-webkit-scrollbar { width: 8px; height: 8px; }

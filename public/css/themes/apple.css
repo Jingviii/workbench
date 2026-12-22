@@ -654,3 +654,24 @@ html[data-theme="apple"][data-mode="dark"] .lif-yr-tab.on:hover {
 }
 html[data-theme="apple"][data-mode="dark"] .detail-tabs { background: rgba(255, 255, 255, 0.07); }
 html[data-theme="apple"][data-mode="dark"] .wk-view .table-projects thead th { background: #222d3f; box-shadow: inset 0 -1px 0 var(--border-hair); }
+
+/* ==========================================================
+   滚动条：细圆角胶囊、无上下箭头、仅滚动时显示
+   ========================================================== */
+html[data-theme="apple"] ::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+html[data-theme="apple"] ::-webkit-scrollbar-track,
+html[data-theme="apple"] ::-webkit-scrollbar-corner { background: transparent; }
+html[data-theme="apple"] ::-webkit-scrollbar-button { display: none; width: 0; height: 0; background: transparent; }
+html[data-theme="apple"] ::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+html[data-theme="apple"] .is-scrolling::-webkit-scrollbar-thumb,
+html[data-theme="apple"].is-scrolling::-webkit-scrollbar-thumb { background: rgba(18, 50, 95, 0.24); background-clip: content-box; }
+html[data-theme="apple"] .is-scrolling::-webkit-scrollbar-thumb:hover,
+html[data-theme="apple"].is-scrolling::-webkit-scrollbar-thumb:hover { background: rgba(18, 50, 95, 0.40); background-clip: content-box; }
+html[data-theme="apple"][data-mode="dark"] ::-webkit-scrollbar-thumb { background: transparent; background-clip: content-box; }
+html[data-theme="apple"][data-mode="dark"] .is-scrolling::-webkit-scrollbar-thumb,
+html[data-theme="apple"][data-mode="dark"].is-scrolling::-webkit-scrollbar-thumb { background: rgba(170, 205, 250, 0.30); background-clip: content-box; }
+html[data-theme="apple"][data-mode="dark"] .is-scrolling::-webkit-scrollbar-thumb:hover,
+html[data-theme="apple"][data-mode="dark"].is-scrolling::-webkit-scrollbar-thumb:hover { background: rgba(170, 205, 250, 0.48); background-clip: content-box; }
+html[data-theme="apple"] .sidebar,
+html[data-theme="apple"] .layout.side-collapsed .sidebar { scrollbar-width: auto; }
+html[data-theme="apple"] .layout.side-collapsed .sidebar::-webkit-scrollbar { width: 8px; height: 8px; }
