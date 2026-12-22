@@ -416,7 +416,7 @@ function renderList(container) {
       <th>项目</th><th class="col-ctr">类型</th><th>来源</th><th class="col-ctr">当前阶段</th><th>应完成</th>
       <th class="num">造价（元）</th><th class="col-ctr">状态</th>
     </tr></thead>`;
-  container.innerHTML = `<div class="table-wrap"><table class="table table-projects">${colgroup}${theadHtml}<tbody>${items.map(rowHtml).join('')}</tbody></table></div>`;
+  container.innerHTML = `<div class="table-wrap table-wrap-project"><table class="table table-projects">${colgroup}${theadHtml}<tbody>${items.map(rowHtml).join('')}</tbody></table></div>`;
 }
 
 // 看板类别：对应6个阶段模板字典

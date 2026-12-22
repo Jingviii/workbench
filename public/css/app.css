@@ -2698,3 +2698,10 @@ html[data-mode="dark"] .src-panel { background: #1d2025; border-color: rgba(255,
 .wk-view .table-projects tbody tr.pj-row.is-overdue > td { background: rgba(229, 72, 77, .035); }
 .wk-view .table-projects tbody tr.pj-row.is-missing:not(.is-overdue) > td:first-child { box-shadow: inset 3px 0 0 var(--orange); }
 .wk-view .table-projects tbody tr.pj-row.is-missing:not(.is-overdue) > td { background: rgba(245, 159, 44, .045); }
+
+/* 筛选栏：下拉按钮铺满最小宽度占位，消除宽选项造成的空隙不均 */
+.ledger-filters .ds > .ds-btn { width: 100%; }
+
+/* 项目台账：滚动时表头吸顶（表格容器放开 overflow，交给 .view 滚动） */
+.wk-view .table-wrap.table-wrap-project { overflow: visible; }
+html .wk-view .table-projects thead th { position: sticky; top: 0; z-index: 6; background: var(--bg); box-shadow: 0 1px 0 var(--border-soft); }

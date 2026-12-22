@@ -7,6 +7,7 @@
 
 /* ---------- Light tokens ---------- */
 html[data-theme="paper"] {
+  --bg-2: var(--secondary);
   --primary:        #e85d3d;
   --primary-dark:   #d24b2b;
   --primary-600:    #b63c1f;

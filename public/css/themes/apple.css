@@ -223,6 +223,7 @@ html[data-theme="apple"][data-mode="dark"] .card {
    蓝白条纹的老式 Aqua；换成浅蓝极光画布、玻璃卡片、软阴影。
    ========================================================== */
 html[data-theme="apple"] {
+  --bg-2: var(--secondary);
   --primary:        #1E7ADF;
   --primary-dark:   #1466C8;
   --primary-600:    #0F55AE;
