@@ -15,7 +15,6 @@ function sync(sel, btn, lab) {
   const o = selectedOption(sel);
   lab.textContent = o ? o.textContent.trim() : '';
   btn.disabled = !!sel.disabled;
-  btn.classList.toggle('ds-empty', !o || !o.value);
 }
 
 function close() {
@@ -126,16 +125,22 @@ function openPanel(sel, btn, wrap) {
   pop.style.visibility = 'hidden';
   pop.style.left = '0px';
   pop.style.top = '0px';
+  const gap = 6;
+  const below = window.innerHeight - r.bottom - gap - 10;
+  const above = r.top - gap - 10;
+  pop.style.maxHeight = Math.max(140, Math.min(320, below)) + 'px';
   const pw = pop.offsetWidth;
   const ph = pop.offsetHeight;
-  const gap = 6;
   let left = r.left;
   if (left + pw > window.innerWidth - 8) left = window.innerWidth - 8 - pw;
   if (left < 8) left = 8;
   let top = r.bottom + gap;
-  if (top + ph > window.innerHeight - 8 && r.top - ph - gap > 8) top = r.top - ph - gap;
+  if (ph > below + 4 && above > below) {
+    pop.style.maxHeight = Math.max(140, Math.min(320, above)) + 'px';
+    top = Math.max(8, r.top - Math.min(pop.offsetHeight, above) - gap);
+  }
   pop.style.left = left + 'px';
-  pop.style.top = Math.max(8, top) + 'px';
+  pop.style.top = Math.max(8, Math.min(top, window.innerHeight - 16 - pop.offsetHeight)) + 'px';
   pop.style.visibility = '';
   cur = { sel, btn, wrap, pop, opts, idx, lab: btn.querySelector('.ds-lab') };
   highlight(idx);

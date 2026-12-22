@@ -1,6 +1,7 @@
 'use strict';
 
 import { esc } from '../util/dom.js';
+import { icon } from '../icons.js';
 
 // 来源多选筛选面板（项目台账 / 费用台账共用）
 //
@@ -19,22 +20,29 @@ let active = null;             // 当前打开的面板：{ wrap, btn, panel, on
 
 function place(btn, panel) {
   const r = btn.getBoundingClientRect();
+  const gap = 6;
   panel.style.position = 'fixed';
   panel.style.marginTop = '0';
-  panel.style.top = (r.bottom + 6) + 'px';
   const maxLeft = Math.max(8, window.innerWidth - PANEL_MIN_W - 8);
   panel.style.left = Math.max(8, Math.min(r.left, maxLeft)) + 'px';
-  // 超出视口底部时上翻，避免面板下半截看不见
-  const h = panel.offsetHeight || 0;
-  if (h && r.bottom + 6 + h > window.innerHeight - 8) {
-    const top = Math.max(8, r.top - h - 6);
-    panel.style.top = top + 'px';
+  // 下方空间不够时不硬上翻到屏幕顶：优先下方并限高滚动；上方确实更宽裕才上翻
+  const below = window.innerHeight - r.bottom - gap - 10;
+  const above = r.top - gap - 10;
+  const goUp = below < 220 && above > below;
+  panel.style.maxHeight = Math.max(160, Math.min(Math.round(window.innerHeight * 0.7), goUp ? above : below)) + 'px';
+  if (goUp) {
+    const h = Math.min(panel.scrollHeight || 0, above);
+    panel.style.top = Math.max(8, r.top - h - gap) + 'px';
+  } else {
+    panel.style.top = (r.bottom + gap) + 'px';
   }
 }
 
 function closeActive() {
   if (!active) return;
   active.panel.hidden = true;
+  if (active.wrap) active.wrap.classList.remove('open');
+  if (active.btn) active.btn.setAttribute('aria-expanded', 'false');
   if (active.onClose) active.onClose();
   active = null;
 }
@@ -95,6 +103,8 @@ export function bindSrcFilter({ wrap, open = false, onToggle, onChange }) {
     if (!willOpen) { closeActive(); return; }
     panel.hidden = false;
     place(btn, panel);
+    wrap.classList.add('open');
+    btn.setAttribute('aria-expanded', 'true');
     active = self;
     if (onToggle) onToggle(true);
   });
@@ -102,6 +112,8 @@ export function bindSrcFilter({ wrap, open = false, onToggle, onChange }) {
   if (open) {
     panel.hidden = false;
     place(btn, panel);
+    wrap.classList.add('open');
+    btn.setAttribute('aria-expanded', 'true');
     active = self;
   } else {
     panel.hidden = true;
@@ -163,7 +175,7 @@ export function srcFilterHtml({ names = [], catOf = {}, selected = [] }) {
   }).join('');
   const label = selected.length ? `已选 ${selected.length}` : '全部';
   return `<div class="src-wrap">
-    <button type="button" class="filter-btn" data-srctoggle>来源：${label} ▾</button>
+    <button type="button" class="filter-btn ds-btn" data-srctoggle aria-haspopup="listbox" aria-expanded="false"><span class="ds-lab">来源：${label}</span><span class="ds-chev">${icon('chevD', { size: 15, stroke: 2 })}</span></button>
     <div class="src-panel" data-srcpanel hidden>
       <div class="src-item src-all" data-srcall>来源：全部</div>
       ${items || '<div class="src-empty">暂无来源</div>'}

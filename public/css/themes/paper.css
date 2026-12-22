@@ -825,3 +825,10 @@ html[data-theme="paper"] .page-desc,
 html[data-theme="paper"] .wk-desc,
 html[data-theme="paper"] .lif-page-desc,
 html[data-theme="paper"] .kb-head-sub { font-size: 14px; color: var(--text-3); margin-top: 4px; font-weight: 400; }
+
+/* v6.1 收起后侧栏仍可滚动（长列表/小窗口能点到下面页面），气泡改 JS 浮层 */
+html[data-theme="paper"] .layout.side-collapsed .sidebar {
+  overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
+}
+html[data-theme="paper"] .layout.side-collapsed .sidebar::-webkit-scrollbar { width: 0; height: 0; }
+html[data-theme="paper"] .sidebar { scrollbar-width: thin; }

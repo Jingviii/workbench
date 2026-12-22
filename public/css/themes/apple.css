@@ -437,3 +437,110 @@ html[data-theme="apple"] .hh-sub { font-size: 14px; color: var(--text-2); margin
 html[data-theme="apple"] .detail-tabs { background: rgba(255, 255, 255, 0.5); border: 0; border-radius: 999px; padding: 4px; display: inline-flex; gap: 3px; }
 html[data-theme="apple"] .detail-tab { border: 0; border-radius: 999px; padding: 7px 14px; color: var(--text-2); font-size: 14px; }
 html[data-theme="apple"] .detail-tab.active { background: linear-gradient(180deg, #6EC5FF 0%, #2B8BE8 52%, #1466C8 100%); color: #fff; box-shadow: 0 4px 10px rgba(26, 109, 208, 0.24); }
+
+/* ==========================================================
+   v6.1 与纸白主题统一框架几何：切主题不换尺寸
+   ========================================================== */
+html[data-theme="apple"] {
+  --sidebar-w: 236px;
+  --sidebar-pad: 10px;
+  --topbar-h: 68px;
+  --view-pad: 26px;
+  --card-pad: 22px;
+}
+html[data-theme="apple"] .topbar {
+  padding: 0 28px 0 18px;
+  height: var(--topbar-h);
+  border-bottom: 0;
+  box-shadow: none;
+}
+html[data-theme="apple"] .brand { gap: 10px; font-weight: 600; }
+html[data-theme="apple"] .brand-mark { width: 36px; height: 36px; border-radius: 13px; }
+html[data-theme="apple"] .brand-text { font-size: 16.5px; font-weight: 650; letter-spacing: -0.01em; }
+html[data-theme="apple"] .layout { background: transparent; gap: 0; }
+html[data-theme="apple"] .sidebar {
+  width: var(--sidebar-w);
+  height: calc(100% - 14px);
+  margin: 0 0 14px 14px;
+  padding: 12px 10px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  border-radius: 26px;
+  overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+}
+html[data-theme="apple"] .nav-group { margin-top: 12px; gap: 2px; }
+html[data-theme="apple"] .nav-group:first-child { margin-top: 2px; }
+html[data-theme="apple"] .nav-group-title {
+  padding: 6px 10px 4px; margin: 0 0 4px; border-bottom: 0;
+  font-family: var(--font); font-size: 12px; font-weight: 600;
+  letter-spacing: 0.16em; color: var(--text-3);
+}
+html[data-theme="apple"] .nav-item {
+  min-height: 38px; padding: 0 11px; gap: 10px;
+  border: 0; border-radius: 13px; color: var(--text-2); font-weight: 500;
+}
+html[data-theme="apple"] .nav-item:hover { background: rgba(255, 255, 255, 0.66); color: var(--text); }
+html[data-theme="apple"] .nav-title { font-size: 14.5px; font-weight: inherit; letter-spacing: 0; }
+html[data-theme="apple"] .nav-ic, html[data-theme="apple"] .nav-ic svg { width: 18px; height: 18px; }
+html[data-theme="apple"] .sidebar-toggle-row {
+  height: 34px; padding: 0 10px; margin: 0 0 8px;
+  border-radius: 11px; font-size: 13.5px; font-weight: 550;
+}
+html[data-theme="apple"] .sidebar-version { padding: 10px 12px 2px; font-size: 12px; border-top: 1px solid var(--border-hair); margin-top: 10px; }
+html[data-theme="apple"] .view { padding: 0 28px 34px 22px; }
+
+html[data-theme="apple"] .layout.side-collapsed .sidebar {
+  width: 66px; padding: 12px 8px 10px; margin: 0 0 14px 14px;
+  overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
+}
+html[data-theme="apple"] .layout.side-collapsed .sidebar::-webkit-scrollbar { width: 0; height: 0; }
+html[data-theme="apple"] .layout.side-collapsed .sidebar .nav-group {
+  margin-top: 6px; padding-top: 6px; gap: 3px; border-top: 1px solid var(--border-hair);
+}
+html[data-theme="apple"] .layout.side-collapsed .sidebar .nav-group:first-child {
+  border-top: 0; padding-top: 0; margin-top: 0;
+}
+html[data-theme="apple"] .layout.side-collapsed .sidebar .nav-group-title { display: none; }
+html[data-theme="apple"] .layout.side-collapsed .sidebar .nav-item {
+  width: 40px; height: 40px; min-height: 40px; padding: 0; margin: 0 auto;
+  border-radius: 13px; justify-content: center;
+}
+html[data-theme="apple"] .layout.side-collapsed .sidebar .nav-item:hover { background: rgba(255, 255, 255, 0.7); }
+html[data-theme="apple"] .layout.side-collapsed .sidebar .nav-item.active {
+  background: linear-gradient(180deg, #6EC5FF 0%, #2B8BE8 52%, #1466C8 100%);
+  color: #fff; box-shadow: 0 6px 16px rgba(26, 109, 208, 0.26);
+}
+html[data-theme="apple"] .layout.side-collapsed .sidebar-toggle-row {
+  width: 40px; height: 40px; padding: 0; margin: 0 auto 8px; justify-content: center;
+}
+html[data-theme="apple"] .layout.side-collapsed .sidebar-toggle-row .st-txt { display: none; }
+html[data-theme="apple"] .layout.side-collapsed .sidebar .sidebar-version {
+  border-top: 0; padding: 8px 0 2px; margin-top: 8px;
+}
+
+/* 与纸白主题同字号/同度量：切换主题页面高度不跳 */
+html[data-theme="apple"] .page-tit,
+html[data-theme="apple"] .wk-tit,
+html[data-theme="apple"] .lif-page-tit,
+html[data-theme="apple"] .kb-head-tit {
+  font-size: 30px; font-weight: 480; letter-spacing: -0.05em; line-height: 1.15; color: var(--text);
+}
+html[data-theme="apple"] .page-desc,
+html[data-theme="apple"] .wk-desc,
+html[data-theme="apple"] .lif-page-desc,
+html[data-theme="apple"] .kb-head-sub { font-size: 14px; font-weight: 400; color: var(--text-3); margin-top: 4px; }
+html[data-theme="apple"] .view { scrollbar-gutter: stable; }
+html[data-theme="apple"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-theme="apple"] ::-webkit-scrollbar-thumb { background: rgba(18, 50, 95, 0.16); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+html[data-theme="apple"] ::-webkit-scrollbar-thumb:hover { background: rgba(18, 50, 95, 0.26); background-clip: content-box; }
+html[data-theme="apple"] .btn-sm { min-height: 34px; padding: 0 13px; font-size: 14px; }
+html[data-theme="apple"] .card { padding: 21px 22px; border-radius: 24px; margin-bottom: 16px; }
+html[data-theme="apple"] .card-head { margin-bottom: 13px; }
+html[data-theme="apple"] .card h2,
+html[data-theme="apple"] .card-head h2 { font-family: var(--font); font-size: 16.5px; font-weight: 600; letter-spacing: -0.015em; color: var(--text); }
+html[data-theme="apple"] .dt-col, html[data-theme="apple"] .dt-progress { border-radius: 24px; }
+html[data-theme="apple"] .home-hero { margin: 2px 0 18px; padding: 2px 4px 0; }
+html[data-theme="apple"] .hh-date { font-size: 13.5px; color: var(--text-3); letter-spacing: 0.02em; }
+html[data-theme="apple"] .hh-greet { margin-top: 4px; font-size: 40px; line-height: 1.1; font-weight: 430; letter-spacing: -0.06em; color: var(--text); }
+html[data-theme="apple"] .hh-sub { margin-top: 7px; font-size: 14px; color: var(--text-2); }

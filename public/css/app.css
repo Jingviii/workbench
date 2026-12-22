@@ -2399,8 +2399,8 @@ html[data-mode="dark"] .skel {
 /* ===========================================================
    Dawn 风格统一下拉（dropdown.js 生成）
    =========================================================== */
-.ds { position: relative; display: inline-block; vertical-align: middle; max-width: 100%; }
-.ds-block { display: block; width: 100%; }
+.ds { position: relative; display: inline-flex; align-items: center; vertical-align: middle; max-width: 100%; }
+.ds-block { display: flex; width: 100%; }
 select.ds-native {
   position: absolute !important; width: 1px !important; height: 1px !important;
   opacity: 0; pointer-events: none; clip: rect(0 0 0 0); overflow: hidden;
@@ -2580,3 +2580,29 @@ html[data-mode="dark"] .ds-pop { background: #1d2025; border-color: rgba(255,255
 .link-folder-del svg { width: 12px; height: 12px; }
 .dict-locked svg { width: 13px; height: 13px; }
 .tf-icon svg, .toast-ic svg { flex: none; }
+
+/* 收起态导航浮层名称（body 上的 fixed 气泡，替代 ::after） */
+.nav-tip {
+  position: fixed; z-index: 600; transform: translateY(-50%) translateX(-4px);
+  padding: 6px 11px; border-radius: 10px;
+  background: #151719; color: #fff;
+  font-family: var(--font); font-size: 13.5px; font-weight: 600; letter-spacing: .02em;
+  white-space: nowrap; pointer-events: none; opacity: 0;
+  box-shadow: 0 8px 22px rgba(15, 20, 28, 0.22);
+  transition: opacity .14s ease, transform .14s ease;
+}
+.nav-tip.show { opacity: 1; transform: translateY(-50%) translateX(0); }
+.layout.side-collapsed .sidebar .nav-item::after { display: none !important; }
+
+/* 来源筛选按钮与下拉按钮同款样式 */
+.src-wrap { display: inline-flex; vertical-align: middle; }
+.src-wrap.open .filter-btn { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft, rgba(232,93,61,.12)); }
+.src-wrap.open .ds-chev { transform: rotate(180deg); color: var(--primary); }
+.src-panel {
+  border-radius: 16px; padding: 6px;
+  background: #fff; border: 1px solid var(--border-hair);
+  box-shadow: 0 14px 40px rgba(15, 20, 28, 0.18), 0 2px 8px rgba(15, 20, 28, 0.06);
+  animation: dsPop .18s cubic-bezier(.2,.9,.25,1.15); transform-origin: top center;
+}
+html[data-mode="dark"] .src-panel { background: #1d2025; border-color: rgba(255,255,255,.1); }
+.ds-lab { color: inherit; }
