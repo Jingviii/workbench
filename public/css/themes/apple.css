@@ -549,7 +549,7 @@ html[data-theme="apple"] .hh-sub { margin-top: 7px; font-size: 14px; color: var(
 html[data-theme="apple"] .stat-card.stat-primary {
   min-height: 112px; padding: 14px 20px; border-radius: 22px;
   flex-direction: column; justify-content: space-between; align-items: flex-start;
-  color: #fff; border: 1px solid rgba(255,255,255,.38);
+  color: #fff; border: 0;
   background:
     radial-gradient(ellipse at 18% 8%, rgba(255,255,255,.5) 0%, transparent 42%),
     linear-gradient(155deg, #79CEFF 0%, #2B8BE8 55%, #1466C8 100%);
