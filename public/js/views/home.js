@@ -74,21 +74,53 @@ export function render(viewEl) {
 
   // 数字滚动（DawnUI「滚轮计数器」思路）：首次渲染时从 0 滚到目标值
   const numSpan = (val, txt, unit = '') => `<span class="num-val" data-val="${val}"${unit ? ` data-unit="${unit}"` : ''}>${txt}</span>`;
+  const riskOverdue = s.alert_overdue || 0;
+  const riskDue = s.alert_due7 || 0;
+  const riskMissing = s.missing_docs || 0;
+  const riskKinds = (riskOverdue > 0 ? 1 : 0) + (riskDue > 0 ? 1 : 0) + (riskMissing > 0 ? 1 : 0);
+  const hasRisk = riskKinds > 0;
+  const riskItem = (n, label, goto, alert) => `
+    <div class="risk-item${alert ? ' is-alert' : ''}" data-goto="${goto}" role="button" tabindex="0" title="点击查看${label}项目">
+      <div class="risk-num">${n}</div><div class="risk-lab">${label}</div>
+    </div>`;
   const statsHtml = `
-    <div class="stat-card" data-goto="projects?status=进行中"><div class="stat-num">${numSpan(s.in_progress, s.in_progress)}</div><div class="stat-label">进行中项目</div></div>
-    <div class="stat-card" data-goto="projects?alert=overdue"><div class="stat-num red">${numSpan(s.alert_overdue || 0, s.alert_overdue || 0)}</div><div class="stat-label">已超期项目</div></div>
-    <div class="stat-card" data-goto="projects?alert=7d"><div class="stat-num">${numSpan(s.alert_due7 || 0, s.alert_due7 || 0)}</div>
-      <div class="stat-label">超期预警项目<div class="stat-sub">7天及7天内</div></div></div>
-    <div class="stat-card" data-goto="projects?missing=1"><div class="stat-num">${numSpan(s.missing_docs, s.missing_docs)}</div><div class="stat-label">缺资料项目</div></div>
-    <div class="stat-card" data-goto="projects?status=待结算"><div class="stat-num">${numSpan(s.pending_settle || 0, s.pending_settle || 0)}</div><div class="stat-label">待结算项目</div></div>
-    <div class="stat-card" data-goto="projects?status=暂停中"><div class="stat-num">${numSpan(s.pending_pause || 0, s.pending_pause || 0)}</div><div class="stat-label">暂停中项目</div></div>
-    <div class="stat-card" data-goto="projects?toarchive=1"><div class="stat-num">${numSpan(s.to_archive || 0, s.to_archive || 0)}</div><div class="stat-label">待存档项目</div></div>
-    <div class="stat-card" data-goto="fees?filter=unpaid"><div class="stat-num red">${numSpan(s.total_unpaid, fmtWan(s.total_unpaid), 'wan')}<span style="font-size:14.5px">万</span></div><div class="stat-label">未收合计</div></div>
-    ${(h.customCards || []).map((c) => `
-      <div class="stat-card" data-ccedit="${c.id}" title="编辑/删除" style="position:relative">
+    <div class="ov-top">
+      <div class="stat-card stat-primary" data-goto="projects?status=进行中" role="button" tabindex="0" title="点击查看进行中项目">
+        <div class="stat-label">进行中项目</div>
+        <div class="stat-num">${numSpan(s.in_progress, s.in_progress)}</div>
+        <span class="stat-go">${icon('arrowRight', { size: 16, stroke: 1.8 })}</span>
+      </div>
+      <div class="stat-card stat-risk ${hasRisk ? 'has-risk' : 'is-calm'}">
+        <div class="risk-head">
+          <div class="stat-label">风险提示</div>
+          <span class="risk-state">${hasRisk ? `${riskKinds} 项需关注` : '全部正常'}</span>
+        </div>
+        <div class="risk-items">
+          ${riskItem(riskOverdue, '已超期', 'projects?alert=overdue', riskOverdue > 0)}
+          ${riskItem(riskDue, '7 天内', 'projects?alert=7d', riskDue > 0)}
+          ${riskItem(riskMissing, '缺资料', 'projects?missing=1', riskMissing > 0)}
+        </div>
+      </div>
+    </div>
+    <div class="ov-minis">
+      <div class="stat-card stat-mini" data-goto="projects?status=待结算" role="button" tabindex="0">
+        <div class="mini-num">${numSpan(s.pending_settle || 0, s.pending_settle || 0)}</div><div class="mini-lab">待结算项目</div>
+      </div>
+      <div class="stat-card stat-mini" data-goto="projects?status=暂停中" role="button" tabindex="0">
+        <div class="mini-num">${numSpan(s.pending_pause || 0, s.pending_pause || 0)}</div><div class="mini-lab">暂停中项目</div>
+      </div>
+      <div class="stat-card stat-mini" data-goto="projects?toarchive=1" role="button" tabindex="0">
+        <div class="mini-num">${numSpan(s.to_archive || 0, s.to_archive || 0)}</div><div class="mini-lab">待存档项目</div>
+      </div>
+      <div class="stat-card stat-mini" data-goto="fees?filter=unpaid" role="button" tabindex="0">
+        <div class="mini-num">${numSpan(s.total_unpaid, fmtWan(s.total_unpaid), 'wan')}<span class="mini-unit">万</span></div><div class="mini-lab">未收合计</div>
+      </div>
+      ${(h.customCards || []).map((c) => `
+      <div class="stat-card stat-mini" data-ccedit="${c.id}" title="编辑/删除" role="button" tabindex="0">
         ${editMode ? `<button class="cc-del" data-ccdel="${c.id}" title="删除该卡">−</button>` : ''}
-        <div class="stat-num">${c.count}</div><div class="stat-label">${esc(c.name)}</div>
-      </div>`).join('')}`;
+        <div class="mini-num">${c.count}</div><div class="mini-lab">${esc(c.name)}</div>
+      </div>`).join('')}
+    </div>`;
 
   // 操作动作 key → 中文标签
   const ACTION_LABEL = {
@@ -253,7 +285,7 @@ export function render(viewEl) {
     </div>
     <div class="card">
       <div class="card-head"><h2>工作总览</h2><div style="display:flex;gap:8px"><button class="btn btn-sm" id="editCustomBtn">${editMode ? '完成' : '编辑'}</button><button class="btn btn-sm" id="addCustomBtn">＋ 添加自定义</button></div></div>
-      <div class="grid grid-4">${statsHtml}</div>
+      <div class="ov-wrap">${statsHtml}</div>
     </div>
 
     <div class="card sch-view">
@@ -291,7 +323,8 @@ export function render(viewEl) {
     if (reduceMotion) return;
     const raw = Number(el.dataset.val);
     if (!Number.isFinite(raw)) return;
-    const isWan = el.dataset.unit === 'wan' || el.closest('.stat-num').textContent.includes('万');
+    const host = el.closest('.stat-num') || el.closest('.mini-num');
+    const isWan = el.dataset.unit === 'wan' || (host && host.textContent.includes('万'));
     const target = isWan ? raw / 1000000 : raw;
     const decimals = isWan ? 2 : 0;
     const t0 = performance.now();
@@ -308,8 +341,11 @@ export function render(viewEl) {
     requestAnimationFrame(step);
   });
 
-  viewEl.querySelectorAll('.stat-card[data-goto]').forEach((c) => {
+  viewEl.querySelectorAll('[data-goto]').forEach((c) => {
     c.addEventListener('click', () => { location.hash = '#/' + c.dataset.goto; });
+    c.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); location.hash = '#/' + c.dataset.goto; }
+    });
   });
   viewEl.querySelectorAll('[data-ccadd], #addCustomBtn').forEach((b) => b.addEventListener('click', () => openCustomCardModal(null)));
   // 编辑态：切换开关 + 删除自定义卡

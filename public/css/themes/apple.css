@@ -544,3 +544,22 @@ html[data-theme="apple"] .home-hero { margin: 2px 0 18px; padding: 2px 4px 0; }
 html[data-theme="apple"] .hh-date { font-size: 13.5px; color: var(--text-3); letter-spacing: 0.02em; }
 html[data-theme="apple"] .hh-greet { margin-top: 4px; font-size: 40px; line-height: 1.1; font-weight: 430; letter-spacing: -0.06em; color: var(--text); }
 html[data-theme="apple"] .hh-sub { margin-top: 7px; font-size: 14px; color: var(--text-2); }
+
+/* v6.2 Aqua 首页总览 */
+html[data-theme="apple"] .stat-card.stat-primary {
+  min-height: 112px; padding: 14px 20px; border-radius: 22px;
+  flex-direction: column; justify-content: space-between; align-items: flex-start;
+  color: #fff; border: 1px solid rgba(255,255,255,.38);
+  background:
+    radial-gradient(ellipse at 18% 8%, rgba(255,255,255,.5) 0%, transparent 42%),
+    linear-gradient(155deg, #79CEFF 0%, #2B8BE8 55%, #1466C8 100%);
+  box-shadow: 0 14px 32px rgba(26, 109, 208, 0.28);
+}
+html[data-theme="apple"] .stat-card.stat-primary .stat-label { color: #fff; background: rgba(255,255,255,.24); margin: 0; }
+html[data-theme="apple"] .stat-card.stat-primary .stat-num { color: #fff; font-size: 42px; }
+html[data-theme="apple"] .stat-card.stat-risk { min-height: 112px; padding: 13px 18px 12px; border-radius: 22px; flex-direction: column; justify-content: space-between; align-items: stretch; background: rgba(255,255,255,.5); }
+html[data-theme="apple"] .stat-card.stat-risk.is-calm .risk-state { background: var(--green-bg); color: var(--green); }
+html[data-theme="apple"] .stat-card.stat-risk.has-risk { background: linear-gradient(160deg, rgba(255,247,240,.9), rgba(255,238,228,.75)); border-color: rgba(214, 51, 108, 0.22); }
+html[data-theme="apple"] .stat-card.stat-risk.has-risk .risk-state { background: var(--primary-soft); color: var(--primary); }
+html[data-theme="apple"] .stat-card.stat-mini { min-height: 70px; padding: 11px 15px; border-radius: 18px; flex-direction: column; justify-content: center; align-items: flex-start; gap: 3px; background: rgba(255,255,255,.5); }
+html[data-theme="apple"] .stat-card.stat-mini:hover { background: rgba(255,255,255,.78); }

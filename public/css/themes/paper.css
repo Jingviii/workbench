@@ -832,3 +832,31 @@ html[data-theme="paper"] .layout.side-collapsed .sidebar {
 }
 html[data-theme="paper"] .layout.side-collapsed .sidebar::-webkit-scrollbar { width: 0; height: 0; }
 html[data-theme="paper"] .sidebar { scrollbar-width: thin; }
+
+/* v6.2 首页总览：主卡（绿渐变）+ 风险卡 + 紧凑指标行 */
+html[data-theme="paper"] .ov-wrap { gap: 10px; }
+html[data-theme="paper"] .stat-card.stat-primary {
+  min-height: 112px; padding: 14px 20px; border-radius: 22px;
+  flex-direction: column; justify-content: space-between; align-items: flex-start;
+  color: #fff; border-color: rgba(255, 255, 255, 0.32);
+  background:
+    radial-gradient(ellipse at 20% 11%, #dbe99a 1%, rgba(223, 230, 165, 0.62) 14%, rgba(120, 202, 112, 0.06) 42%, transparent 62%),
+    radial-gradient(ellipse at 80% 104%, #269e3d 0%, transparent 58%),
+    linear-gradient(155deg, #98d67b 0%, #6cd455 62%, #3ebb47 100%);
+  box-shadow: 0 14px 32px rgba(63, 167, 75, 0.26);
+}
+html[data-theme="paper"] .stat-card.stat-primary:hover { background:
+    radial-gradient(ellipse at 20% 11%, #dbe99a 1%, rgba(223, 230, 165, 0.62) 14%, rgba(120, 202, 112, 0.06) 42%, transparent 62%),
+    radial-gradient(ellipse at 80% 104%, #269e3d 0%, transparent 58%),
+    linear-gradient(155deg, #98d67b 0%, #6cd455 62%, #3ebb47 100%); }
+html[data-theme="paper"] .stat-card.stat-primary .stat-label { color: #fff; background: rgba(255,255,255,.24); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); margin: 0; }
+html[data-theme="paper"] .stat-card.stat-primary .stat-num { color: #fff; font-size: 42px; }
+html[data-theme="paper"] .stat-card.stat-risk { min-height: 112px; padding: 13px 18px 12px; border-radius: 22px; flex-direction: column; justify-content: space-between; align-items: stretch; background: rgba(255,255,255,.5); box-shadow: 0 1px 2px rgba(20,24,30,.03); }
+html[data-theme="paper"] .stat-card.stat-risk.is-calm .risk-state { background: var(--green-bg); color: var(--green); }
+html[data-theme="paper"] .stat-card.stat-risk.has-risk { background: linear-gradient(160deg, rgba(255,247,240,.88), rgba(255,238,228,.68)); border-color: rgba(232, 93, 61, 0.22); box-shadow: 0 10px 26px rgba(232, 93, 61, 0.10); }
+html[data-theme="paper"] .stat-card.stat-risk.has-risk .risk-state { background: var(--primary-soft); color: var(--primary); }
+html[data-theme="paper"] .stat-card.stat-mini { min-height: 70px; padding: 11px 15px; border-radius: 18px; flex-direction: column; justify-content: center; align-items: flex-start; gap: 3px; background: rgba(255,255,255,.5); }
+html[data-theme="paper"] .stat-card.stat-mini:hover { background: rgba(255,255,255,.78); }
+html[data-theme="paper"] .stat-card.stat-mini .mini-num { color: var(--text); }
+html[data-theme="paper"] .stat-card.stat-mini .double, html[data-theme="paper"] .stat-card.stat-mini .mini-num .num-val { color: var(--text); }
+html[data-theme="paper"] .stat-card.stat-mini[data-goto="fees?filter=unpaid"] .mini-num { color: var(--text); }
