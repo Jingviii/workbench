@@ -2661,3 +2661,14 @@ html[data-mode="dark"] .src-panel { background: #1d2025; border-color: rgba(255,
 @media (hover: none) {
   .ov-actions { opacity: 1; pointer-events: auto; transform: none; }
 }
+
+/* 紧凑指标卡悬停时出现小箭头，提示可点进筛选台账 */
+.stat-mini .mini-go {
+  position: absolute; right: 10px; top: 10px;
+  width: 22px; height: 22px;
+  background: rgba(20, 24, 30, 0.05); color: var(--text-3);
+  opacity: 0; transform: translateX(-3px);
+  transition: opacity .16s ease, transform .16s ease, background .16s ease, color .16s ease;
+}
+.stat-mini:hover .mini-go { opacity: 1; transform: none; background: var(--primary-soft); color: var(--primary); }
+@media (hover: none) { .stat-mini .mini-go { display: none; } }

@@ -104,16 +104,16 @@ export function render(viewEl) {
     </div>
     <div class="ov-minis">
       <div class="stat-card stat-mini" data-goto="projects?status=待结算" role="button" tabindex="0">
-        <div class="mini-num">${numSpan(s.pending_settle || 0, s.pending_settle || 0)}</div><div class="mini-lab">待结算项目</div>
+        <div class="mini-num">${numSpan(s.pending_settle || 0, s.pending_settle || 0)}</div><div class="mini-lab">待结算项目</div><span class="stat-go mini-go">${icon('arrowRight', { size: 14, stroke: 1.8 })}</span>
       </div>
       <div class="stat-card stat-mini" data-goto="projects?status=暂停中" role="button" tabindex="0">
-        <div class="mini-num">${numSpan(s.pending_pause || 0, s.pending_pause || 0)}</div><div class="mini-lab">暂停中项目</div>
+        <div class="mini-num">${numSpan(s.pending_pause || 0, s.pending_pause || 0)}</div><div class="mini-lab">暂停中项目</div><span class="stat-go mini-go">${icon('arrowRight', { size: 14, stroke: 1.8 })}</span>
       </div>
       <div class="stat-card stat-mini" data-goto="projects?toarchive=1" role="button" tabindex="0">
-        <div class="mini-num">${numSpan(s.to_archive || 0, s.to_archive || 0)}</div><div class="mini-lab">待存档项目</div>
+        <div class="mini-num">${numSpan(s.to_archive || 0, s.to_archive || 0)}</div><div class="mini-lab">待存档项目</div><span class="stat-go mini-go">${icon('arrowRight', { size: 14, stroke: 1.8 })}</span>
       </div>
       <div class="stat-card stat-mini" data-goto="fees?filter=unpaid" role="button" tabindex="0">
-        <div class="mini-num">${numSpan(s.total_unpaid, fmtWan(s.total_unpaid), 'wan')}<span class="mini-unit">万</span></div><div class="mini-lab">未收合计</div>
+        <div class="mini-num">${numSpan(s.total_unpaid, fmtWan(s.total_unpaid), 'wan')}<span class="mini-unit">万</span></div><div class="mini-lab">未收合计</div><span class="stat-go mini-go">${icon('arrowRight', { size: 14, stroke: 1.8 })}</span>
       </div>
       ${(h.customCards || []).map((c) => `
       <div class="stat-card stat-mini" data-ccedit="${c.id}" title="编辑/删除" role="button" tabindex="0">
