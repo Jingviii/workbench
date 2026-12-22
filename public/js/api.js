@@ -7,6 +7,16 @@ let lastAutoBackup = 0;
 // - 排除登录、备份/恢复、健康检查，避免循环触发
 // - 前端也节流 30 秒，减少无效请求（后端另有节流兜底）
 // - fire-and-forget：失败静默，绝不阻塞正在进行的业务操作
+function readToken() {
+  // localStorage 在隐私模式 / 被禁用的浏览器 / Node 测试环境里可能不存在
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage && typeof localStorage.getItem === 'function') {
+      return localStorage.getItem('oa_token') || '';
+    }
+  } catch (e) { /* 存储被禁用时按无 token 处理 */ }
+  return '';
+}
+
 function maybeAutoBackup(path, method) {
   if (!['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) return;
   if (!path.startsWith('/api/')) return;
@@ -16,13 +26,14 @@ function maybeAutoBackup(path, method) {
   const now = Date.now();
   if (now - lastAutoBackup < 30000) return;
   lastAutoBackup = now;
-  fetch('/api/backups/auto', { method: 'POST', credentials: 'same-origin', headers: (() => { const t = localStorage.getItem('oa_token'); return t ? { Authorization: `Bearer ${t}` } : {}; })() }).catch(() => {});
+  const t = readToken();
+  fetch('/api/backups/auto', { method: 'POST', credentials: 'same-origin', headers: t ? { Authorization: `Bearer ${t}` } : {} }).catch(() => {});
 }
 
 export async function api(path, { method = 'GET', body, formData, raw } = {}) {
   const opts = { method, credentials: 'same-origin', headers: {} };
   // localStorage token 兜底（与 CRM 同款）：cookie 被浏览器清掉/拦截时仍能保持登录
-  const saved = localStorage.getItem('oa_token');
+  const saved = readToken();
   if (saved) opts.headers['Authorization'] = `Bearer ${saved}`;
   if (formData) {
     opts.body = formData;                       // multipart 上传
