@@ -864,13 +864,14 @@ async function init() {
     setTimeout(() => modeBtn.classList.remove('mode-pulse'), 520);
   });
 
-  // 顶栏时间 / 农历（日期与星期统一在首页 hero 显示，这里只留时间，避免重复）
+  // 顶栏日期 / 农历（上下两行，跨分钟后仍一致，故每 30s 刷一次）
   const clockEl = qs('#topClock');
   if (clockEl) {
     const updateClock = () => {
       const d = new Date();
+      const wk = '日一二三四五六'[d.getDay()];
       const p = (n) => String(n).padStart(2, '0');
-      const solar = `${p(d.getHours())}:${p(d.getMinutes())}`;
+      const solar = `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} 周${wk} ${p(d.getHours())}:${p(d.getMinutes())}`;
       const lu = solar2lunar(d.getFullYear(), d.getMonth() + 1, d.getDate());
       const lunar = lu ? `${lu.cnYear}${lu.zodiac}年 ${lu.cnMonth}${lu.cnDay}` : '';
       clockEl.querySelector('.tc-solar').textContent = solar;

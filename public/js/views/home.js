@@ -274,17 +274,6 @@ export function render(viewEl) {
   const weekZh = '日一二三四五六'[now.getDay()];
   const todayStr2 = todayStr();
   const todayOpen = ((state.todos && state.todos.items) || []).filter((x) => x.plan_date === todayStr2 && !x.done).length;
-  const overdueN = s.alert_overdue || 0;
-  const due7N = s.alert_due7 || 0;
-  const missingN = s.missing_docs || 0;
-  const riskBits2 = [];
-  if (overdueN > 0) riskBits2.push(`${overdueN} 个已超期`);
-  if (due7N > 0) riskBits2.push(`${due7N} 个 7 天内到期`);
-  if (missingN > 0) riskBits2.push(`${missingN} 个缺资料`);
-  const planPart = todayOpen > 0 ? `今天有 ${todayOpen} 项日程待办` : '今天没有日程安排';
-  const heroSub = riskBits2.length
-    ? `${planPart}，另有 ${riskBits2.join('、')}的项目，先去处理。`
-    : `${planPart}，${s.in_progress} 个项目正在推进。`;
 
   // 工作区在上，生活区在下
   // 今日计划：直接复用日程计划的今日计划模块
@@ -292,7 +281,7 @@ export function render(viewEl) {
     <div class="home-hero">
       <div class="hh-date">${now.getMonth() + 1} 月 ${now.getDate()} 日 · 周${weekZh}</div>
       <div class="hh-greet">${greet}</div>
-      <div class="hh-sub">${heroSub}</div>
+      <div class="hh-sub">今天还有 ${todayOpen} 项日程，${s.in_progress} 个项目正在推进。</div>
     </div>
     <div class="card">
       <div class="card-head"><h2>工作总览</h2><div class="ov-actions${editMode ? ' is-editing' : ''}"><button class="btn btn-sm" id="editCustomBtn">${editMode ? '完成' : '编辑'}</button><button class="btn btn-sm" id="addCustomBtn">＋ 添加自定义</button></div></div>
