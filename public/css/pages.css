@@ -1071,3 +1071,11 @@
 @media (prefers-reduced-motion: reduce) {
   .pomo-timer-wrap.is-running .pomo-big-ring { animation: none; }
 }
+
+/* DawnUI 勾选弹动（日程/生活待办完成时的小回弹） */
+@keyframes checkPop { 0% { transform: scale(.68); } 55% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.sch-view .tl-row.done .tl-check,
+.lif-todo-check.done { animation: checkPop .32s cubic-bezier(.2,1.4,.4,1); }
+@media (prefers-reduced-motion: reduce) {
+  .sch-view .tl-row.done .tl-check, .lif-todo-check.done { animation: none; }
+}

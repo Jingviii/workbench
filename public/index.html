@@ -95,9 +95,6 @@
 
   <!-- 顶栏 -->
   <header class="topbar" role="banner">
-    <button id="sidebarToggle" class="icon-btn sidebar-toggle" title="收起侧栏" aria-label="收起侧栏" aria-pressed="false">
-      <span data-ic="panel" aria-hidden="true"></span>
-    </button>
     <div class="brand">
       <span class="brand-mark" id="brandMark" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 32 32" fill="none"><path d="M9 23V11h3v9H20v2H9z" fill="currentColor"/></svg>
@@ -134,6 +131,11 @@
   <div class="layout">
     <!-- PC 侧边栏：分组式导航（日常 / 工作 / 生活 / 系统） -->
     <aside class="sidebar" id="sidebar" aria-label="主导航">
+      <!-- 侧栏展开/收起：放在导航最上方，做成一条（收起时只剩图标） -->
+      <button id="sidebarToggle" class="sidebar-toggle-row" title="收起侧栏" aria-label="收起侧栏" aria-pressed="false">
+        <span class="st-ic" data-ic="panel" aria-hidden="true"></span>
+        <span class="st-txt">收起侧栏</span>
+      </button>
       <nav class="sidebar-section sidebar-nav">
         <!-- 日常 -->
         <div class="nav-group" data-nav-group="day">

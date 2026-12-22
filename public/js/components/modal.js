@@ -80,8 +80,46 @@ export function openModal({ title, body = '', onMount, footer = [], width, onClo
   for (const f of footer) {
     const btn = document.createElement('button');
     btn.className = `btn ${f.class || ''}`;
-    btn.textContent = f.text;
-    btn.addEventListener('click', () => f.onClick ? f.onClick(close) : close());
+    if (f.hold) {
+      // DawnUI Hold to Confirm：按住 0.8 秒才触发，松手即取消
+      btn.classList.add('hold-btn');
+      btn.innerHTML = `<span class="hold-label"></span><span class="hold-fill"></span><span class="hold-hint">按住</span>`;
+      btn.querySelector('.hold-label').textContent = f.text;
+      const holdMs = f.holdMs || 800;
+      let raf = 0, timer = 0, startTs = 0, active = false, fired = false;
+      const reset = () => {
+        active = false; cancelAnimationFrame(raf); clearTimeout(timer);
+        btn.classList.remove('holding'); btn.style.setProperty('--hp', '0');
+      };
+      const tick = () => {
+        const p = Math.min(1, (performance.now() - startTs) / holdMs);
+        btn.style.setProperty('--hp', p.toFixed(3));
+        if (p < 1 && active) raf = requestAnimationFrame(tick);
+      };
+      const start = (ev) => {
+        if (ev) ev.preventDefault();
+        if (active || fired) return;
+        active = true; startTs = performance.now();
+        btn.classList.add('holding');
+        raf = requestAnimationFrame(tick);
+        timer = setTimeout(() => {
+          if (!active) return;
+          active = false; fired = true;
+          btn.classList.remove('holding'); btn.classList.add('held');
+          if (f.onClick) f.onClick(close); else close();
+        }, holdMs);
+      };
+      btn.addEventListener('pointerdown', start);
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => btn.addEventListener(ev, () => { if (!fired) reset(); }));
+      btn.addEventListener('keydown', (e) => {
+        if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); start(); }
+      });
+      btn.addEventListener('keyup', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !fired) reset(); });
+      btn.addEventListener('click', (e) => e.preventDefault());
+    } else {
+      btn.textContent = f.text;
+      btn.addEventListener('click', () => f.onClick ? f.onClick(close) : close());
+    }
     foot.appendChild(btn);
   }
 
@@ -95,8 +133,46 @@ export function closeAllModals() {
   [...activeClosers].forEach((close) => close());
 }
 
+/** 删除确认的碎纸退场：把当前弹窗切成 8 条横片落下，再走原 close */
+function shredModalElement(el, done) {
+  if (!el || !el.getBoundingClientRect) { if (done) done(); return; }
+  const rect = el.getBoundingClientRect();
+  const N = 8;
+  const wrap = document.createElement('div');
+  wrap.className = 'shred-wrap';
+  Object.assign(wrap.style, {
+    position: 'fixed', left: rect.left + 'px', top: rect.top + 'px',
+    width: rect.width + 'px', height: rect.height + 'px',
+    zIndex: '9999', pointerEvents: 'none',
+  });
+  for (let i = 0; i < N; i++) {
+    const strip = document.createElement('div');
+    strip.className = 'shred-strip';
+    Object.assign(strip.style, {
+      position: 'absolute', left: '0', top: '0', width: '100%', height: '100%',
+      clipPath: `inset(${((i * 100) / N).toFixed(3)}% 0 ${(((N - 1 - i) * 100) / N).toFixed(3)}% 0)`,
+    });
+    const clone = el.cloneNode(true);
+    Object.assign(clone.style, { position: 'absolute', left: '0', top: '0', width: rect.width + 'px', height: rect.height + 'px', maxWidth: 'none', margin: '0', boxShadow: 'none' });
+    strip.appendChild(clone);
+    wrap.appendChild(strip);
+  }
+  el.style.visibility = 'hidden';
+  document.body.appendChild(wrap);
+  requestAnimationFrame(() => {
+    wrap.querySelectorAll('.shred-strip').forEach((s, i) => {
+      const dir = i % 2 ? 1 : -1;
+      s.style.transition = `transform .55s cubic-bezier(.3,.1,.5,1) ${(i * 0.025).toFixed(3)}s, opacity .5s ease ${(i * 0.025).toFixed(3)}s`;
+      s.style.transform = `translate(${dir * (4 + i * 2)}px, ${20 + i * 13}px) rotate(${dir * (0.6 + i * 0.45)}deg)`;
+      s.style.opacity = '0';
+    });
+  });
+  setTimeout(() => { wrap.remove(); if (done) done(); }, 680);
+}
+
 /** 危险操作二次确认（FR-SET-08 / 恢复 / 清空示例数据） */
 export function confirmDialog({ title = '确认操作', message, danger = true, okText = '确认' }) {
+  const isDelete = danger && /删除|清空|移除|作废/.test(`${okText} ${title} ${message || ''}`);
   return new Promise((resolve) => {
     let settled = false;
     const done = (val) => { if (!settled) { settled = true; resolve(val); } };
@@ -107,7 +183,21 @@ export function confirmDialog({ title = '确认操作', message, danger = true, 
         // 先 done 再 close：close 会触发 onClose 里的兜底 done(false)，
         // settled 保证「先落地的结果」胜出，不会把 true 覆盖回 false
         { text: '取消', class: '', onClick: (close) => { done(false); close(); } },
-        { text: okText, class: danger ? 'btn-danger' : 'btn-primary', onClick: (close) => { done(true); close(); } },
+        {
+          text: okText,
+          class: danger ? 'btn-danger' : 'btn-primary',
+          hold: isDelete,
+          holdMs: 800,
+          onClick: (close) => {
+            if (isDelete) {
+              const modalEl = document.querySelector('#modalRoot .modal-mask:last-child .modal');
+              shredModalElement(modalEl, () => { done(true); close(); });
+            } else {
+              done(true);
+              close();
+            }
+          },
+        },
       ],
       onClose: () => done(false),
     });

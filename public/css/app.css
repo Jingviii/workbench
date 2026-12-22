@@ -2294,3 +2294,74 @@ a.stat-card, a.fam-card { text-decoration: none; color: inherit; }
   #modeToggle.mode-pulse svg, .cmdk, .cmdk-mask,
   .sidebar-toggle svg, .sidebar { animation: none !important; transition: none !important; }
 }
+
+/* =========================================================================
+   DawnUI 动态组件（v5.9 第三轮）
+   · 长按确认按钮（Hold to Confirm）
+   · 删除确认碎纸退场（Shred to Delete 思路）
+   · 按钮/页签涟漪（Ripple Pad）
+   · 慢页面骨架屏（Skeleton Load）
+   ========================================================================= */
+
+/* 长按确认按钮 */
+.btn.hold-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-width: 116px;
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+  gap: 6px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.btn.hold-btn:hover { background: var(--red); color: #fff; filter: brightness(1.03); }
+.btn.hold-btn .hold-fill {
+  position: absolute; inset: 0; z-index: -1;
+  background: rgba(255, 255, 255, 0.3);
+  transform-origin: left center;
+  transform: scaleX(var(--hp, 0));
+  pointer-events: none;
+}
+.btn.hold-btn .hold-hint { font-size: 10.5px; font-weight: 500; opacity: 0.72; letter-spacing: 0; }
+.btn.hold-btn.holding { box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.2); }
+.btn.hold-btn.held { transform: scale(0.97); }
+
+/* 删除确认碎纸退场 */
+.shred-wrap { overflow: visible; }
+.shred-strip { will-change: transform, opacity; }
+.shred-strip .modal { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+
+/* 涟漪 */
+.btn, .icon-btn, .detail-tab, .cmdk-item { position: relative; overflow: hidden; }
+.z-ripple {
+  position: absolute; border-radius: 50%;
+  background: currentColor; opacity: 0.18;
+  transform: scale(0); pointer-events: none;
+  animation: zRipple 0.55s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+@keyframes zRipple { to { transform: scale(1); opacity: 0; } }
+
+/* 骨架屏 */
+.skel-page { display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
+.skel {
+  border-radius: 22px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.1) 20%, rgba(255, 255, 255, 0.55) 40%, rgba(255, 255, 255, 0.1) 60%);
+  background-size: 300% 100%;
+  animation: skelShimmer 1.5s ease-in-out infinite;
+}
+.skel-title { width: 240px; height: 40px; border-radius: 14px; }
+.skel-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.skel-card { height: 118px; }
+.skel-block { height: 240px; border-radius: 24px; }
+.skel-block.short { height: 150px; width: 62%; }
+@keyframes skelShimmer { 0% { background-position: 100% 0; } 100% { background-position: -50% 0; } }
+html[data-mode="dark"] .skel {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.03) 20%, rgba(255, 255, 255, 0.09) 40%, rgba(255, 255, 255, 0.03) 60%);
+  background-size: 300% 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .z-ripple, .skel { animation: none !important; }
+}

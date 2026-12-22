@@ -381,13 +381,25 @@ window.__zj.applyBrand = applyBrand;
 window.__zj.BRAND_ICONS = BRAND_ICONS;
 
 /** 导航：先按需加载数据，再渲染 */
+function skeletonHtml() {
+  return `<div class="skel-page" aria-hidden="true">
+    <div class="skel skel-title"></div>
+    <div class="skel-row"><div class="skel skel-card"></div><div class="skel skel-card"></div><div class="skel skel-card"></div><div class="skel skel-card"></div></div>
+    <div class="skel skel-block"></div>
+    <div class="skel skel-block short"></div>
+  </div>`;
+}
+
 async function navigate() {
   state.route = parseHash();
   const view = views[state.route.name];
   const viewEl = qs('#view');
   viewEl.innerHTML = `<div class="empty">加载中…</div>`;
+  // 慢页面超过 150ms 还没回来 → 换成 DawnUI 式骨架屏；快页面不闪
+  const skelTimer = setTimeout(() => { viewEl.innerHTML = skeletonHtml(); }, 150);
   try {
     if (view.load) await view.load(state.route.params);
+    clearTimeout(skelTimer);
     state.route = parseHash();
     refreshAll();
     pulseViewEnter();   // 路由切换轻微进场（refreshAll 内部重绘不触发）
@@ -396,6 +408,7 @@ async function navigate() {
     // 数据刷新（refreshAll）本身不回顶部，删一条记录不会弹回顶端。
     viewEl.scrollTop = 0;
   } catch (e) {
+    clearTimeout(skelTimer);
     viewEl.innerHTML = `<div class="card"><div class="empty">加载失败：${e.message}</div></div>`;
   }
 }
@@ -588,10 +601,13 @@ function initSidebarCollapse() {
   const layout = qs('.layout');
   const btn = qs('#sidebarToggle');
   if (!layout || !btn) return;
+  // 侧栏收起/展开（按钮在侧栏最上方一条）
   const apply = (collapsed) => {
     layout.classList.toggle('side-collapsed', collapsed);
     btn.setAttribute('aria-pressed', collapsed ? 'true' : 'false');
     btn.title = collapsed ? '展开侧栏' : '收起侧栏';
+    const txt = btn.querySelector('.st-txt');
+    if (txt) txt.textContent = collapsed ? '展开侧栏' : '收起侧栏';
   };
   // 默认收起成图标栏（DawnUI Workspace 的 rail 形态），点一下展开完整导航；状态记本机
   apply(localStorage.getItem('sidebarCollapsed') !== '0');
@@ -736,12 +752,30 @@ function initCommandPalette() {
   window.__zj.openCmdk = openCmdk;
 }
 
+function initRipple() {
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary) return;
+    const t = e.target && e.target.closest && e.target.closest('.btn, .icon-btn, .detail-tab, .cmdk-item');
+    if (!t || t.classList.contains('hold-btn')) return;
+    const r = t.getBoundingClientRect();
+    const size = Math.max(r.width, r.height) * 1.1;
+    const s = document.createElement('span');
+    s.className = 'z-ripple';
+    s.style.width = s.style.height = size + 'px';
+    s.style.left = (e.clientX - r.left - size / 2) + 'px';
+    s.style.top = (e.clientY - r.top - size / 2) + 'px';
+    t.appendChild(s);
+    setTimeout(() => s.remove(), 560);
+  }, { passive: true });
+}
+
 async function init() {
   // 注入图标占位
   qsa('[data-ic]').forEach((el) => { el.innerHTML = icon(el.dataset.ic); });
   qs('#logoutBtn').innerHTML = icon('logout');
   initSidebarCollapse();
   initCommandPalette();
+  initRipple();
   applyBrand();   // 顶栏自定义图标 + 名字
 
   // status 接口失败时不能当成「未初始化」——那会弹「设置密码」层，

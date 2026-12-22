@@ -29,7 +29,7 @@ const SELF_FEE_NAME = '本人收费';
 let selfHost = null;   // { el, id, tab }
 
 // 整页详情（非浮层）时，项目编辑表单保存后收到通知 → 重新拉取当前项目并重画
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('zj:project-saved', (e) => {
     if (selfHost) return;              // 浮层已由 refreshIfOpen 处理
     const r = state.route;
@@ -310,7 +310,7 @@ function renderOverview(el, p, d) {
        ${row('被核减率', cutRate)}`;
   const handlers = d.handlers.length ? d.handlers.filter((h) => h.handler_name !== '本人').map((h) => `${esc(dash(h.major_type))}:${esc(h.handler_name)}`).join('、') : '—';
   el.innerHTML = `<div class="dt-grid">
-    <div class="card dt-col">
+    <div class="card dt-col dt-info">
       <div class="card-head"><h2>基础信息</h2></div>
       <div class="dt-body">
         ${row('报告文号', esc(dash(p.report_no)))}
