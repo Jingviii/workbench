@@ -1318,14 +1318,8 @@ function renderTheme(el) {
   const currentTheme = safeStorage.getItem('theme') || 'paper';
   const currentMode  = safeStorage.getItem('mode')  || 'light';
   const themeCards = [
-    { id: 'paper',   label: '晨曦玻璃', desc: '渐变画布 · 玻璃卡片 · 图标栏', swatch: 'linear-gradient(135deg,#ea6240 0%,#98d67b 52%,#ff9145 100%)' },
-    { id: 'default', label: '暖橘拟物',   desc: '粉红主操作 · 奶油纸感 · 网格底', swatch: 'linear-gradient(135deg,#D6336C 0%,#F2E8D5 100%)' },
-    { id: 'apple',  label: 'Aqua 拟物', desc: '水滴塑料 · 糖果按钮 · 金属拉丝', swatch: 'linear-gradient(135deg,#2A9BE8 0%,#1A6DD0 50%,#0E4FAE 100%)' },
-    { id: 'glass',  label: 'iOS 液态玻璃', desc: '弥散渐变 · 毛玻璃卡片 · iOS 蓝', swatch: 'linear-gradient(135deg,#0A84FF 0%,#F1E9FE 55%,#FCE9EF 100%)' },
-    { id: 'editorial', label: '编辑杂志', desc: '报纸排版 · 衬线标题 · 等宽数字', swatch: 'linear-gradient(135deg,#1c1917 0%,#faf8f5 55%,#b5483c 100%)' },
-    { id: 'brutalist', label: '野兽派', desc: '纯黑白 · 粗黑边框 · 亮黄强调 · 零圆角', swatch: 'linear-gradient(135deg,#000000 0%,#FFFFFF 50%,#FFEB00 100%)' },
-    { id: 'organic', label: '自然有机', desc: '米白森林绿 · 手写体标题 · 大圆角', swatch: 'linear-gradient(135deg,#2d5a3d 0%,#f5f0e8 60%,#c67b3c 100%)' },
-    { id: 'morandi', label: '莫兰迪', desc: '低饱和雾色调 · 灰蓝主色 · 温柔宁静', swatch: 'linear-gradient(135deg,#8a9ba8 0%,#e8e4e0 60%,#c9b8a8 100%)' },
+    { id: 'paper', label: '晨曦玻璃', desc: '渐变画布 · 玻璃卡片 · 图标栏', swatch: 'linear-gradient(135deg,#ea6240 0%,#98d67b 52%,#ff9145 100%)' },
+    { id: 'apple', label: 'Aqua 拟物', desc: '水滴塑料 · 糖果按钮 · 金属拉丝', swatch: 'linear-gradient(135deg,#2A9BE8 0%,#1A6DD0 50%,#0E4FAE 100%)' },
   ].map((t) => `
     <label class="theme-card ${t.id === currentTheme ? 'is-active' : ''}" title="${t.desc}">
       <input type="radio" name="theme" value="${t.id}" ${t.id === currentTheme ? 'checked' : ''} hidden>
@@ -1351,10 +1345,10 @@ function renderTheme(el) {
     </div>`;
 
   // 顶栏品牌：自定义名字 + 图标（持久化 localStorage）
-  const BRAND_ICON_LABELS = { brief: '公文包', book: '书', star: '星标', chart: '图表', bolt: '闪电', shield: '盾牌' };
+  const BRAND_ICON_LABELS = { workbench: '工作台', case: '公文包', book: '书', star: '星标', chart: '图表', bolt: '闪电', shield: '盾牌' };
   const brandIcons = (window.__zj && window.__zj.BRAND_ICONS) ? window.__zj.BRAND_ICONS : {};
   const currentBrandName = (localStorage.getItem('brandName') || '').trim() || '工作台';
-  const currentBrandIcon = localStorage.getItem('brandIcon') || 'brief';
+  const currentBrandIcon = localStorage.getItem('brandIcon') || 'workbench';
   const brandIconBtns = Object.keys(brandIcons).length
     ? Object.entries(brandIcons).map(([id, svg]) => `
         <button class="brand-icon ${id === currentBrandIcon ? 'is-active' : ''}" data-bicon="${id}" title="${BRAND_ICON_LABELS[id] || id}">${svg}</button>`).join('')
@@ -1365,7 +1359,7 @@ function renderTheme(el) {
     <div class="card">
       <div class="card-head"><h2>界面主题</h2></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px">
-        <p style="color:var(--text-2);font-size:13px;margin:0">8 种风格 × 2 种明暗，切换后即时生效并自动记住。</p>
+        <p style="color:var(--text-2);font-size:13px;margin:0">2 种风格 × 2 种明暗，切换后即时生效并自动记住。</p>
         ${modeSeg}
       </div>
       <div class="theme-grid">${themeCards}</div>
@@ -1396,8 +1390,8 @@ function renderTheme(el) {
     // 预设图标 id 从后端读（跨设备一致）
     fetch('/api/settings/brand-icon-id', { credentials: 'same-origin' })
       .then((r) => r.json())
-      .then((j) => { preview.innerHTML = (brandIcons[j.id] || brandIcons.brief || ''); })
-      .catch(() => { preview.innerHTML = (brandIcons.brief || ''); });
+      .then((j) => { preview.innerHTML = (brandIcons[j.id] || brandIcons.workbench || ''); })
+      .catch(() => { preview.innerHTML = (brandIcons.workbench || ''); });
     fetch(`/api/settings/brand-icon?t=${Date.now()}`, { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('no-custom-icon'))))
       .then((blob) => {

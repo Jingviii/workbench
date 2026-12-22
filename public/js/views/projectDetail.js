@@ -310,7 +310,7 @@ function renderOverview(el, p, d) {
        ${row('被核减率', cutRate)}`;
   const handlers = d.handlers.length ? d.handlers.filter((h) => h.handler_name !== '本人').map((h) => `${esc(dash(h.major_type))}:${esc(h.handler_name)}`).join('、') : '—';
   el.innerHTML = `<div class="dt-grid">
-    <div class="card dt-col dt-info">
+    <div class="card dt-col">
       <div class="card-head"><h2>基础信息</h2></div>
       <div class="dt-body">
         ${row('报告文号', esc(dash(p.report_no)))}
@@ -320,7 +320,6 @@ function renderOverview(el, p, d) {
         ${row('委托时间', md(p.entrust_date))}
         ${row('应完成日期', md(p.deadline_date))}
         ${row('专业经办', handlers)}
-        ${row('备注', `<span class="dt-remark">${p.remark ? esc(p.remark).replace(/\n/g, '<br>') : '<span style="color:var(--text-3)">—</span>'}</span><button class="btn btn-xs dt-remark-edit" data-editremark title="在项目编辑表单中修改">修改</button>`)}
       </div>
     </div>
     <div class="card dt-col">
@@ -336,6 +335,10 @@ function renderOverview(el, p, d) {
       <div class="dt-body">
         <div id="notesEdit"></div>
       </div>
+    </div>
+    <div class="card dt-remark-card">
+      <div class="card-head"><h2>备注</h2><button class="btn btn-xs dt-remark-edit" data-editremark title="在项目编辑表单中修改">修改</button></div>
+      <div class="dt-note-text">${p.remark ? esc(p.remark) : '<span style="color:var(--text-3)">—</span>'}</div>
     </div>
     <div class="card dt-progress">
       <div class="card-head"><h2>进度</h2></div>

@@ -15,23 +15,16 @@
      原先这些规则是运行时追加到 <head> 末尾的，同权重时赢过 app.css 与主题；
      位置提前会让优先级变化、页面长得不一样。详见文件头注释。 -->
 <link rel="stylesheet" href="/css/pages.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232F6FED'/%3E%3Cpath d='M8 22V10h3.5v9H20v3H8z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141618'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='6' y='6' width='20' height='13' rx='3.5'/%3E%3Cpath d='M16 19v4M10.2 25h11.6'/%3E%3Cpath d='M10.5 11h5M10.5 14.5h3'/%3E%3C/g%3E%3Ccircle cx='21' cy='11' r='1.7' fill='%23e85d3d'/%3E%3C/svg%3E"><rect width='32' height='32' rx='8' fill='%23141618'/><g fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><rect x='6' y='6' width='20' height='13' rx='3.5'/><path d='M16 19v4M10.2 25h11.6'/><path d='M10.5 11h5M10.5 14.5h3'/></g><circle cx='21' cy='11' r='1.7' fill='%23e85d3d'/></svg>">
 <script>
   // ============ 启动前预加载主题 + 明暗模式（避免 FOUC 白屏闪烁） ============
   (function() {
     const THEME_COLORS = {
-      apple:    { light: '#1A6DD0', dark: '#0E4FAE' },
-      nordic:   { light: '#D6336C', dark: '#FF6B9D' },
-      default:  { light: '#D6336C', dark: '#FF6B9D' },   // 暖橘拟物（app.css 基底）
-      paper:    { light: '#E85D3D', dark: '#FF7A59' },  // 晨曦玻璃（默认）
-      glass:    { light: '#0A84FF', dark: '#0A84FF' },  // iOS 液态玻璃
-      editorial:{ light: '#b5483c', dark: '#d96a5c' },  // 编辑杂志风
-      brutalist:{ light: '#ffeb00', dark: '#ffeb00' },  // 野兽派
-      organic:  { light: '#2d5a3d', dark: '#5a9a6e' },  // 自然有机
-      morandi:  { light: '#8a9ba8', dark: '#9bb0bd' },  // 莫兰迪
+      apple: { light: '#1A6DD0', dark: '#0E4FAE' },   // Aqua 拟物
+      paper: { light: '#E85D3D', dark: '#FF7A59' },   // 晨曦玻璃（默认）
     };
-    // 有效主题白名单（已删除的主题自动回退到 paper）
-    const VALID_THEMES = ['paper', 'default', 'apple', 'glass', 'editorial', 'brutalist', 'organic', 'morandi'];
+    // 有效主题白名单（旧主题自动回退到 paper）
+    const VALID_THEMES = ['paper', 'apple'];
     function sanitizeTheme(t) {
       if (!t || t === 'default') return 'paper';
       return VALID_THEMES.indexOf(t) >= 0 ? t : 'paper';
@@ -60,10 +53,9 @@
 
     function applyTheme(theme, mode) {
       document.documentElement.dataset.mode = mode;
-      if (theme && theme !== 'default') {
-        document.documentElement.dataset.theme = theme;
-        document.getElementById('themeLink').href = '/css/themes/' + theme + '.css';
-      }
+      if (VALID_THEMES.indexOf(theme) < 0) theme = 'paper';
+      document.documentElement.dataset.theme = theme;
+      document.getElementById('themeLink').href = '/css/themes/' + theme + '.css';
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) {
         const palette = THEME_COLORS[theme] || THEME_COLORS.paper;
@@ -97,7 +89,7 @@
   <header class="topbar" role="banner">
     <div class="brand">
       <span class="brand-mark" id="brandMark" aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 32 32" fill="none"><path d="M9 23V11h3v9H20v2H9z" fill="currentColor"/></svg>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.6" y="4.4" width="16.8" height="10.4" rx="3"/><path d="M12 14.8v3.1M7 20.1h10"/><path d="M7.4 8.9h4.3M7.4 11.7h2.7"/><circle cx="16" cy="9" r="1.15" fill="currentColor" stroke="none"/></svg>
       </span>
       <span class="brand-text" id="brandText">工作台</span>
     </div>

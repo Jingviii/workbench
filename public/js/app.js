@@ -246,18 +246,12 @@ window.__zj = { refreshAll, reloadAndRefresh, refreshShell: renderShell, refresh
 // 必须与 applyTheme 里的 VALID_THEMES、settings 页的主题卡片三处保持一致，
 // 否则新主题取不到颜色（回退到 paper），老主题则成了永远选不到的死配置。
 const THEME_PALETTES = {
-  paper:     { light: '#E85D3D', dark: '#FF7A59' },  // 晨曦玻璃（默认）
-  default:   { light: '#D6336C', dark: '#FF6B9D' },  // 暖橘拟物
-  apple:     { light: '#1A6DD0', dark: '#0E4FAE' },
-  glass:     { light: '#0A84FF', dark: '#0A84FF' },
-  editorial: { light: '#B5483C', dark: '#E0705F' },
-  brutalist: { light: '#000000', dark: '#FFEB00' },
-  organic:   { light: '#2D5A3D', dark: '#6FA97F' },
-  morandi:   { light: '#8A9BA8', dark: '#B7C4CE' },
+  paper: { light: '#E85D3D', dark: '#FF7A59' },  // 晨曦玻璃（默认）
+  apple: { light: '#1A6DD0', dark: '#0E4FAE' },  // Aqua 拟物
 };
 
 function refreshThemeColor() {
-  const theme = document.documentElement.dataset.theme || 'default';
+  const theme = document.documentElement.dataset.theme || 'paper';
   const mode  = document.documentElement.dataset.mode  || 'light';
   const meta  = qs('meta[name="theme-color"]');
   if (!meta) return;
@@ -275,23 +269,13 @@ function pulseThemeTransition() {
 }
 
 export function applyTheme(themeId) {
-  // 有效主题白名单（已删除的主题自动回退到 paper）
-  const VALID_THEMES = ['paper', 'default', 'apple', 'glass', 'editorial', 'brutalist', 'organic', 'morandi'];
-  if (themeId && themeId !== 'default' && VALID_THEMES.indexOf(themeId) < 0) {
-    themeId = 'paper';
-  }
+  // 有效主题白名单（只保留「晨曦玻璃」和「Aqua 拟物」，旧主题自动回退到 paper）
+  const VALID_THEMES = ['paper', 'apple'];
+  if (!themeId || VALID_THEMES.indexOf(themeId) < 0) themeId = 'paper';
   const link = qs('#themeLink');
-  // 'default'（暖橘拟物）= app.css 基底，无独立主题文件
-  if (!themeId || themeId === 'default') {
-    delete document.documentElement.dataset.theme;
-    if (link) link.href = '';
-    if (themeId === 'default') localStorage.setItem('theme', 'default');
-    else localStorage.removeItem('theme');
-  } else {
-    document.documentElement.dataset.theme = themeId;
-    if (link) link.href = '/css/themes/' + themeId + '.css';
-    localStorage.setItem('theme', themeId);
-  }
+  document.documentElement.dataset.theme = themeId;
+  if (link) link.href = '/css/themes/' + themeId + '.css';
+  localStorage.setItem('theme', themeId);
   refreshThemeColor();
   pulseThemeTransition();
   // 同步到后端（跨设备）
@@ -316,13 +300,16 @@ export function toggleMode() {
 // ---- 顶部工作台品牌：自定义图标 + 名字（持久化到 localStorage） ----
 // 注：图标只画"字形"（currentColor），发色由 .brand-mark 的背景色提供，
 // 避免做成白色方块导致字形白底看不见、切换后看不出变化。
+// 顶栏品牌图标：新「工作台」主标 + 原有六个预设全部重画（Dawn 风格线性圆角）
+const brandSvg = (body) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 const BRAND_ICONS = {
-  brief:   '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6 8h2V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2h2a2 2 0 0 1 2 2v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V10a2 2 0 0 1 2-2zm3-2v2h6V6a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1z" fill="currentColor"/></svg>',
-  book:    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 6.5C10.4 5 8.4 4.3 6.3 4.7L5 5v15.3l1.3-.4C8.4 19.4 10.4 20 12 21.5c1.6-1.5 3.6-2.1 5.7-1.7l1.3.4V5l-1.3-.3C15.6 4.3 13.6 5 12 6.5z" fill="currentColor"/></svg>',
-  star:    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.2 1 5.8L12 17l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5z" fill="currentColor"/></svg>',
-  chart:   '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 14h3v6H4v-6zm7-6h3v12h-3V8zm7-3h3v15h-3V5zM3 20h18v2H3z" fill="currentColor"/></svg>',
-  bolt:    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M13 3L5 14h5l-2 7 9-12h-6l2-6z" fill="currentColor"/></svg>',
-  shield:  '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6l7-3z" fill="currentColor"/></svg>',
+  workbench: brandSvg('<rect x="3.6" y="4.4" width="16.8" height="10.4" rx="3"/><path d="M12 14.8v3.1M7 20.1h10"/><path d="M7.4 8.9h4.3M7.4 11.7h2.7"/><circle cx="16" cy="9" r="1.15" fill="currentColor" stroke="none"/>'),
+  case: brandSvg('<rect x="3.5" y="7.4" width="17" height="12.1" rx="3"/><path d="M9 7.4V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.4"/><path d="M3.5 12.5h17"/><path d="M10.2 12.5v1.7h3.6v-1.7"/>'),
+  book: brandSvg('<path d="M12 6.5C10.4 5.1 8.4 4.4 6.2 4.8L4 5.4v13l2.2-.6c2.2-.4 4.2.3 5.8 1.7 1.6-1.4 3.6-2.1 5.8-1.7l2.2.6v-13l-2.2-.6C15.6 4.4 13.6 5.1 12 6.5z"/><path d="M12 6.5v13"/>'),
+  star: brandSvg('<path d="M12 3.4c.6 4.5 2.3 6.2 6.8 6.8-4.5.6-6.2 2.3-6.8 6.8-.6-4.5-2.3-6.2-6.8-6.8 4.5-.6 6.2-2.3 6.8-6.8z"/><path d="M18.7 15.7c.25 1.5.9 2.15 2.4 2.4-1.5.25-2.15.9-2.4 2.4-.25-1.5-.9-2.15-2.4-2.4 1.5-.25 2.15-.9 2.4-2.4z"/>'),
+  chart: brandSvg('<path d="M4 19.6h16"/><rect x="6" y="12" width="3" height="5.6" rx="1.5"/><rect x="10.5" y="8.4" width="3" height="9.2" rx="1.5"/><rect x="15" y="4.8" width="3" height="12.8" rx="1.5"/>'),
+  bolt: brandSvg('<path d="M13.2 3.6 6.4 13.1h4.4l-1 7.3 6.8-9.5h-4.4l1-7.3z"/>'),
+  shield: brandSvg('<path d="M12 3.5 5.5 6v5.4c0 4 2.7 7.1 6.5 9.1 3.8-2 6.5-5.1 6.5-9.1V6L12 3.5z"/><path d="M9 12.2l2.1 2.1 4-4.1"/>'),
 };
 
 export // cookie 被浏览器清掉/拦截时，裸 fetch 会 401 → 品牌/搜索回退默认。
@@ -371,7 +358,7 @@ async function applyBrand() {
       return;
     }
   } catch { /* 无自定义图 */ }
-  mark.innerHTML = BRAND_ICONS[iconId] || BRAND_ICONS.brief;
+  mark.innerHTML = BRAND_ICONS[iconId] || BRAND_ICONS.workbench;
 }
 
 window.__zj.applyTheme = applyTheme;

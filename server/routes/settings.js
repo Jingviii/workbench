@@ -249,9 +249,13 @@ const routes = async (app) => {
   });
 
   // 工作台预设图标 id（跨设备同步，存 config.json）
-  app.get('/api/settings/brand-icon-id', async () => ({ id: config.load().brandIconId || 'brief' }));
+  app.get('/api/settings/brand-icon-id', async () => {
+    let id = config.load().brandIconId || 'workbench';
+    if (id === 'brief') id = 'workbench';   // 旧默认 id 兼容：显示新的「工作台」主标
+    return { id };
+  });
   app.put('/api/settings/brand-icon-id', async (req, reply) => {
-    const id = String((req.body || {}).id || 'brief');
+    const id = String((req.body || {}).id || 'workbench');
     config.save({ brandIconId: id });
     return { ok: true, id };
   });

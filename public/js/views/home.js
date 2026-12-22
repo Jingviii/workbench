@@ -248,7 +248,7 @@ export function render(viewEl) {
   viewEl.innerHTML = `
     <div class="home-hero">
       <div class="hh-date">${now.getMonth() + 1} 月 ${now.getDate()} 日 · 周${weekZh}</div>
-      <div class="hh-greet">${greet}，<span class="hh-name">张敬畏</span></div>
+      <div class="hh-greet">${greet}</div>
       <div class="hh-sub">今天还有 ${todayOpen} 项日程，${s.in_progress} 个项目正在推进。</div>
     </div>
     <div class="card">

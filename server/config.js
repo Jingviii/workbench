@@ -15,7 +15,7 @@ const DEFAULTS = {
   passwordHash: null,                            // null = 未初始化
   passwordSetAt: null,
   brandName: '',                                 // 工作台自定义名字（空 = 默认「工作台」）
-  brandIconId: 'brief',                          // 工作台预设图标 id（跨设备同步）
+  brandIconId: 'workbench',                      // 工作台预设图标 id（跨设备同步）
   theme: 'paper',                                // 主题（跨设备同步）
   mode: 'light',                                 // 明暗模式 light|dark（跨设备同步）
   securityLock: true,                            // 登录失败锁定开关（连错 5 次锁 10 分钟）

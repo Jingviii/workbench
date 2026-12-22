@@ -2365,3 +2365,33 @@ html[data-mode="dark"] .skel {
 @media (prefers-reduced-motion: reduce) {
   .z-ripple, .skel { animation: none !important; }
 }
+
+/* 侧栏顶部收起/展开条（两主题通用基线；paper 主题在 paper.css 里精修） */
+.sidebar-toggle-row {
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; height: 38px; padding: 0 11px; margin: 0 0 8px;
+  border: var(--border-w) solid var(--border); border-radius: var(--radius);
+  background: var(--card); color: var(--text-2);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.sidebar-toggle-row:hover { background: var(--secondary); color: var(--text); }
+.sidebar-toggle-row svg { width: 18px; height: 18px; flex: none; transition: transform .22s ease; }
+.side-collapsed .sidebar-toggle-row { width: 42px; height: 42px; padding: 0; margin: 0 auto 8px; justify-content: center; }
+.side-collapsed .sidebar-toggle-row .st-txt { display: none; }
+.side-collapsed .sidebar-toggle-row svg { transform: rotate(180deg); }
+
+/* 项目详情：备注放进基础信息时卡片自动加高，不出现内部滚动 */
+.dt-grid { align-items: start; }
+.dt-info .dt-body { height: auto; min-height: 258px; overflow: visible; padding-bottom: 14px; }
+
+/* 项目详情：备注独立通栏卡片（放在三列卡片下方、进度上方；全文显示不滚动） */
+.dt-remark-card { grid-column: 1 / -1; }
+.dt-remark-card .card-head { margin-bottom: 6px; }
+.dt-remark-card .card-head h2 { margin: 0; }
+.dt-note-text {
+  white-space: pre-wrap; word-break: break-word;
+  font-size: 13px; line-height: 1.75; color: var(--text);
+  padding: 2px 0 4px;
+}
+.dt-remark-edit { flex: none; }
