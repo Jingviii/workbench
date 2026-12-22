@@ -147,6 +147,7 @@ export function render(viewEl) {
         <div class="tl-body" id="sch-todayList"></div>
         <aside class="today-side" id="sch-todaySide"></aside>
       </div>
+      <div class="today-week hidden" id="sch-todayWeek"></div>
     </section>
 
     <section class="panel">
@@ -227,7 +228,8 @@ export function renderTodayModule(containerEl) {
     <div class="today-body">
       <div class="tl-body" id="sch-todayList"></div>
       <aside class="today-side" id="sch-todaySide"></aside>
-    </div>`;
+    </div>
+    <div class="today-week hidden" id="sch-todayWeek"></div>`;
   renderTodayContent(state.today);
   bindTodayEvents(containerEl);
 }
@@ -269,14 +271,18 @@ function renderTodaySide(done, items, vd) {
     const next = items.filter((x) => !x.done).sort((a, b) => sortTime(a.time) - sortTime(b.time))[0];
     const undoneMinutes = items.filter((x) => !x.done).length * 45;
     const h = Math.floor(undoneMinutes / 60), m = undoneMinutes % 60;
-    html += `<div class="side-card"><h3>${isToday ? '今日进度' : '当日进度'}</h3><div class="side-ring">
+    // 右栏只留一张进度卡；「下一项」合并到卡底，不再单独占一张卡
+    const nextHtml = next
+      ? `<div class="side-next"><span class="sn-tag">下一项</span><span class="n-time num">${timeRangeHtml(next)}</span><span class="n-title">${esc(next.title)}</span>${next.place ? `<span class="n-sub">${esc(next.place)}</span>` : ''}</div>`
+      : `<div class="side-next is-done"><span class="sn-tag">下一项</span><span>当天安排已全部完成</span></div>`;
+    html += `<div class="side-card side-card-progress"><h3>${isToday ? '今日进度' : '当日进度'}</h3><div class="side-ring">
       <div class="ring"><svg width="64" height="64" viewBox="0 0 64 64"><circle class="ring-bg" cx="32" cy="32" r="26"/><circle class="ring-fg" cx="32" cy="32" r="26" stroke-dasharray="163.4" stroke-dashoffset="${163.4 * (1 - done / items.length)}"/></svg><b class="num">${Math.round(done / items.length * 100)}%</b></div>
       <div class="ring-num"><b class="num">${done} / ${items.length}</b>已完成<br>预计剩余 ${h} 小时 ${m} 分</div>
-    </div></div>`;
-    html += `<div class="side-card"><h3>下一项</h3>${next ? `<div class="next-item"><span class="n-time num">${timeRangeHtml(next)}</span><div><div class="n-title">${esc(next.title)}</div><div class="n-sub">${esc(next.place || '')}</div></div></div>` : '<div class="empty-state" style="padding:16px">当天安排已全部完成</div>'}</div>`;
+    </div>${nextHtml}</div>`;
   }
+  let weekHtml = '';
   if (isToday) {
-    // 本周概览
+    // 本周概览：从右栏移到今日计划底部，做横向一条
     const t = new Date(state.today);
     const dow = t.getDay();
     const diffToMon = dow === 0 ? 6 : dow - 1;
@@ -288,11 +294,11 @@ function renderTodaySide(done, items, vd) {
     });
     const wpct = weekAll ? Math.round(weekDone / weekAll * 100) : 0;
     const ml = `${Number(monday.slice(5, 7))}.${monday.slice(8)}`, sl = `${Number(sunday.slice(5, 7))}.${sunday.slice(8)}`;
-    html += `<div class="side-card"><h3>本周概览（${ml} – ${sl}）</h3><div class="week-stat">
-      <div class="ws-row"><span>已完成</span><b class="num">${weekDone} 项</b></div>
-      <div class="ws-row"><span>本周共安排</span><b class="num">${weekAll} 项</b></div>
+    weekHtml = `<div class="today-week-card">
+      <div class="tw-head"><h3>本周概览（${ml} – ${sl}）</h3><span class="tw-pct">完成 ${wpct}%</span></div>
+      <div class="tw-stats"><span>已完成 <b class="num">${weekDone} 项</b></span><span>本周共安排 <b class="num">${weekAll} 项</b></span></div>
       <div class="ws-bar"><i style="width:${wpct}%"></i></div>
-    </div></div>`;
+    </div>`;
     if (flowRules.defer_enabled) {
       html += `<button type="button" class="defer-all" data-sch-deferall>${icon('arrowRight', { stroke: 2.2 })}一键顺延全部计划到明天</button>`;
     }
@@ -300,6 +306,11 @@ function renderTodaySide(done, items, vd) {
     html += `<div class="side-card back-tip">${icon('arrowLeft', { stroke: 2.2 })}正在查看 ${Number(vd.slice(5, 7))}月${Number(vd.slice(8, 10))}日 · 点击「回到今天」返回</div>`;
   }
   side.innerHTML = html;
+  const weekEl = document.getElementById('sch-todayWeek');
+  if (weekEl) {
+    weekEl.innerHTML = weekHtml;
+    weekEl.classList.toggle('hidden', !weekHtml);
+  }
 }
 
 /* ---------- 未来日程渲染 ---------- */
