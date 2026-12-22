@@ -284,7 +284,7 @@ export function render(viewEl) {
       <div class="hh-sub">今天还有 ${todayOpen} 项日程，${s.in_progress} 个项目正在推进。</div>
     </div>
     <div class="card">
-      <div class="card-head"><h2>工作总览</h2><div style="display:flex;gap:8px"><button class="btn btn-sm" id="editCustomBtn">${editMode ? '完成' : '编辑'}</button><button class="btn btn-sm" id="addCustomBtn">＋ 添加自定义</button></div></div>
+      <div class="card-head"><h2>工作总览</h2><div class="ov-actions${editMode ? ' is-editing' : ''}"><button class="btn btn-sm" id="editCustomBtn">${editMode ? '完成' : '编辑'}</button><button class="btn btn-sm" id="addCustomBtn">＋ 添加自定义</button></div></div>
       <div class="ov-wrap">${statsHtml}</div>
     </div>
 
