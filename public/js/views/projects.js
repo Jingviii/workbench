@@ -18,6 +18,7 @@ import { icon } from '../icons.js';
 const refresh = () => window.__zj && window.__zj.refreshAll();
 let srcPanelOpen = false;   // 来源面板是否保持展开（reload 重渲染后自动恢复）
 let viewBound = false;      // #view 上的委托监听是否已绑定（防重复叠加）
+let moreOpen = false;       // 筛选栏「更多筛选」面板是否展开
 
 // 注意：必须 export，否则导航切换时 app.js 的 navigate() 调不到，
 // 列表会一直停在初始的空数据（这是"点台账显示 0 条"的根因）
@@ -221,33 +222,38 @@ export function render(viewEl) {
       ? projYears.map((y) => `<option value="${y}"${q.year === y ? ' selected' : ''}>${y} 年</option>`)
       : []).join('');
 
-  // 筛选栏：年份 → 来源 → 类型 → 状态 → 超期 → 排序 → 缺资料 → 计数；有筛选时才显示条件标签和清除按钮
+  // 筛选栏：常用三项（年份 / 来源 / 类型）常驻；状态 / 超期 / 排序 / 缺资料收进「更多筛选」
+  const moreActive = [q.status, q.alert, q.missing, (q.sort && q.sort !== 'default') ? q.sort : ''].filter(Boolean).length;
   const activeList = activeFilterList(q);
   const chipsHtml = activeList.length
     ? `<div class="active-filters" id="activeFilters"><span class="af-label">已筛选 ${activeList.length} 项</span>${activeList.map((c) => `<button type="button" class="af-chip" data-chip-remove="${c.key}" title="移除该筛选">${esc(c.label)}${icon('close', { size: 12, stroke: 2 })}</button>`).join('')}<button type="button" class="af-clear" id="clearFilter">清除全部</button></div>`
     : '';
+  const morePanel = isArchived ? '' : `<div class="more-filters${moreOpen ? ' open' : ''}" id="moreFilters">
+        <select class="filter-sel" data-filter="status">${options('project_status', q.status, '状态：全部')}</select>
+        <select class="filter-sel" data-filter="alert" title="超期预警">
+          <option value=""${!q.alert ? ' selected' : ''}>超期：全部</option>
+          <option value="7d"${q.alert === '7d' ? ' selected' : ''}>7天内</option>
+          <option value="overdue"${q.alert === 'overdue' ? ' selected' : ''}>已超期</option>
+        </select>
+        <select class="filter-sel" data-filter="sort" title="排序方式">
+          <option value="default"${!q.sort || q.sort === 'default' ? ' selected' : ''}>排序：默认</option>
+          <option value="code"${q.sort === 'code' ? ' selected' : ''}>编号大→小</option>
+          <option value="entrust"${q.sort === 'entrust' ? ' selected' : ''}>接收时间近→远</option>
+          <option value="deadline"${q.sort === 'deadline' ? ' selected' : ''}>应完成时间近→远</option>
+          <option value="created"${q.sort === 'created' ? ' selected' : ''}>新建时间近→远</option>
+        </select>
+        <label class="chk-label"><input type="checkbox" data-filter="missing" ${q.missing ? 'checked' : ''}>缺资料</label>
+      </div>`;
   const filterCard = `
     <div class="card" style="margin-bottom:12px">
       <div class="ledger-filters" style="margin-bottom:${activeList.length ? '8px' : '0'}">
         <select class="filter-sel" data-filter="year">${yearOpts}</select>
         ${srcFilter}
         <select class="filter-sel" data-filter="type">${options('project_type', q.type, '类型：全部')}</select>
-        ${isArchived ? '' : `<select class="filter-sel" data-filter="status">${options('project_status', q.status, '状态：全部')}</select>`}
-        ${isArchived ? '' : `<select class="filter-sel" data-filter="alert" title="超期预警">
-          <option value=""${!q.alert ? ' selected' : ''}>超期：全部</option>
-          <option value="7d"${q.alert === '7d' ? ' selected' : ''}>7天内</option>
-          <option value="overdue"${q.alert === 'overdue' ? ' selected' : ''}>已超期</option>
-        </select>`}
-        ${isArchived ? '' : `<select class="filter-sel" data-filter="sort" title="排序方式">
-          <option value="default"${!q.sort || q.sort === 'default' ? ' selected' : ''}>排序：默认</option>
-          <option value="code"${q.sort === 'code' ? ' selected' : ''}>编号大→小</option>
-          <option value="entrust"${q.sort === 'entrust' ? ' selected' : ''}>接收时间近→远</option>
-          <option value="deadline"${q.sort === 'deadline' ? ' selected' : ''}>应完成时间近→远</option>
-          <option value="created"${q.sort === 'created' ? ' selected' : ''}>新建时间近→远</option>
-        </select>`}
-        ${isArchived ? '' : `<label class="chk-label"><input type="checkbox" data-filter="missing" ${q.missing ? 'checked' : ''}>缺资料</label>`}
+        ${isArchived ? '' : `<button type="button" class="btn btn-sm more-filter-btn${moreOpen ? ' on' : ''}${moreActive ? ' has-active' : ''}" id="moreFilterBtn" aria-expanded="${moreOpen}">更多筛选${moreActive ? `<span class="mf-badge">${moreActive}</span>` : ''}${icon('chevD', { size: 14, stroke: 2 })}</button>`}
         <span id="prjCount" style="margin-left:auto;font-size:13.5px;color:var(--text-3);white-space:nowrap">共 ${state.projects.items.length} 个项目</span>
       </div>
+      ${morePanel}
       ${chipsHtml}
     </div>`;
 
@@ -299,6 +305,17 @@ export function render(viewEl) {
     else q[k] = c.value;
     reload();
   }));
+  // 更多筛选：展开 / 收起（不重新加载，保留已填条件）
+  const mfBtn = viewEl.querySelector('#moreFilterBtn');
+  const mfPanel = viewEl.querySelector('#moreFilters');
+  if (mfBtn && mfPanel) {
+    mfBtn.addEventListener('click', () => {
+      moreOpen = !moreOpen;
+      mfPanel.classList.toggle('open', moreOpen);
+      mfBtn.classList.toggle('on', moreOpen);
+      mfBtn.setAttribute('aria-expanded', String(moreOpen));
+    });
+  }
   // 清除所有筛选：一键恢复默认
   const clearBtn = viewEl.querySelector('#clearFilter');
   if (clearBtn) clearBtn.addEventListener('click', () => {
@@ -386,8 +403,11 @@ function renderList(container) {
   };
   const items = state.projects.items || [];
   // 行布局：项目名可换行（行高随内容自适应），其余列固定宽度、不换行
-  const rowHtml = (p) => `
-    <tr>
+  const rowHtml = (p) => {
+    const overdueRow = !p.stage_done && p.remaining_days != null && p.remaining_days < 0;
+    const missingRow = (p.missing_docs || 0) > 0;
+    return `
+    <tr class="pj-row${overdueRow ? ' is-overdue' : ''}${missingRow ? ' is-missing' : ''}">
       <td>
         <div class="pj-name" data-opendetail="${p.id}">${esc(p.name)}</div>
         <div class="pj-meta">${esc(dash(p.code))}${p.is_lead ? '<span class="badge blue">主办</span>' : ''}${p.missing_docs > 0 ? `<span class="badge red">缺件 ${p.missing_docs}</span>` : ''}</div>
@@ -399,16 +419,16 @@ function renderList(container) {
       <td class="num">${amountHtml(p)}</td>
       <td class="col-ctr nw">${statusBadge(p)}
         ${p.is_bad_debt ? '<br><span class="badge gray" style="margin-top:3px">坏账</span>' : ''}</td>
-      <td style="text-align:right"><button class="btn btn-sm" data-opendetail="${p.id}">详情</button></td>
     </tr>`;
-  // 列宽：项目列吃掉剩余空间，其余按内容最优宽度固定（table-layout: fixed）
+  };
+  // 列宽：项目列吃掉剩余空间，其余按内容最优宽度固定（table-layout: fixed）；去掉重复的「详情」列
   const colgroup = `<colgroup>
-      <col><col style="width:110px"><col style="width:148px"><col style="width:126px">
-      <col style="width:142px"><col style="width:166px"><col style="width:104px"><col style="width:80px">
+      <col><col style="width:110px"><col style="width:156px"><col style="width:132px">
+      <col style="width:142px"><col style="width:166px"><col style="width:116px">
     </colgroup>`;
   const theadHtml = `<thead><tr>
       <th>项目</th><th class="col-ctr">类型</th><th>来源</th><th class="col-ctr">当前阶段</th><th>应完成</th>
-      <th class="num">造价（元）</th><th class="col-ctr">状态</th><th></th>
+      <th class="num">造价（元）</th><th class="col-ctr">状态</th>
     </tr></thead>`;
   container.innerHTML = `<div class="table-wrap"><table class="table table-projects">${colgroup}${theadHtml}<tbody>${items.map(rowHtml).join('')}</tbody></table></div>`;
 }
