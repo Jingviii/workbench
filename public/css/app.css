@@ -2642,3 +2642,13 @@ html[data-mode="dark"] .src-panel { background: #1d2025; border-color: rgba(255,
   .ov-top { grid-template-columns: 1fr; }
   .ov-minis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* 首页总览：上下用同一套 4 列栅格，主卡/风险卡各占 2 列，分界线与下方指标严格对齐 */
+.ov-wrap { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.ov-top, .ov-minis { display: contents; }
+.ov-top > .stat-card { grid-column: span 2; }
+.ov-minis > .stat-card { grid-column: span 1; }
+@media (max-width: 1180px) {
+  .ov-wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ov-top > .stat-card { grid-column: span 2; }
+}
