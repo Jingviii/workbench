@@ -1503,3 +1503,6 @@ html[data-theme] .detail-tabs.fam-subtabs {
 .fam-back-btn:hover { color: var(--primary-dark); border-color: var(--primary-light); background: var(--card-hover); }
 .fam-back-btn:active { transform: translateY(1px); }
 .fam-back-btn svg { flex: none; }
+
+/* 记录与提醒子标签已与用品筛选共用 .fam-filter-bar，内容间距保持一致 */
+.fam-subtab-body { margin-top: 0; }

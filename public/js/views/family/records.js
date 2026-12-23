@@ -134,7 +134,7 @@ export function maintenanceContentHtml() {
 export function recordsPageHtml() {
   const rtab = ['maintenance', 'warranties', 'records'].includes(S.rtab) ? S.rtab : 'records';
   const tabs = [['maintenance', '保养计划'], ['warranties', '保修'], ['records', '服务记录']]
-    .map(([k, t]) => `<a class="detail-tab${rtab === k ? ' active' : ''}" href="#/family/records${k === 'records' ? '' : `?view=${k}`}">${t}</a>`).join('');
+    .map(([k, t]) => `<a class="fam-filter${rtab === k ? ' on' : ''}" href="#/family/records${k === 'records' ? '' : `?view=${k}`}">${t}</a>`).join('');
   let iconName = 'file'; let desc = '保养、维修、检查统一在这里查'; let actions = ''; let body = '';
   if (rtab === 'maintenance') {
     iconName = 'clock';
@@ -155,6 +155,6 @@ export function recordsPageHtml() {
   }
   return `${pageHead(iconName, '记录与提醒', desc, providersBtn() + actions)}
     ${homeTabs()}
-    <div class="detail-tabs fam-subtabs">${tabs}</div>
+    <div class="fam-filter-bar">${tabs}</div>
     <div class="fam-subtab-body">${body}</div>`;
 }
