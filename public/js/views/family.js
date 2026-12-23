@@ -465,7 +465,6 @@ function roomsHtml(rooms) {
 function vehicleListHtml() {
   const rows = S.data.list || [];
   const cards = rows.map((v) => {
-    const makeModel = [v.make, v.model].filter(Boolean).join(' ');
     const info = [`里程 ${v.current_mileage != null ? esc(mileageText(v.current_mileage)) : '未填'}`];
     if (v.color) info.push(esc(v.color));
     return `
@@ -475,7 +474,7 @@ function vehicleListHtml() {
         ${v.year ? `<span class="badge gray">${esc(v.year)} 年</span>` : ''}
       </div>
       <div class="fam-card-meta fam-veh-meta">
-        ${makeModel ? `<div class="fam-veh-model" title="${esc(makeModel)}">${esc(makeModel)}</div>` : ''}
+        <div class="fam-veh-plate${v.plate ? '' : ' is-empty'}">${v.plate ? esc(v.plate) : '未填车牌'}</div>
         <div class="fam-veh-info">${info.map((x) => `<span>${x}</span>`).join('')}</div>
       </div>
       <div class="fam-card-price">${money(v.purchase_price_cents)}</div>
@@ -514,7 +513,8 @@ function vehicleDetailHtml() {
               <div><span>型号</span><b>${esc(v.model || '—')}</b></div>
               <div><span>年份</span><b>${esc(v.year || '—')}</b></div>
               <div><span>颜色</span><b>${esc(v.color || '—')}</b></div>
-              <div><span>车牌/车架号</span><b>${esc(v.vin || '—')}</b></div>
+              <div><span>车牌号</span><b>${esc(v.plate || '—')}</b></div>
+              <div><span>车架号</span><b>${esc(v.vin || '—')}</b></div>
               <div><span>当前里程</span><b>${mileageText(v.current_mileage)}</b></div>
               <div><span>购买日期</span><b>${esc(v.purchase_date || '—')}</b></div>
               <div><span>购买价格</span><b>${money(v.purchase_price_cents)}</b></div>
@@ -1039,7 +1039,8 @@ function vehicleForm(v) {
       <div class="form-row"><label>型号</label><input class="input" name="model" value="${esc(v?.model || '')}"></div>
       <div class="form-row"><label>年份</label><input class="input" name="year" type="number" value="${esc(v?.year || '')}"></div>
       <div class="form-row"><label>颜色</label><input class="input" name="color" value="${esc(v?.color || '')}"></div>
-      <div class="form-row"><label>车架号/车牌</label><input class="input" name="vin" value="${esc(v?.vin || '')}"></div>
+      <div class="form-row"><label>车牌号</label><input class="input" name="plate" value="${esc(v?.plate || '')}" placeholder="如 闽A6Z23L"></div>
+      <div class="form-row"><label>车架号</label><input class="input" name="vin" value="${esc(v?.vin || '')}" placeholder="17 位 VIN，可留空"></div>
       <div class="form-row"><label>购买日期</label>${dateInput('purchase_date', v?.purchase_date)}</div>
       <div class="form-row"><label>购买价格（元）</label><input class="input" name="purchase_price" type="number" step="0.01" value="${esc(centsToYuan(v?.purchase_price_cents))}"></div>
       <div class="form-row"><label>当前里程（公里）</label><input class="input" name="current_mileage" type="number" value="${esc(v?.current_mileage ?? '')}"></div>
@@ -1050,7 +1051,7 @@ function vehicleForm(v) {
       const el = document.querySelector('.modal-body');
       const body = {
         name: val(el, 'name'), make: val(el, 'make'), model: val(el, 'model'), year: val(el, 'year') || null,
-        color: val(el, 'color'), vin: val(el, 'vin'), purchase_date: val(el, 'purchase_date'),
+        color: val(el, 'color'), plate: val(el, 'plate'), vin: val(el, 'vin'), purchase_date: val(el, 'purchase_date'),
         purchase_price_cents: yuanToCents(val(el, 'purchase_price')),
         current_mileage: val(el, 'current_mileage') || null, meter_unit: 'KM', notes: val(el, 'notes'),
       };

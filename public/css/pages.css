@@ -1283,3 +1283,11 @@ html[data-theme] .sidebar-toggle-row .st-ic svg { display: block; width: 18px; h
   box-shadow: 0 0 8px rgba(255, 255, 255, .9);
   transform-origin: left center;
 }
+
+/* 车辆卡片：显示车牌号，不显示车型（车牌为主信息、里程/颜色为次要信息） */
+.fam-veh-plate { font-size: 14px; font-weight: 650; color: var(--text); line-height: 1.4; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.fam-veh-plate.is-empty { color: var(--text-3); font-weight: 400; }
+
+/* 按住确认：只保留“按住”提示，不显示秒数；进度看底部白条 + 按压缩放 */
+.btn.hold-btn { min-width: 132px; }
+.btn.hold-btn .hold-hint { min-width: 0; text-align: left; padding-left: 7px; font-variant-numeric: normal; opacity: .9; }

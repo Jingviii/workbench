@@ -86,20 +86,14 @@ export function openModal({ title, body = '', onMount, footer = [], width, onClo
       btn.innerHTML = `<span class="hold-label"></span><span class="hold-fill"></span><span class="hold-hint">按住</span>`;
       btn.querySelector('.hold-label').textContent = f.text;
       const holdMs = f.holdMs || 800;
-      const hint = btn.querySelector('.hold-hint');
-      const hintIdle = `按住 ${(holdMs / 1000).toFixed(1)} 秒`;
-      const setHint = (t) => { if (hint.textContent !== t) hint.textContent = t; };
-      setHint(hintIdle);
       let raf = 0, timer = 0, startTs = 0, active = false, fired = false;
       const reset = () => {
         active = false; cancelAnimationFrame(raf); clearTimeout(timer);
-        btn.classList.remove('holding'); btn.style.setProperty('--hp', '0'); setHint(hintIdle);
+        btn.classList.remove('holding'); btn.style.setProperty('--hp', '0');
       };
       const tick = () => {
         const p = Math.min(1, (performance.now() - startTs) / holdMs);
         btn.style.setProperty('--hp', p.toFixed(3));
-        const remain = Math.max(0, holdMs - (performance.now() - startTs));
-        setHint(p < 1 ? `还需 ${(remain / 1000).toFixed(1)} 秒` : '已确认');
         if (p < 1 && active) raf = requestAnimationFrame(tick);
       };
       const start = (ev) => {
@@ -111,7 +105,7 @@ export function openModal({ title, body = '', onMount, footer = [], width, onClo
         timer = setTimeout(() => {
           if (!active) return;
           active = false; fired = true;
-          btn.classList.remove('holding'); btn.classList.add('held'); setHint('已确认');
+          btn.classList.remove('holding'); btn.classList.add('held');
           if (f.onClick) f.onClick(close); else close();
         }, holdMs);
       };

@@ -720,6 +720,7 @@ CREATE TABLE IF NOT EXISTS vehicles (
   make                TEXT,
   model               TEXT,
   year                INTEGER,
+  plate               TEXT,
   vin                 TEXT,
   color               TEXT,
   purchase_date       TEXT,

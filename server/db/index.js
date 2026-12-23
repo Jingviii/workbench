@@ -12,7 +12,7 @@ let checkpointTimer = null;
 
 // 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
 // 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
-const LATEST_VERSION = 39;
+const LATEST_VERSION = 40;
 // openMemory() 构造"结构完整但版本落后"的库，供测试从该版本一路补迁到最新（D4）。
 // 需始终 < LATEST_VERSION，否则迁移成为空跑而掩盖缺陷。
 const MIGRATE_SEED_VERSION = 7;
@@ -1511,6 +1511,11 @@ const MIGRATIONS = {
       const unit = (m[2] || '').trim();
       upd.run(m[1], unit || null, r.id);
     }
+  }],
+
+  // 40：车辆车牌号与车架号分开：新增 plate（车牌号），vin 只存车架号
+  [40]: [(db) => {
+    addColumnIfMissing(db, 'vehicles', 'plate', 'plate TEXT');
   }],
 };
 

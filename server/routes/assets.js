@@ -330,9 +330,9 @@ const routes = async (app) => {
     const name = str(b.name);
     if (!name) return bad(reply, '车辆名称不能为空');
     const r = db.prepare(
-      `INSERT INTO vehicles(name,make,model,year,vin,color,purchase_date,purchase_price_cents,current_mileage,meter_unit,notes,created_at,updated_at)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`
-    ).run(name, str(b.make), str(b.model), int(b.year), str(b.vin), str(b.color), cleanDate(b.purchase_date),
+      `INSERT INTO vehicles(name,make,model,year,plate,vin,color,purchase_date,purchase_price_cents,current_mileage,meter_unit,notes,created_at,updated_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).run(name, str(b.make), str(b.model), int(b.year), str(b.plate), str(b.vin), str(b.color), cleanDate(b.purchase_date),
       int(b.purchase_price_cents), int(b.current_mileage), str(b.meter_unit) || 'KM', str(b.notes, 2000), d.nowStr(), d.nowStr());
     return { id: Number(r.lastInsertRowid) };
   });
@@ -345,8 +345,8 @@ const routes = async (app) => {
     const name = str(b.name);
     if (!name) return bad(reply, '车辆名称不能为空');
     db.prepare(
-      `UPDATE vehicles SET name=?,make=?,model=?,year=?,vin=?,color=?,purchase_date=?,purchase_price_cents=?,current_mileage=?,meter_unit=?,notes=?,archived=?,updated_at=? WHERE id=?`
-    ).run(name, str(b.make), str(b.model), int(b.year), str(b.vin), str(b.color), cleanDate(b.purchase_date),
+      `UPDATE vehicles SET name=?,make=?,model=?,year=?,plate=?,vin=?,color=?,purchase_date=?,purchase_price_cents=?,current_mileage=?,meter_unit=?,notes=?,archived=?,updated_at=? WHERE id=?`
+    ).run(name, str(b.make), str(b.model), int(b.year), str(b.plate), str(b.vin), str(b.color), cleanDate(b.purchase_date),
       int(b.purchase_price_cents), int(b.current_mileage), str(b.meter_unit) || 'KM', str(b.notes, 2000),
       b.archived ? 1 : 0, d.nowStr(), id);
     return { ok: true };

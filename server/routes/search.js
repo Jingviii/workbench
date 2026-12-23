@@ -136,8 +136,8 @@ const routes = async (app) => {
       const hit = [r.name, r.address, r.notes].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.name;
       push('生活', `房屋 · ${r.name}`, hit, `#/family/properties/${r.id}`);
     }
-    for (const r of app.db.prepare(`SELECT * FROM vehicles WHERE archived=0 AND (name LIKE ? OR make LIKE ? OR model LIKE ? OR vin LIKE ? OR notes LIKE ?) LIMIT 10`).all(like, like, like, like, like)) {
-      const hit = [r.name, r.make, r.model, r.vin, r.notes].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.name;
+    for (const r of app.db.prepare(`SELECT * FROM vehicles WHERE archived=0 AND (name LIKE ? OR make LIKE ? OR model LIKE ? OR plate LIKE ? OR vin LIKE ? OR notes LIKE ?) LIMIT 10`).all(like, like, like, like, like, like)) {
+      const hit = [r.name, r.make, r.model, r.plate, r.vin, r.notes].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.name;
       push('生活', `车辆 · ${r.name}`, hit, `#/family/vehicles/${r.id}`);
     }
     for (const r of app.db.prepare(`SELECT * FROM equipment WHERE archived=0 AND (name LIKE ? OR manufacturer LIKE ? OR model_number LIKE ? OR serial_number LIKE ? OR location LIKE ? OR notes LIKE ?) LIMIT 10`).all(like, like, like, like, like, like)) {
