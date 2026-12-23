@@ -128,7 +128,7 @@ export function vehicleForm(v) {
       <div class="form-row"><label>型号</label><input class="input" name="model" value="${esc(v?.model || '')}"></div>
       <div class="form-row"><label>年份</label><input class="input" name="year" type="number" value="${esc(v?.year || '')}"></div>
       <div class="form-row"><label>颜色</label><input class="input" name="color" value="${esc(v?.color || '')}"></div>
-      <div class="form-row"><label>车牌号</label><input class="input" name="plate" value="${esc(v?.plate || '')}" placeholder="如 闽A6Z23L"></div>
+      <div class="form-row"><label>车牌号</label><input class="input" name="plate" value="${esc(v?.plate || '')}" placeholder="如 闽A12345"></div>
       <div class="form-row"><label>车架号</label><input class="input" name="vin" value="${esc(v?.vin || '')}" placeholder="17 位 VIN，可留空"></div>
       <div class="form-row"><label>购买日期</label>${dateInput('purchase_date', v?.purchase_date)}</div>
       <div class="form-row"><label>购买价格（元）</label><input class="input" name="purchase_price" type="number" step="0.01" value="${esc(centsToYuan(v?.purchase_price_cents))}"></div>

@@ -351,7 +351,7 @@ function seedLife(db, T, off) {
   const existEv = db.prepare(`SELECT COUNT(*) c FROM life_events WHERE deleted_at IS NULL`).get().c;
   if (existEv === 0) {
     [
-      ['老大生日', '1990-05-20', '生日', 'yearly', '记得提前准备', 0],
+      ['家人生日', '1990-01-01', '生日', 'yearly', '记得提前准备', 0],
       ['结婚纪念日', '2018-10-01', '纪念日', 'yearly', '', 1],
       ['一级造价师考试', `${T.slice(0, 4)}-10-19`, '考试', 'none', '距考试还有 N 天', 2],
       ['爸妈结婚纪念日', '1985-12-28', '纪念日', 'yearly', '', 3],
@@ -362,9 +362,9 @@ function seedLife(db, T, off) {
   const insPlan = db.prepare(`INSERT INTO fitness_plans(name,detail,color,repeat_type,weekdays,interval_days,start_date,archived,sort_order,demo_batch,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
   const existPlan = db.prepare(`SELECT COUNT(*) c FROM fitness_plans`).get().c;
   if (existPlan === 0) {
-    const p1 = insPlan.run('晨跑 5 公里', '绕江滨公园一圈，配速 6min/km', 'green', 'daily', null, 1, off(-30), 0, 0, DB, nowStr());
+    const p1 = insPlan.run('晨跑 5 公里', '绕公园一圈，配速 6min/km', 'green', 'daily', null, 1, off(-30), 0, 0, DB, nowStr());
     const p2 = insPlan.run('力量训练', '俯卧撑 + 深蹲 + 平板支撑', 'purple', 'weekly', '1,3,5', 1, off(-30), 0, 1, DB, nowStr());
-    const p3 = insPlan.run('周末骑行', '环城绿道 30km', 'orange', 'weekly', '6,0', 1, off(-30), 0, 2, DB, nowStr());
+    const p3 = insPlan.run('周末骑行', '绿道骑行 30km', 'orange', 'weekly', '6,0', 1, off(-30), 0, 2, DB, nowStr());
     const insCk = db.prepare(`INSERT OR IGNORE INTO fitness_checkins(plan_id,checkin_date,note,demo_batch,created_at) VALUES(?,?,?,?,?)`);
     for (let i = 7; i >= 1; i--) insCk.run(Number(p1.lastInsertRowid), off(-i), i % 3 === 0 ? '状态不错' : null, DB, nowStr());
     insCk.run(Number(p2.lastInsertRowid), off(-1), '练了腿', DB, nowStr());
@@ -380,9 +380,9 @@ function seedLife(db, T, off) {
   const insTrip = db.prepare(`INSERT INTO leisure_trips(title,plan_date,end_date,companions,transport,plan_txt,note,status,sort_order,demo_batch,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
   const existTrip = db.prepare(`SELECT COUNT(*) c FROM leisure_trips`).get().c;
   if (existTrip === 0) {
-    insTrip.run('国庆川西自驾', off(23), off(29), '和家人', '自驾', '成都→四姑娘山→丹巴→返程', '提前订酒店', 'pending', 0, DB, nowStr());
-    insTrip.run('周末鼓山徒步', off(3), off(3), '和老大', '公交', '涌泉寺→绝顶峰往返', '带水和干粮', 'pending', 1, DB, nowStr());
-    insTrip.run('五一厦门三日游', off(-130), off(-128), '全家', '动车', '鼓浪屿→环岛路→中山路', '已回程', 'done', 2, DB, nowStr());
+    insTrip.run('假期山野自驾', off(23), off(29), '和家人', '自驾', '出发地→山间小镇→返程', '提前订酒店', 'pending', 0, DB, nowStr());
+    insTrip.run('周末公园徒步', off(3), off(3), '和家人', '公交', '环湖步道往返', '带水和干粮', 'pending', 1, DB, nowStr());
+    insTrip.run('周末海边两日游', off(-130), off(-128), '全家', '动车', '老城→海边栈道→返程', '已回程', 'done', 2, DB, nowStr());
   }
 
   // 奖励计划
