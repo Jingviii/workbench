@@ -241,7 +241,7 @@ function itemCard(x, interactive) {
     check = `<button class="tl-check" data-sch-check="${x.id}" aria-label="标记完成">${icon('check', { stroke: 3.2 })}</button>`;
     actions = `<span class="tl-actions">
       <button class="tl-act edit-btn" data-sch-edit="${x.id}" title="编辑该日程" aria-label="编辑该日程">${icon('edit', { stroke: 2 })}</button>
-      ${flowRules.defer_enabled ? `<button class="tl-act mv-btn" data-sch-mvtomorrow="${x.id}" title="顺延到明天" aria-label="顺延到明天">${icon('arrowRight', { stroke: 2.2 })}</button>` : ''}
+      ${flowRules.defer_enabled ? `<button class="tl-act mv-btn" data-sch-mvtomorrow="${x.id}" title="稍后提醒" aria-label="稍后提醒">${icon('clock', { stroke: 2 })}</button>` : ''}
       <button class="tl-act del-btn" data-sch-deltoday="${x.id}" title="删除该日程" aria-label="删除该日程">${icon('trash', { stroke: 2 })}</button>
     </span>`;
   } else {
@@ -717,6 +717,143 @@ async function saveSchedule(close) {
 
 let _delegatedBound = false;   // 委托事件只绑定一次
 
+/* ---------- 稍后提醒（DawnUI · Snooze Picker 思路；Required Notice: Copyright 2026 清晨方白晓，见 LICENSE-DawnUI.md） ---------- */
+let snoozeCleanup = null;
+function closeSnooze() {
+  if (snoozeCleanup) { snoozeCleanup(); snoozeCleanup = null; }
+}
+function showSnoozeUndo(todo, oldDate, newDate) {
+  document.querySelector('.snooze-undo')?.remove();
+  const bar = document.createElement('div');
+  bar.className = 'snooze-undo';
+  bar.innerHTML = `<span>已顺延到 ${esc(newDate.slice(5))}</span><button type="button" class="snooze-undo-btn">撤销</button><kbd>Z</kbd>`;
+  document.body.appendChild(bar);
+  let timer = 0;
+  const onKey = (e) => {
+    if (document.querySelector('.snooze-pop')) return;
+    if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); undo(); }
+  };
+  const cleanup = () => { clearTimeout(timer); bar.remove(); document.removeEventListener('keydown', onKey); };
+  const undo = async () => {
+    cleanup();
+    try {
+      await api(`/api/todos/${todo.id}`, { method: 'PATCH', body: { plan_date: oldDate } });
+      await reload();
+      toast('已撤销顺延');
+    } catch (e) { err(e.message || '撤销失败'); }
+  };
+  bar.querySelector('.snooze-undo-btn').addEventListener('click', undo);
+  document.addEventListener('keydown', onKey);
+  timer = setTimeout(cleanup, 6500);
+}
+function openSnoozePicker(anchor, todo) {
+  closeSnooze();
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(state.today, i + 1));
+  const shortWeek = (d) => weekday(d).replace('星期', '周');
+  const ticks = dates.map((d, i) => {
+    const dt = new Date(d + 'T00:00:00');
+    const wd = dt.getDay();
+    const label = i === 0 ? '明天' : i === 1 ? '后天' : shortWeek(d);
+    return `<span class="snooze-tick${wd === 0 || wd === 6 ? ' weekend' : ''}" data-i="${i}" style="left:${(i / 6) * 100}%"><b>${label}</b><em>${esc(d.slice(5))}</em></span>`;
+  }).join('');
+  const pop = document.createElement('div');
+  pop.className = 'snooze-pop';
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', '稍后提醒');
+  pop.innerHTML = `<div class="snooze-head"><b>稍后提醒</b><span class="snooze-sub">${esc(todo.title)}</span></div>
+    <div class="snooze-ruler" tabindex="0" role="slider" aria-label="顺延日期" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0">
+      <div class="snooze-lane">
+        <div class="snooze-track"><i class="snooze-fill"></i></div>
+        <div class="snooze-ticks">${ticks}</div>
+        <span class="snooze-thumb" aria-hidden="true">${icon('bell', { size: 15, stroke: 1.9 })}</span>
+      </div>
+    </div>
+    <div class="snooze-foot"><span class="snooze-pick-label"></span><span class="snooze-hint">拖动铃铛松手顺延 · ←→ 选择 · Enter 确认 · Esc 取消</span></div>`;
+  document.body.appendChild(pop);
+  const ruler = pop.querySelector('.snooze-ruler');
+  const lane = pop.querySelector('.snooze-lane');
+  const thumb = pop.querySelector('.snooze-thumb');
+  const fill = pop.querySelector('.snooze-fill');
+  const labelEl = pop.querySelector('.snooze-pick-label');
+  const tickEls = [...pop.querySelectorAll('.snooze-tick')];
+  let sel = 0;
+  const setSel = (i, animate = true) => {
+    sel = Math.max(0, Math.min(6, i));
+    thumb.style.transition = animate ? '' : 'none';
+    thumb.style.left = `${(sel / 6) * 100}%`;
+    fill.style.width = `${(sel / 6) * 100}%`;
+    tickEls.forEach((el, idx) => el.classList.toggle('on', idx === sel));
+    labelEl.textContent = `${sel === 0 ? '明天' : sel === 1 ? '后天' : shortWeek(dates[sel])} · ${dates[sel]}`;
+    ruler.setAttribute('aria-valuenow', String(sel));
+    ruler.setAttribute('aria-valuetext', labelEl.textContent);
+  };
+  const posToIdx = (clientX) => {
+    const r = lane.getBoundingClientRect();
+    return Math.round(((clientX - r.left) / Math.max(1, r.width)) * 6);
+  };
+  let dragging = false;
+  const commit = async () => {
+    const nd = dates[sel];
+    closeSnooze();
+    if (nd === todo.plan_date) return;
+    const old = todo.plan_date;
+    try {
+      await api(`/api/todos/${todo.id}`, { method: 'PATCH', body: { plan_date: nd } });
+      await reload();
+      showSnoozeUndo(todo, old, nd);
+    } catch (e) { err(e.message || '顺延失败'); }
+  };
+  const onMove = (e) => { if (dragging) setSel(posToIdx(e.clientX), false); };
+  const onUp = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    thumb.classList.remove('dragging');
+    setSel(posToIdx(e.clientX), true);
+    commit();
+  };
+  const onDown = (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    dragging = true;
+    thumb.classList.add('dragging');
+    setSel(posToIdx(e.clientX), false);
+    if (thumb.setPointerCapture) { try { thumb.setPointerCapture(e.pointerId); } catch {} }
+  };
+  const onDocDown = (e) => {
+    if (!pop.contains(e.target) && e.target !== anchor && !anchor.contains(e.target)) closeSnooze();
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); closeSnooze(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); setSel(sel - 1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); setSel(sel + 1); }
+    else if (e.key === 'Enter') { e.preventDefault(); commit(); }
+  };
+  const onResize = () => closeSnooze();
+  lane.addEventListener('pointerdown', onDown);
+  document.addEventListener('pointermove', onMove);
+  document.addEventListener('pointerup', onUp);
+  document.addEventListener('pointerdown', onDocDown, true);
+  pop.addEventListener('keydown', onKey);
+  window.addEventListener('resize', onResize);
+  snoozeCleanup = () => {
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointerdown', onDocDown, true);
+    window.removeEventListener('resize', onResize);
+    pop.remove();
+  };
+  // 定位到按钮下方（空间不够就放上方）
+  const r = anchor.getBoundingClientRect();
+  const pr = pop.getBoundingClientRect();
+  const left = Math.min(window.innerWidth - pr.width - 12, Math.max(12, r.left + r.width / 2 - pr.width / 2));
+  let top = r.bottom + 8;
+  if (top + pr.height > window.innerHeight - 12) top = Math.max(12, r.top - pr.height - 8);
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+  setSel(0, false);
+  ruler.focus();
+}
+
 /** 日程操作的统一点击处理（今日 / 未来 / 往期共用） */
 async function handleSchClick(e) {
   // 勾选
@@ -733,17 +870,12 @@ async function handleSchClick(e) {
   // 编辑
   const edit = e.target.closest('[data-sch-edit]');
   if (edit) { openScheduleModal(Number(edit.dataset.schEdit)); return; }
-  // 顺延到明天
+  // 稍后提醒（DawnUI · Snooze Picker 思路：沿标尺拖铃铛，松手顺延）
   const mvT = e.target.closest('[data-sch-mvtomorrow]');
   if (mvT) {
     const id = Number(mvT.dataset.schMvtomorrow);
     const x = allItems().find((t) => t.id === id);
-    if (x) {
-      const nd = addDays(x.plan_date, 1);
-      await api(`/api/todos/${id}`, { method: 'PATCH', body: { plan_date: nd } });
-      await reload();
-      toast(`已顺延到明天：「${x.title}」`);
-    }
+    if (x) openSnoozePicker(mvT, x);
     return;
   }
   // 今日删除

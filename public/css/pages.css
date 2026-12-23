@@ -1737,3 +1737,55 @@ html[data-theme] .top-clock .tc-solar { font-size: 13.5px; font-weight: 550; }
 @media (prefers-reduced-motion: reduce) {
   .nav-order-row { transition: none; }
 }
+
+/* 04 · Snooze Picker：今日计划「稍后提醒」标尺 */
+.snooze-pop {
+  position: fixed; z-index: 120; width: min(430px, calc(100vw - 24px));
+  padding: 14px 16px 11px; border-radius: 18px;
+  background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow-3);
+  color: var(--text); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+}
+.snooze-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; min-width: 0; }
+.snooze-head b { font-size: 14.5px; font-weight: 650; flex: none; }
+.snooze-sub { font-size: 12.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snooze-ruler { outline: none; padding: 2px 14px 0; cursor: pointer; touch-action: none; border-radius: 12px; }
+.snooze-ruler:focus-visible { box-shadow: 0 0 0 2px var(--primary-soft); }
+.snooze-lane { position: relative; height: 76px; }
+.snooze-track { position: absolute; left: 0; right: 0; top: 26px; height: 4px; border-radius: 999px; background: var(--secondary); }
+.snooze-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 999px; background: var(--primary); transition: width .18s cubic-bezier(.2, .8, .2, 1); }
+.snooze-thumb {
+  position: absolute; top: 10px; left: 0; width: 32px; height: 32px; margin-left: -16px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--primary); color: #fff; box-shadow: 0 5px 14px rgba(232, 93, 61, .32), inset 0 1px 0 rgba(255, 255, 255, .35);
+  cursor: grab; touch-action: none; z-index: 2; transition: left .18s cubic-bezier(.34, 1.56, .64, 1), transform .15s ease;
+}
+html[data-theme="apple"] .snooze-thumb { box-shadow: 0 5px 14px rgba(26, 109, 208, .34), inset 0 1px 0 rgba(255, 255, 255, .4); }
+.snooze-thumb.dragging { transition: none; cursor: grabbing; transform: scale(1.08); }
+.snooze-tick {
+  position: absolute; top: 42px; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  font-size: 11px; line-height: 1.25; color: var(--text-3); white-space: nowrap; pointer-events: none;
+  transition: color .15s ease;
+}
+.snooze-tick:first-child { transform: translateX(0); align-items: flex-start; }
+.snooze-tick:last-child { transform: translateX(-100%); align-items: flex-end; }
+.snooze-tick b { font-weight: 600; font-size: 11.5px; }
+.snooze-tick em { font-style: normal; font-variant-numeric: tabular-nums; opacity: .8; }
+.snooze-tick.weekend { color: var(--orange); }
+.snooze-tick.on { color: var(--text); }
+.snooze-tick.on b { font-weight: 750; }
+.snooze-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 4px 0; border-top: 1px solid var(--border-hair); }
+.snooze-pick-label { font-size: 13px; font-weight: 650; color: var(--primary-dark); white-space: nowrap; }
+.snooze-hint { font-size: 11.5px; color: var(--text-3); text-align: right; line-height: 1.4; }
+.snooze-undo {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 130;
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px;
+  border-radius: 999px; background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow-2);
+  font-size: 13.5px; color: var(--text-2);
+}
+.snooze-undo-btn { border: 0; background: var(--primary-soft); color: var(--primary-dark); border-radius: 999px; padding: 4px 10px; font: inherit; font-weight: 650; cursor: pointer; }
+.snooze-undo-btn:hover { background: var(--primary-light); }
+.snooze-undo kbd { font-family: var(--font-mono); font-size: 11px; padding: 2px 5px; border-radius: 5px; background: var(--secondary); color: var(--text-3); }
+@media (prefers-reduced-motion: reduce) {
+  .snooze-fill, .snooze-thumb, .snooze-tick { transition: none; }
+}
