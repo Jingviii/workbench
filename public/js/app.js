@@ -176,6 +176,21 @@ export async function reloadAndRefresh() {
 }
 
 // ---------- 顶部临期提醒（项目 + 家庭） ----------
+// DawnUI · Bell Toggle 思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）
+let lastNoticeTotal = null;
+function ringNoticeBell(btn, badge) {
+  if (!btn) return;
+  btn.classList.remove('ringing');
+  if (badge) badge.classList.remove('popping');
+  void btn.offsetWidth;
+  btn.classList.add('ringing');
+  if (badge) badge.classList.add('popping');
+  clearTimeout(ringNoticeBell._t);
+  ringNoticeBell._t = setTimeout(() => {
+    btn.classList.remove('ringing');
+    if (badge) badge.classList.remove('popping');
+  }, 1100);
+}
 /** 拉取临期提醒并渲染成可点击的滚动条；开关关闭时只留铃铛数字 */
 export async function refreshTicker() {
   const box = qs('#noticeTicker');
@@ -191,11 +206,18 @@ export async function refreshTicker() {
   }
   const items = (data.items || []).slice(0, 30);
   state.notices = data.items || [];
+  const total = Number(data.total || 0);
   if (badge) {
-    badge.textContent = (data.total || 0) > 99 ? '99+' : String(data.total || 0);
-    badge.classList.toggle('hidden', !(data.total > 0));
+    badge.textContent = total > 99 ? '99+' : String(total);
+    badge.classList.toggle('hidden', !(total > 0));
     badge.classList.toggle('overdue', (data.overdue || 0) > 0);
   }
+  // 新提醒到来（数量首次出现或比上次多）时摇铃、角标弹一下；数量不变不重复打扰
+  const noticeBtn = qs('#noticeBtn');
+  if (noticeBtn && total > 0 && (lastNoticeTotal === null || total > lastNoticeTotal)) {
+    ringNoticeBell(noticeBtn, badge);
+  }
+  lastNoticeTotal = total;
   if (!items.length || (state.notify || {}).ticker === false) {
     box.classList.add('hidden');
     track.innerHTML = '';

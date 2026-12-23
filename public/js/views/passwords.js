@@ -147,9 +147,14 @@ function renderDetail(p) {
             </div>
             <div class="pw-acc-row">
               <span class="pw-acc-label">密码</span>
-              <span class="pw-acc-val pw-acc-pw" data-pw="${esc(a.password || '')}">••••••</span>
+              <span class="pw-acc-val pw-acc-pw" data-pw="${esc(a.password || '')}">
+                <span class="pw-pw-dots">••••••</span><span class="pw-pw-plain">${esc(a.password || '')}</span>
+              </span>
               <span class="pw-acc-btns">
-                <button class="btn btn-xs" data-toggle-pw>显示</button>
+                <button class="btn btn-xs pw-eye-btn" data-toggle-pw title="显示密码" aria-label="显示密码" aria-pressed="false">
+                  <span class="pw-eye-ic">${icon('eye', { size: 15, stroke: 1.8 })}<i class="pw-eye-slash" aria-hidden="true"></i></span>
+                  <span class="pw-eye-txt">显示</span>
+                </button>
                 <button class="btn btn-xs" data-copy="${esc(a.password || '')}">复制</button>
               </span>
             </div>
@@ -183,10 +188,19 @@ function bind() {
     try { await navigator.clipboard.writeText(txt); toast('已复制'); }
     catch { toast('复制失败，请手动选择'); }
   }));
+  // DawnUI · Eye Reveal 思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）
   v.querySelectorAll('[data-toggle-pw]').forEach((b) => b.addEventListener('click', () => {
     const val = b.closest('.pw-acc-row').querySelector('.pw-acc-pw');
-    if (val.textContent === '••••••') { val.textContent = val.dataset.pw; b.textContent = '隐藏'; }
-    else { val.textContent = '••••••'; b.textContent = '显示'; }
+    const show = !val.classList.contains('shown');
+    val.classList.toggle('shown', show);
+    b.classList.toggle('is-shown', show);
+    b.setAttribute('aria-pressed', show ? 'true' : 'false');
+    b.title = show ? '隐藏密码' : '显示密码';
+    b.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+    const txt = b.querySelector('.pw-eye-txt');
+    if (txt) txt.textContent = show ? '隐藏' : '显示';
+    const ic = b.querySelector('.pw-eye-ic');
+    if (ic) { ic.classList.remove('blink'); void ic.offsetWidth; ic.classList.add('blink'); }
   }));
 }
 

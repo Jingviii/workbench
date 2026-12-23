@@ -1597,3 +1597,74 @@ html[data-mode="dark"] .theme-swatch.sw-paper::after {
   border-color: rgba(255, 255, 255, 0.16);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
+
+/* ===== DawnUI 接入（个人非商用；Required Notice: Copyright 2026 清晨方白晓，见 LICENSE-DawnUI.md） ===== */
+
+/* 01 · Bell Toggle：新提醒到来时摇铃 + 角标弹一下 */
+#noticeBtn.ringing [data-ic] { transform-origin: 50% 8%; animation: noticeBellRing .95s cubic-bezier(.36, .07, .19, .97) both; }
+#noticeBtn.ringing #noticeCount { animation: noticeBadgePop .95s ease both; }
+@keyframes noticeBellRing {
+  0%, 8% { transform: rotate(0); }
+  14% { transform: rotate(21deg); }
+  22% { transform: rotate(-17deg); }
+  30% { transform: rotate(12deg); }
+  38% { transform: rotate(-8deg); }
+  46% { transform: rotate(4deg); }
+  54%, 100% { transform: rotate(0); }
+}
+@keyframes noticeBadgePop {
+  0%, 6% { transform: scale(1); }
+  12% { transform: scale(1.28); }
+  20% { transform: scale(.92); }
+  28%, 100% { transform: scale(1); }
+}
+
+/* 02 · Eye Reveal：密码显隐，眼睛眨动 + 斜线收回 */
+.pw-acc-pw { display: inline-grid; align-items: center; min-width: 72px; letter-spacing: 0; }
+.pw-pw-dots, .pw-pw-plain { grid-area: 1 / 1; transition: opacity .28s ease, filter .28s ease, transform .28s ease; }
+.pw-pw-dots { letter-spacing: 2px; }
+.pw-pw-plain { opacity: 0; filter: blur(4px); transform: translateY(4px); letter-spacing: .4px; }
+.pw-acc-pw.shown .pw-pw-dots { opacity: 0; filter: blur(4px); transform: translateY(-4px); }
+.pw-acc-pw.shown .pw-pw-plain { opacity: 1; filter: none; transform: none; }
+.pw-eye-btn { display: inline-flex; align-items: center; gap: 4px; }
+.pw-eye-ic { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; }
+.pw-eye-ic svg { display: block; }
+.pw-eye-slash {
+  position: absolute; left: 50%; top: 50%; width: 18px; height: 1.7px; border-radius: 2px;
+  background: currentColor; pointer-events: none;
+  transform: translate(-50%, -50%) rotate(-45deg) scaleX(1); transform-origin: center;
+  transition: transform .32s cubic-bezier(.4, 0, .2, 1), opacity .25s ease;
+}
+.pw-eye-btn.is-shown .pw-eye-slash { transform: translate(-50%, -50%) rotate(-45deg) scaleX(0); opacity: 0; }
+.pw-eye-ic.blink svg { animation: pwEyeBlink .34s ease; }
+@keyframes pwEyeBlink { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.12); } }
+
+/* 05 · Drop Zone：项目附件拖放上传 */
+.att-drop {
+  display: flex; align-items: center; gap: 12px; padding: 13px 16px; margin: 0 0 14px;
+  border: 1.5px dashed var(--border-strong); border-radius: 14px; background: var(--secondary);
+  color: var(--text-2); cursor: pointer; outline: none;
+  transition: border-color .2s ease, background .2s ease, box-shadow .2s ease;
+}
+.att-drop:hover, .att-drop:focus-visible { border-color: var(--primary); background: var(--primary-soft); }
+.att-drop.is-over { border-color: var(--primary); background: var(--primary-soft); box-shadow: 0 0 0 4px var(--primary-light); }
+.att-drop.is-over .att-drop-ic { animation: attDropFloat .8s ease-in-out infinite; }
+.att-drop.is-done { border-style: solid; border-color: var(--green); background: var(--green-bg); color: var(--green); }
+.att-drop.is-done .att-drop-ic { color: var(--green); border-color: var(--green); }
+.att-drop-ic {
+  width: 40px; height: 40px; border-radius: 12px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--card); border: 1px solid var(--border); color: var(--primary);
+  box-shadow: var(--shadow-1); transition: color .2s ease, border-color .2s ease;
+}
+.att-drop-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.att-drop-main b { font-size: 14.5px; font-weight: 650; color: var(--text); }
+.att-drop-main span { font-size: 13px; color: var(--text-3); }
+.att-drop.is-over .att-drop-main b { color: var(--primary-dark); }
+@keyframes attDropFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  #noticeBtn.ringing [data-ic], #noticeBtn.ringing #noticeCount,
+  .pw-eye-ic.blink svg, .att-drop.is-over .att-drop-ic { animation: none; }
+  .pw-pw-dots, .pw-pw-plain, .pw-eye-slash, .att-drop { transition: none; }
+}

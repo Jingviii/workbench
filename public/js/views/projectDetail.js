@@ -5,6 +5,7 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc, dash } from '../util/dom.js';
+import { icon } from '../icons.js';
 import { fmt, fmtY } from '../util/money.js';
 import { md, today } from '../util/date.js';
 import { openModal, confirmDialog, closeAllModals } from '../components/modal.js';
@@ -1112,18 +1113,43 @@ function renderAttachments(el, p, d) {
         <button class="btn btn-sm" data-upload>上传任意文件</button>
       </span>
     </div>
+    <div class="att-drop" data-dropzone tabindex="0" role="button" aria-label="拖放或点击上传附件">
+      <span class="att-drop-ic">${icon('upload', { size: 21 })}</span>
+      <span class="att-drop-main"><b>把文件拖到这里</b><span>或点击选择文件，不限格式</span></span>
+    </div>
     <div class="table-wrap"><table class="table"><thead><tr><th>文件</th><th>分类</th><th>大小</th><th></th></tr></thead>
     <tbody>${atts || '<tr><td colspan="4"><div class="empty">暂无附件（不限格式，分类可点标签直接改）</div></td></tr>'}</tbody></table></div>
   </div>`;
   const attInput = el.querySelector('#attInput');
-  el.querySelector('[data-upload]').addEventListener('click', () => attInput.click());
-  attInput.addEventListener('change', async () => {
-    for (const file of attInput.files) {
+  const drop = el.querySelector('[data-dropzone]');
+  const uploadFiles = async (files) => {
+    if (!files || !files.length) return;
+    for (const file of files) {
       const fd = new FormData(); fd.append('file', file);
       await api(`/api/projects/${p.id}/attachments`, { method: 'POST', formData: fd }).catch((e) => err(e.message));
     }
     toast('上传完成'); reload(p.id);
-  });
+  };
+  el.querySelector('[data-upload]').addEventListener('click', () => attInput.click());
+  attInput.addEventListener('change', () => uploadFiles(attInput.files));
+  // DawnUI · Drop Zone 思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）
+  if (drop) {
+    drop.addEventListener('click', () => attInput.click());
+    drop.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); attInput.click(); }
+    });
+    let dragDepth = 0;
+    const setOver = (on) => drop.classList.toggle('is-over', on);
+    drop.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth += 1; setOver(true); });
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; setOver(true); });
+    drop.addEventListener('dragleave', (e) => { e.preventDefault(); dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) setOver(false); });
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault(); dragDepth = 0; setOver(false);
+      drop.classList.add('is-done');
+      setTimeout(() => drop.classList.remove('is-done'), 620);
+      uploadFiles(e.dataTransfer ? e.dataTransfer.files : null);
+    });
+  }
   el.querySelectorAll('[data-attdel]').forEach((b) => b.addEventListener('click', async () => {
     if (!await confirmDialog({ title: '确认删除？', message: '将删除该附件，删除后不可恢复。', okText: '删除' })) return;
     await api(`/api/attachments/${b.dataset.attdel}`, { method: 'DELETE' });
