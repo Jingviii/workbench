@@ -1540,34 +1540,34 @@ html[data-theme] .detail-tabs.fam-subtabs {
 .brand-text { transform: translateY(0.5px); }
 .sch-view .defer-all svg { transform: translateY(0.5px); }
 
-html[data-theme="apple"] .btn-primary { box-shadow: 0 6px 16px rgba(26, 109, 208, 0.28); }
-html[data-theme="apple"] .btn-primary:active { box-shadow: 0 2px 6px rgba(26, 109, 208, 0.25), inset 0 2px 4px rgba(8, 50, 110, 0.25); }
-html[data-theme="apple"] .btn:not(.btn-primary):not(.btn-ghost) { box-shadow: 0 2px 6px rgba(18, 50, 95, 0.06); }
-html[data-theme="apple"] .brand-mark { box-shadow: 0 6px 14px rgba(26, 109, 208, 0.28); }
-html[data-theme="apple"] .page-ic,
-html[data-theme="apple"] .wk-ic,
-html[data-theme="apple"] .lif-page-ic,
-html[data-theme="apple"] .kb-head-ic { box-shadow: 0 8px 18px rgba(22, 96, 190, 0.28); }
-html[data-theme="apple"] .nav-item.active { box-shadow: 0 6px 16px rgba(26, 109, 208, 0.26); }
-html[data-theme="apple"] .wk-tab.on,
-html[data-theme="apple"] .kb-chip.on,
-html[data-theme="apple"] .lif-yr-tab.on,
-html[data-theme="apple"] .settings-tabs a.active { box-shadow: 0 4px 10px rgba(26, 109, 208, 0.24); }
+html[data-theme="skeuo"] .btn-primary { box-shadow: 0 6px 16px rgba(26, 109, 208, 0.28); }
+html[data-theme="skeuo"] .btn-primary:active { box-shadow: 0 2px 6px rgba(26, 109, 208, 0.25), inset 0 2px 4px rgba(8, 50, 110, 0.25); }
+html[data-theme="skeuo"] .btn:not(.btn-primary):not(.btn-ghost) { box-shadow: 0 2px 6px rgba(18, 50, 95, 0.06); }
+html[data-theme="skeuo"] .brand-mark { box-shadow: 0 6px 14px rgba(26, 109, 208, 0.28); }
+html[data-theme="skeuo"] .page-ic,
+html[data-theme="skeuo"] .wk-ic,
+html[data-theme="skeuo"] .lif-page-ic,
+html[data-theme="skeuo"] .kb-head-ic { box-shadow: 0 8px 18px rgba(22, 96, 190, 0.28); }
+html[data-theme="skeuo"] .nav-item.active { box-shadow: 0 6px 16px rgba(26, 109, 208, 0.26); }
+html[data-theme="skeuo"] .wk-tab.on,
+html[data-theme="skeuo"] .kb-chip.on,
+html[data-theme="skeuo"] .lif-yr-tab.on,
+html[data-theme="skeuo"] .settings-tabs a.active { box-shadow: 0 4px 10px rgba(26, 109, 208, 0.24); }
 
 /* Aqua 渐变元素：背景默认只铺到 padding-box，边框那一圈会露出半透明描边，
    底部看起来像多出一条浅色线、像超出边框；让渐变铺到 border-box，边框与渐变一体。 */
-html[data-theme="apple"] .btn-primary,
-html[data-theme="apple"] .btn:not(.btn-primary):not(.btn-ghost),
-html[data-theme="apple"] .brand-mark,
-html[data-theme="apple"] .page-ic,
-html[data-theme="apple"] .wk-ic,
-html[data-theme="apple"] .lif-page-ic,
-html[data-theme="apple"] .kb-head-ic,
-html[data-theme="apple"] .nav-item.active,
-html[data-theme="apple"] .wk-tab.on,
-html[data-theme="apple"] .kb-chip.on,
-html[data-theme="apple"] .lif-yr-tab.on,
-html[data-theme="apple"] .settings-tabs a.active { background-origin: border-box; }
+html[data-theme="skeuo"] .btn-primary,
+html[data-theme="skeuo"] .btn:not(.btn-primary):not(.btn-ghost),
+html[data-theme="skeuo"] .brand-mark,
+html[data-theme="skeuo"] .page-ic,
+html[data-theme="skeuo"] .wk-ic,
+html[data-theme="skeuo"] .lif-page-ic,
+html[data-theme="skeuo"] .kb-head-ic,
+html[data-theme="skeuo"] .nav-item.active,
+html[data-theme="skeuo"] .wk-tab.on,
+html[data-theme="skeuo"] .kb-chip.on,
+html[data-theme="skeuo"] .lif-yr-tab.on,
+html[data-theme="skeuo"] .settings-tabs a.active { background-origin: border-box; }
 
 /* 设置 · 晨雾微光主题示例图标：从橙绿渐变改为「晨雾底 + 珊瑚晨光 + 毛玻璃卡片」 */
 .theme-swatch.sw-paper {
@@ -1596,6 +1596,57 @@ html[data-mode="dark"] .theme-swatch.sw-paper::after {
   background: rgba(255, 255, 255, 0.10);
   border-color: rgba(255, 255, 255, 0.16);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+/* 设置 · Aqua 蓝白主题示例图标：蓝白渐变画布 + 蓝色玻璃胶囊 */
+.theme-swatch.sw-apple {
+  position: relative; overflow: hidden;
+  background:
+    radial-gradient(circle at 24% 22%, rgba(122, 179, 255, 0.75) 0%, rgba(122, 179, 255, 0) 52%),
+    radial-gradient(circle at 82% 88%, rgba(47, 111, 237, 0.38) 0%, rgba(47, 111, 237, 0) 58%),
+    linear-gradient(145deg, #ffffff 0%, #e8f3ff 52%, #cfe4ff 100%);
+  box-shadow: 0 1px 3px rgba(17, 42, 81, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.8);
+}
+.theme-swatch.sw-apple::after {
+  content: ''; position: absolute; right: 6px; bottom: 6px; width: 22px; height: 15px;
+  border-radius: 7px; background: linear-gradient(145deg, #4b8df7, #2463e6);
+  border: 1px solid rgba(255, 255, 255, 0.76);
+  box-shadow: 0 3px 8px rgba(36, 99, 230, 0.32);
+}
+html[data-mode="dark"] .theme-swatch.sw-apple {
+  background:
+    radial-gradient(circle at 24% 22%, rgba(122, 179, 255, 0.55) 0%, rgba(122, 179, 255, 0) 52%),
+    radial-gradient(circle at 82% 88%, rgba(62, 132, 245, 0.36) 0%, rgba(62, 132, 245, 0) 58%),
+    linear-gradient(145deg, #173154 0%, #0a1a32 100%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(168, 209, 255, 0.14);
+}
+html[data-mode="dark"] .theme-swatch.sw-apple::after {
+  background: linear-gradient(145deg, #8cbcff, #3d7cf0);
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.42);
+}
+
+/* 设置 · 拟物水晶主题示例图标：水滴高光 + 蓝塑料渐变 */
+.theme-swatch.sw-skeuo {
+  position: relative; overflow: hidden;
+  background:
+    radial-gradient(circle at 28% 22%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0) 34%),
+    linear-gradient(155deg, #63c1ff 0%, #2a9be8 38%, #1a6dd0 70%, #0e4fae 100%);
+  box-shadow: 0 2px 5px rgba(14, 79, 174, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.66), inset 0 -2px 4px rgba(6, 42, 104, 0.28);
+}
+.theme-swatch.sw-skeuo::after {
+  content: ''; position: absolute; left: 9px; top: 8px; width: 12px; height: 6px;
+  border-radius: 50%; background: rgba(255, 255, 255, 0.55); filter: blur(0.4px);
+  transform: rotate(-24deg);
+}
+html[data-mode="dark"] .theme-swatch.sw-skeuo {
+  background:
+    radial-gradient(circle at 28% 22%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 34%),
+    linear-gradient(155deg, #3992e6 0%, #1a67c4 42%, #0d3f8f 72%, #08275c 100%);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.36), inset 0 -2px 4px rgba(0, 0, 0, 0.34);
+}
+html[data-theme="apple"] .snooze-thumb {
+  box-shadow: 0 5px 14px rgba(47, 111, 237, .32), inset 0 1px 0 rgba(255, 255, 255, .38);
 }
 
 /* ===== DawnUI 接入（个人非商用；Required Notice: Copyright 2026 清晨方白晓，见 LICENSE-DawnUI.md） ===== */
@@ -1759,7 +1810,7 @@ html[data-theme] .top-clock .tc-solar { font-size: 13.5px; font-weight: 550; }
   background: var(--primary); color: #fff; box-shadow: 0 5px 14px rgba(232, 93, 61, .32), inset 0 1px 0 rgba(255, 255, 255, .35);
   cursor: grab; touch-action: none; z-index: 2; transition: left .18s cubic-bezier(.34, 1.56, .64, 1), transform .15s ease;
 }
-html[data-theme="apple"] .snooze-thumb { box-shadow: 0 5px 14px rgba(26, 109, 208, .34), inset 0 1px 0 rgba(255, 255, 255, .4); }
+html[data-theme="skeuo"] .snooze-thumb { box-shadow: 0 5px 14px rgba(26, 109, 208, .34), inset 0 1px 0 rgba(255, 255, 255, .4); }
 .snooze-thumb.dragging { transition: none; cursor: grabbing; transform: scale(1.08); }
 .snooze-tick {
   position: absolute; top: 42px; transform: translateX(-50%);

@@ -20,11 +20,12 @@
   // ============ 启动前预加载主题 + 明暗模式（避免 FOUC 白屏闪烁） ============
   (function() {
     const THEME_COLORS = {
-      apple: { light: '#1A6DD0', dark: '#0E4FAE' },   // Aqua 拟物
+      apple: { light: '#2F6FED', dark: '#7AB3FF' },   // Aqua 蓝白
+      skeuo: { light: '#1A6DD0', dark: '#0E4FAE' },   // 拟物水晶
       paper: { light: '#E85D3D', dark: '#FF7A59' },   // 晨雾微光（默认）
     };
     // 有效主题白名单（旧主题自动回退到 paper）
-    const VALID_THEMES = ['paper', 'apple'];
+    const VALID_THEMES = ['paper', 'apple', 'skeuo'];
     function sanitizeTheme(t) {
       if (!t || t === 'default') return 'paper';
       return VALID_THEMES.indexOf(t) >= 0 ? t : 'paper';

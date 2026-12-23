@@ -264,7 +264,7 @@ const routes = async (app) => {
   });
 
   // 主题 + 明暗模式（跨设备同步，存 config.json）
-  const VALID_THEMES = ['paper', 'apple'];
+  const VALID_THEMES = ['paper', 'apple', 'skeuo'];
   const normTheme = (t) => (VALID_THEMES.includes(String(t || '')) ? String(t) : 'paper');
   app.get('/api/settings/theme', async () => {
     const c = config.load();

@@ -1,0 +1,769 @@
+/* ==========================================================
+   主题：拟物水晶 · Retro Mac OS X Tiger · 重设计
+   设计语言：Mac OS X 10.4 Tiger Aqua（2005 水滴塑料 UI）
+   核心特征：
+     · 糖果按钮（Aqua Candy Button）：垂直渐变 + 顶部高光 + 底部暗影
+     · 金属拉丝底（Brushed Metal）：横向线性渐变模拟拉丝纹理
+     · 蓝白条纹（Pinstripe）：浅蓝白横条背景（经典 Mac 对话框）
+     · 圆角偏大（Aqua 标志性胶囊形）
+     · 主色用 Apple Blue 渐变（不是扁平蓝，是立体水滴蓝）
+     · 选中态用 Apple Blue 渐变 + 白字
+   ========================================================== */
+
+/* ---------- Light Mode · 拟物水晶 ---------- */
+html[data-theme="skeuo"] {
+  /* Primary — Apple Blue 渐变（Aqua 标志性水滴蓝） */
+  --primary:        #2A9BE8;            /* Aqua Blue 中调 */
+  --primary-dark:   #1A6DD0;
+  --primary-600:    #1A6DD0;
+  --primary-light:  rgba(42, 155, 232, 0.18);
+  --primary-soft:   rgba(42, 155, 232, 0.10);
+
+  /* Surface（金属拉丝 + 蓝白条纹） */
+  --bg:             #E6EBF2;       /* 金属拉丝底 */
+  --surface-sunken: #D6DDE8;
+  --card:           #FFFFFF;       /* 纯白卡片（Aqua 对话框白） */
+  --card-hover:     #F5F8FC;
+  --card-foreground: var(--text);
+
+  /* 控件交互底 */
+  --secondary:        #DDE3ED;
+  --secondary-hover:  #CDD5E2;
+  --secondary-foreground: var(--text-2);
+
+  /* 分隔线（深蓝灰，Aqua Hairline） */
+  --border-hair:    #C5CDD8;
+  --border:         #1F2937;       /* Aqua 深灰黑边框 */
+  --border-strong:  #1F2937;
+
+  /* 文本（Apple 灰阶） */
+  --text:           #1F2937;
+  --text-2:         #4B5563;
+  --text-3:         #6B7280;
+  --text-4:         #9CA3AF;
+
+  /* 语义色（Apple System Colors 暖调化） */
+  --red:      #D63384;       /* 用粉红替代正红，更 Aqua */
+  --red-bg:   #FCE7F3;
+  --orange:   #E8590C;
+  --orange-bg:#FFE8CC;
+  --green:    #2F9E44;
+  --green-bg: #EBFBEE;
+  --purple:   #7048E8;
+  --gray:     #6B7280;
+
+  /* 形态（Aqua 标志性胶囊大圆角） */
+  --radius-xs: 6px;
+  --radius:    10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-full: 999px;
+  --border-w: 2px;
+
+  /* 阴影（Aqua 软调硬投影，略带蓝灰） */
+  --shadow-1:   2px 2px 0 #1F2937;
+  --shadow:     4px 4px 0 #1F2937;
+  --shadow-2:   6px 6px 0 #1F2937;
+  --shadow-3:   8px 8px 0 #1F2937;
+  --shadow-inset: inset 2px 2px 0 rgba(31,41,55,.12);
+  --shadow-press: inset 3px 3px 0 rgba(31,41,55,.20);
+
+  /* 字体（Lucida Grande 风 → 回退系统无衬线） */
+  --font:         "Lucida Grande", "Lucida Sans Unicode", "PingFang SC",
+                  "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif:   "Lucida Grande", "PingFang SC", sans-serif;
+  --font-mono:    "Menlo", "Monaco", Consolas, monospace;
+  --font-display: "Lucida Grande", "PingFang SC", sans-serif;
+}
+
+/* 覆盖网格背景 → 蓝白条纹（经典 Aqua 对话框底） */
+html[data-theme="skeuo"] body {
+  background-color: var(--bg);
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255,255,255,.5) 0px,
+      rgba(255,255,255,.5) 22px,
+      rgba(214,221,232,.5) 22px,
+      rgba(214,221,232,.5) 44px
+    );
+}
+
+/* 品牌 Logo Mark → Aqua 水滴蓝渐变（用 background-image，避免覆盖自定义图片的 background-size） */
+html[data-theme="skeuo"] .brand-mark {
+  background-image: linear-gradient(180deg, #4DB1F5 0%, #1A6DD0 100%);
+  background-color: #1A6DD0;
+  border-color: var(--border);
+}
+
+/* 主按钮 → Aqua 糖果按钮（垂直渐变 + 顶部高光） */
+html[data-theme="skeuo"] .btn-primary {
+  background: linear-gradient(180deg, #5BB8F7 0%, #1A6DD0 50%, #0E4FAE 100%);
+  border-color: var(--border);
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(0,0,0,.25);
+  box-shadow: var(--shadow-1),
+              inset 0 1px 0 rgba(255,255,255,.4);   /* 顶部高光 */
+}
+html[data-theme="skeuo"] .btn-primary:hover {
+  background: linear-gradient(180deg, #6FC2F9 0%, #2A7BDF 50%, #1A5FBE 100%);
+}
+html[data-theme="skeuo"] .btn-primary:active {
+  background: linear-gradient(180deg, #1A6DD0 0%, #0E4FAE 100%);
+  transform: translate(2px, 2px);
+  box-shadow: var(--shadow-press),
+              inset 0 1px 2px rgba(0,0,0,.3);
+}
+
+/* 普通按钮 → Aqua 浅灰糖果 */
+html[data-theme="skeuo"] .btn:not(.btn-primary):not(.btn-ghost) {
+  background: linear-gradient(180deg, #FFFFFF 0%, #E6EBF2 50%, #D6DDE8 100%);
+  text-shadow: 0 1px 0 rgba(255,255,255,.6);
+  box-shadow: var(--shadow-1),
+              inset 0 1px 0 rgba(255,255,255,.8);
+}
+html[data-theme="skeuo"] .btn:not(.btn-primary):not(.btn-ghost):hover {
+  background: linear-gradient(180deg, #FFFFFF 0%, #EEF2F7 50%, #DEE5EE 100%);
+}
+
+/* 导航选中态 → Aqua 蓝渐变胶囊 */
+html[data-theme="skeuo"] .nav-item.active {
+  background: linear-gradient(180deg, #5BB8F7 0%, #1A6DD0 100%);
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(0,0,0,.25);
+  border-color: var(--border);
+  box-shadow: var(--shadow-1),
+              inset 0 1px 0 rgba(255,255,255,.35);
+}
+
+/* 卡片 → 略带高光的纯白 */
+html[data-theme="skeuo"] .card {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FCFDFE 100%);
+}
+
+/* 输入框 → Aqua 内嵌凹陷感 */
+html[data-theme="skeuo"] .input {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F5F8FC 100%);
+  box-shadow: var(--shadow-inset),
+              inset 0 1px 2px rgba(31,41,55,.08);
+}
+
+/* ==========================================================
+   DARK MODE · 拟物水晶暗模式（Mac OS X Graphite）
+   ========================================================== */
+html[data-theme="skeuo"][data-mode="dark"] {
+  --primary:        #5BB8F7;
+  --primary-dark:   #2A9BE8;
+  --primary-light:  rgba(91, 184, 247, 0.18);
+  --primary-soft:   rgba(91, 184, 247, 0.10);
+
+  --bg:             #1C1F26;            /* Graphite 深灰底 */
+  --surface-sunken: #15171D;
+  --card:           #2A2D36;
+  --card-hover:     #323642;
+
+  --secondary:      #323642;
+  --secondary-hover:#3D4250;
+
+  --border-hair:    #3D4250;
+  --border:         #E6EBF2;
+  --border-strong:  #E6EBF2;
+
+  --text:           #E6EBF2;
+  --text-2:         #B4BCC9;
+  --text-3:         #8B94A4;
+  --text-4:         #5A6273;
+
+  --red:      #F06595;   --red-bg:   rgba(240,101,149,.18);
+  --orange:   #FF922B;   --orange-bg:rgba(255,146,43,.18);
+  --green:    #51CF66;   --green-bg: rgba(81,207,102,.18);
+  --purple:   #9775FA;
+
+  /* 暗模式阴影：纯黑偏移 */
+  --shadow-1:   2px 2px 0 #000;
+  --shadow:     4px 4px 0 #000;
+  --shadow-2:   6px 6px 0 #000;
+  --shadow-3:   8px 8px 0 #000;
+  --shadow-inset: inset 2px 2px 0 rgba(0,0,0,.30);
+  --shadow-press: inset 3px 3px 0 rgba(0,0,0,.40);
+}
+
+html[data-theme="skeuo"][data-mode="dark"] body {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(42,45,54,.5) 0px,
+      rgba(42,45,54,.5) 22px,
+      rgba(28,31,38,.5) 22px,
+      rgba(28,31,38,.5) 44px
+    );
+}
+
+/* 暗模式主按钮 → Aqua 深色糖果 */
+html[data-theme="skeuo"][data-mode="dark"] .btn-primary {
+  background: linear-gradient(180deg, #5BB8F7 0%, #1A6DD0 50%, #0E4FAE 100%);
+  color: #fff;
+}
+html[data-theme="skeuo"][data-mode="dark"] .btn:not(.btn-primary):not(.btn-ghost) {
+  background: linear-gradient(180deg, #3A3F4D 0%, #2A2D36 100%);
+  color: var(--text);
+  text-shadow: 0 1px 1px rgba(0,0,0,.3);
+}
+
+html[data-theme="skeuo"][data-mode="dark"] .nav-item.active {
+  color: #1C1F26;
+}
+html[data-theme="skeuo"][data-mode="dark"] .card {
+  background: linear-gradient(180deg, #2A2D36 0%, #262932 100%);
+}
+
+/* ==========================================================
+   v6 拟物水晶 · 现代化重刷
+   保留 Apple Blue 水滴/玻璃身份，去掉 2px 黑边 + 4px 硬投影 +
+   蓝白条纹的老式 Aqua；换成浅蓝极光画布、玻璃卡片、软阴影。
+   ========================================================== */
+html[data-theme="skeuo"] {
+  --bg-2: var(--secondary);
+  --border-soft: var(--border-hair);
+  --ink: var(--text); --ink-2: var(--text-2); --ink-3: var(--text-3);
+  --card-2: var(--secondary); --gray-bg: var(--secondary); --hair: var(--border-hair);
+  --blue: var(--primary); --sans: var(--font); --serif: var(--font-serif);
+  --radius-sm: 10px; --radius-md: 14px;
+  --primary:        #1E7ADF;
+  --primary-dark:   #1466C8;
+  --primary-600:    #0F55AE;
+  --primary-light:  rgba(30, 122, 223, 0.14);
+  --primary-soft:   rgba(30, 122, 223, 0.08);
+
+  --bg:             #E9F1FB;
+  --surface-sunken: #DCE8F7;
+  --card:           rgba(255, 255, 255, 0.78);
+  --card-hover:     rgba(255, 255, 255, 0.92);
+  --secondary:      rgba(219, 233, 249, 0.78);
+  --secondary-hover:rgba(203, 222, 245, 0.9);
+
+  --border-hair:    rgba(28, 74, 130, 0.10);
+  --border:         rgba(28, 74, 130, 0.18);
+  --border-strong:  rgba(28, 74, 130, 0.30);
+
+  --text:           #12233A;
+  --text-2:         #3E5470;
+  --text-3:         #64788F;
+  --text-4:         #8EA0B8;
+
+  --red:      #D6336C;   --red-bg:   #FCE7F0;
+  --orange:   #E8590C;   --orange-bg:#FFE8CC;
+  --green:    #2F8F4E;   --green-bg: #E3F5E9;
+  --purple:   #6A4FE0;
+  --gray:     #64788F;
+
+  --radius-xs: 8px;
+  --radius:    12px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --border-w:  1px;
+
+  --shadow-1:   0 1px 2px rgba(18, 50, 95, 0.06);
+  --shadow:     0 2px 4px rgba(18, 50, 95, 0.05), 0 10px 26px rgba(18, 50, 95, 0.10);
+  --shadow-2:   0 4px 8px rgba(18, 50, 95, 0.06), 0 16px 36px rgba(18, 50, 95, 0.12);
+  --shadow-3:   0 10px 24px rgba(18, 50, 95, 0.12), 0 30px 60px rgba(18, 50, 95, 0.16);
+  --shadow-inset: inset 0 1px 2px rgba(15, 45, 90, 0.08);
+  --shadow-press: inset 0 2px 5px rgba(15, 45, 90, 0.16);
+
+  --font: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei",
+          -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Inter", "Noto Sans SC", "PingFang SC", sans-serif;
+  --font-display: "Inter", "Noto Sans SC", "PingFang SC", sans-serif;
+}
+
+html[data-theme="skeuo"] body {
+  background-color: #EAF2FC;
+  background-image:
+    radial-gradient(900px 480px at 8% -5%, rgba(96, 177, 255, 0.40) 0%, rgba(96, 177, 255, 0) 60%),
+    radial-gradient(760px 420px at 96% 4%, rgba(138, 224, 255, 0.34) 0%, rgba(138, 224, 255, 0) 62%),
+    radial-gradient(820px 520px at 50% 105%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(160deg, #EDF4FD 0%, #E6EFFA 55%, #DFEAF8 100%);
+  background-attachment: fixed;
+}
+
+html[data-theme="skeuo"] .sidebar,
+html[data-theme="skeuo"] .topbar {
+  background: rgba(255, 255, 255, 0.55);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  border-color: rgba(28, 74, 130, 0.10);
+}
+html[data-theme="skeuo"] .card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.68));
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+}
+html[data-theme="skeuo"] .brand-mark {
+  background-image: linear-gradient(180deg, #79CEFF 0%, #2B8BE8 55%, #1466C8 100%);
+  background-color: #1466C8;
+  border-color: rgba(12, 82, 160, 0.45);
+  box-shadow: 0 6px 14px rgba(26, 109, 208, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+html[data-theme="skeuo"] .btn-primary {
+  background: linear-gradient(180deg, #6EC5FF 0%, #2C8BE8 48%, #1466C8 100%);
+  border-color: rgba(12, 82, 160, 0.55);
+  color: #fff;
+  text-shadow: none;
+  border-radius: var(--radius-full);
+  box-shadow: 0 6px 16px rgba(26, 109, 208, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+html[data-theme="skeuo"] .btn-primary:hover {
+  background: linear-gradient(180deg, #80CEFF 0%, #3B97EC 48%, #1A72D4 100%);
+}
+html[data-theme="skeuo"] .btn-primary:active {
+  background: linear-gradient(180deg, #1B74D4 0%, #105AB8 100%);
+  transform: translateY(1px) scale(0.985);
+  box-shadow: 0 2px 6px rgba(26, 109, 208, 0.25), inset 0 2px 4px rgba(8, 50, 110, 0.25);
+}
+html[data-theme="skeuo"] .btn:not(.btn-primary):not(.btn-ghost) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(232, 242, 252, 0.9));
+  border-color: rgba(28, 74, 130, 0.18);
+  text-shadow: none;
+  box-shadow: 0 2px 6px rgba(18, 50, 95, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+html[data-theme="skeuo"] .btn:not(.btn-primary):not(.btn-ghost):hover {
+  background: linear-gradient(180deg, #FFFFFF, #EDF5FE);
+}
+html[data-theme="skeuo"] .nav-item.active {
+  background: linear-gradient(180deg, #6EC5FF 0%, #2B8BE8 52%, #1466C8 100%);
+  color: #fff;
+  text-shadow: none;
+  border-color: transparent;
+  box-shadow: 0 6px 16px rgba(26, 109, 208, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+html[data-theme="skeuo"] .input,
+html[data-theme="skeuo"] .filter-sel,
+html[data-theme="skeuo"] .filter-btn {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(28, 74, 130, 0.18);
+  box-shadow: var(--shadow-inset);
+}
+html[data-theme="skeuo"] .modal {
+  background: rgba(255, 255, 255, 0.94);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  backdrop-filter: blur(22px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+}
+html[data-theme="skeuo"] .ds-pop { background: rgba(255, 255, 255, 0.97); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+
+/* 页头图标统一 → Aqua 蓝水滴玻璃 */
+html[data-theme="skeuo"] .page-ic,
+html[data-theme="skeuo"] .wk-ic,
+html[data-theme="skeuo"] .lif-page-ic,
+html[data-theme="skeuo"] .kb-head-ic {
+  width: 44px; height: 44px; border-radius: 15px;
+  background: linear-gradient(180deg, #79CEFF 0%, #2B8BE8 55%, #1466C8 100%);
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(22, 96, 190, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+/* 分段页签 / 分类胶囊：Aqua 蓝渐变选中态（与侧栏选中一致） */
+html[data-theme="skeuo"] .wk-tabs,
+html[data-theme="skeuo"] .kb-catbar,
+html[data-theme="skeuo"] .lif-yr-tabs { background: rgba(255, 255, 255, 0.5); }
+html[data-theme="skeuo"] .wk-tab.on,
+html[data-theme="skeuo"] .kb-chip.on,
+html[data-theme="skeuo"] .lif-yr-tab.on {
+  background: linear-gradient(180deg, #6EC5FF 0%, #2B8BE8 52%, #1466C8 100%);
+  color: #fff; box-shadow: 0 4px 10px rgba(26, 109, 208, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+html[data-theme="skeuo"] .wk-tab.on .lif-cnt,
+html[data-theme="skeuo"] .lif-yr-tab.on .lif-cnt { background: rgba(255, 255, 255, 0.25); color: #fff; }
+html[data-theme="skeuo"] .wk-tab:hover,
+html[data-theme="skeuo"] .kb-chip:hover,
+html[data-theme="skeuo"] .lif-yr-tab:hover { background: rgba(255, 255, 255, 0.72); color: var(--text); }
+html[data-theme="skeuo"] .wk-tab.on:hover,
+html[data-theme="skeuo"] .kb-chip.on:hover,
+html[data-theme="skeuo"] .lif-yr-tab.on:hover { color: #fff; }
+
+/* ---------- Aqua 暗色（Graphite Glass） ---------- */
+html[data-theme="skeuo"][data-mode="dark"] {
+  --bg:             #131923;
+  --surface-sunken: #0F141C;
+  --card:           rgba(32, 42, 58, 0.72);
+  --card-hover:     rgba(42, 54, 74, 0.86);
+  --secondary:      rgba(255, 255, 255, 0.07);
+  --secondary-hover:rgba(255, 255, 255, 0.12);
+  --border-hair:    rgba(160, 200, 255, 0.10);
+  --border:         rgba(160, 200, 255, 0.18);
+  --border-strong:  rgba(160, 200, 255, 0.32);
+  --text:           #ECF3FF;
+  --text-2:         #B9C7DA;
+  --text-3:         #8494AA;
+  --text-4:         #5A697E;
+  --primary:        #5BB8F7;
+  --primary-dark:   #3E9CE6;
+  --primary-600:    #2B82CC;
+  --primary-light:  rgba(91, 184, 247, 0.18);
+  --primary-soft:   rgba(91, 184, 247, 0.10);
+  --red:      #FF7A9E;   --red-bg:   rgba(255, 122, 158, .16);
+  --orange:   #FFA05C;   --orange-bg:rgba(255, 160, 92, .16);
+  --green:    #57D98A;   --green-bg: rgba(87, 217, 138, .16);
+  --purple:   #A78BFA;
+  --shadow-1:   0 1px 2px rgba(0, 0, 0, 0.30);
+  --shadow:     0 2px 4px rgba(0, 0, 0, 0.22), 0 12px 28px rgba(0, 0, 0, 0.38);
+  --shadow-2:   0 4px 8px rgba(0, 0, 0, 0.26), 0 18px 38px rgba(0, 0, 0, 0.44);
+  --shadow-3:   0 10px 26px rgba(0, 0, 0, 0.36), 0 32px 64px rgba(0, 0, 0, 0.5);
+  --shadow-inset: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+html[data-theme="skeuo"][data-mode="dark"] body {
+  background-color: #131923;
+  background-image:
+    radial-gradient(900px 500px at 6% -6%, rgba(46, 124, 214, 0.28) 0%, rgba(46, 124, 214, 0) 60%),
+    radial-gradient(720px 420px at 96% 2%, rgba(36, 146, 190, 0.22) 0%, rgba(36, 146, 190, 0) 62%),
+    linear-gradient(160deg, #131923 0%, #161D29 55%, #11161F 100%);
+}
+html[data-theme="skeuo"][data-mode="dark"] .card {
+  background: linear-gradient(180deg, rgba(38, 50, 68, 0.82), rgba(28, 38, 54, 0.72));
+  border-color: rgba(160, 200, 255, 0.12);
+}
+html[data-theme="skeuo"][data-mode="dark"] .btn:not(.btn-primary):not(.btn-ghost) {
+  background: linear-gradient(180deg, rgba(56, 72, 96, 0.9), rgba(38, 50, 68, 0.9));
+  border-color: rgba(160, 200, 255, 0.18);
+  color: var(--text);
+}
+html[data-theme="skeuo"][data-mode="dark"] .ds-pop { background: rgba(30, 40, 56, 0.97); }
+html[data-theme="skeuo"][data-mode="dark"] .modal { background: rgba(29, 38, 54, 0.95); border-color: rgba(160, 200, 255, 0.15); }
+html[data-theme="skeuo"][data-mode="dark"] .wk-tabs,
+html[data-theme="skeuo"][data-mode="dark"] .kb-catbar,
+html[data-theme="skeuo"][data-mode="dark"] .lif-yr-tabs { background: rgba(255, 255, 255, 0.07); }
+html[data-theme="skeuo"][data-mode="dark"] .nav-item.active { color: #fff; }
+
+/* v6 Aqua：首页问候与页面标题对齐 */
+html[data-theme="skeuo"] .hh-greet { font-size: 31px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.18; }
+html[data-theme="skeuo"] .hh-date { font-size: 13.5px; color: var(--text-3); letter-spacing: 0.02em; }
+html[data-theme="skeuo"] .hh-sub { font-size: 14px; color: var(--text-2); margin-top: 6px; }
+html[data-theme="skeuo"] .detail-tabs { background: rgba(255, 255, 255, 0.5); border: 0; border-radius: 999px; padding: 4px; display: inline-flex; gap: 3px; }
+html[data-theme="skeuo"] .detail-tab { border: 0; border-radius: 999px; padding: 7px 14px; color: var(--text-2); font-size: 14px; }
+html[data-theme="skeuo"] .detail-tab.active { background: linear-gradient(180deg, #6EC5FF 0%, #2B8BE8 52%, #1466C8 100%); color: #fff; box-shadow: 0 4px 10px rgba(26, 109, 208, 0.24); }
+
+/* ==========================================================
+   v6.1 与纸白主题统一框架几何：切主题不换尺寸
+   ========================================================== */
+html[data-theme="skeuo"] {
+  --sidebar-w: 236px;
+  --sidebar-pad: 10px;
+  --topbar-h: 68px;
+  --view-pad: 26px;
+  --card-pad: 22px;
+}
+html[data-theme="skeuo"] .topbar {
+  border-bottom: 0;
+  box-shadow: none;
+}
+html[data-theme="skeuo"] .brand { gap: 10px; font-weight: 600; }
+html[data-theme="skeuo"] .brand-mark { width: 36px; height: 36px; border-radius: 13px; }
+html[data-theme="skeuo"] .brand-text { font-size: 16.5px; font-weight: 650; letter-spacing: -0.01em; }
+html[data-theme="skeuo"] .layout { background: transparent; gap: 0; }
+html[data-theme="skeuo"] .sidebar {
+  width: var(--sidebar-w);
+  height: calc(100% - 14px);
+  margin: 0 0 14px 14px;
+  padding: 12px 10px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  border-radius: 26px;
+  overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+}
+html[data-theme="skeuo"] .nav-group { margin-top: 12px; gap: 2px; }
+html[data-theme="skeuo"] .nav-group:first-child { margin-top: 2px; }
+html[data-theme="skeuo"] .nav-group-title {
+  padding: 6px 10px 4px; margin: 0 0 4px; border-bottom: 0;
+  font-family: var(--font); font-size: 12px; font-weight: 600;
+  letter-spacing: 0.16em; color: var(--text-3);
+}
+html[data-theme="skeuo"] .nav-item {
+  min-height: 38px; padding: 0 11px; gap: 10px;
+  border: 0; border-radius: 13px; color: var(--text-2); font-weight: 500;
+}
+html[data-theme="skeuo"] .nav-item:hover { background: rgba(255, 255, 255, 0.66); color: var(--text); }
+html[data-theme="skeuo"] .nav-title { font-size: 14.5px; font-weight: inherit; letter-spacing: 0; }
+html[data-theme="skeuo"] .nav-ic, html[data-theme="skeuo"] .nav-ic svg { width: 18px; height: 18px; }
+html[data-theme="skeuo"] .sidebar-toggle-row {
+  height: 34px; padding: 0 10px; margin: 0 0 8px;
+  border-radius: 11px; font-size: 13.5px; font-weight: 550;
+}
+html[data-theme="skeuo"] .sidebar-version { padding: 10px 12px 2px; font-size: 12px; border-top: 1px solid var(--border-hair); margin-top: 10px; }
+html[data-theme="skeuo"] .view { padding: 0 28px 34px 22px; }
+
+html[data-theme="skeuo"] .layout.side-collapsed .sidebar {
+  width: 66px; padding: 12px 8px 10px; margin: 0 0 14px 14px;
+  overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
+}
+html[data-theme="skeuo"] .layout.side-collapsed .sidebar::-webkit-scrollbar { width: 0; height: 0; }
+html[data-theme="skeuo"] .layout.side-collapsed .sidebar .nav-group {
+  margin-top: 6px; padding-top: 6px; gap: 3px; border-top: 1px solid var(--border-hair);
+}
+html[data-theme="skeuo"] .layout.side-collapsed .sidebar .nav-group:first-child {
+  border-top: 0; padding-top: 0; margin-top: 0;
+}
+html[data-theme="skeuo"] .layout.side-collapsed .sidebar .nav-group-title { display: none; }
+html[data-theme="skeuo"] .layout.side-collapsed .sidebar .nav-item {
+  width: 40px; height: 40px; min-height: 40px; padding: 0; margin: 0 auto;
+  border-radius: 13px; justify-content: center;
+}
+html[data-theme="skeuo"] .layout.side-collapsed .sidebar .nav-item:hover { background: rgba(255, 255, 255, 0.7); }
+html[data-theme="skeuo"] .layout.side-collapsed .sidebar .nav-item.active {
+  background: linear-gradient(180deg, #6EC5FF 0%, #2B8BE8 52%, #1466C8 100%);
+  color: #fff; box-shadow: 0 6px 16px rgba(26, 109, 208, 0.26);
+}
+html[data-theme="skeuo"] .layout.side-collapsed .sidebar-toggle-row {
+  width: 40px; height: 40px; padding: 0; margin: 0 auto 8px; justify-content: center;
+}
+html[data-theme="skeuo"] .layout.side-collapsed .sidebar-toggle-row .st-txt { display: none; }
+html[data-theme="skeuo"] .layout.side-collapsed .sidebar .sidebar-version {
+  border-top: 0; padding: 8px 0 2px; margin-top: 8px;
+}
+
+/* 与纸白主题同字号/同度量：切换主题页面高度不跳 */
+html[data-theme="skeuo"] .page-tit,
+html[data-theme="skeuo"] .wk-tit,
+html[data-theme="skeuo"] .lif-page-tit,
+html[data-theme="skeuo"] .kb-head-tit {
+  font-size: 30px; font-weight: 480; letter-spacing: -0.05em; line-height: 1.15; color: var(--text);
+}
+html[data-theme="skeuo"] .page-desc,
+html[data-theme="skeuo"] .wk-desc,
+html[data-theme="skeuo"] .lif-page-desc,
+html[data-theme="skeuo"] .kb-head-sub { font-size: 14px; font-weight: 400; color: var(--text-3); margin-top: 4px; }
+html[data-theme="skeuo"] .view { scrollbar-gutter: stable; }
+html[data-theme="skeuo"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-theme="skeuo"] ::-webkit-scrollbar-thumb { background: rgba(18, 50, 95, 0.16); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+html[data-theme="skeuo"] ::-webkit-scrollbar-thumb:hover { background: rgba(18, 50, 95, 0.26); background-clip: content-box; }
+html[data-theme="skeuo"] .btn-sm { min-height: 34px; padding: 0 13px; font-size: 14px; }
+html[data-theme="skeuo"] .card { padding: 21px 22px; border-radius: 24px; margin-bottom: 16px; }
+html[data-theme="skeuo"] .card-head { margin-bottom: 13px; }
+html[data-theme="skeuo"] .card h2,
+html[data-theme="skeuo"] .card-head h2 { font-family: var(--font); font-size: 16.5px; font-weight: 600; letter-spacing: -0.015em; color: var(--text); }
+html[data-theme="skeuo"] .dt-col, html[data-theme="skeuo"] .dt-progress { border-radius: 24px; }
+html[data-theme="skeuo"] .home-hero { margin: 2px 0 18px; padding: 2px 4px 0; }
+html[data-theme="skeuo"] .hh-date { font-size: 13.5px; color: var(--text-3); letter-spacing: 0.02em; }
+html[data-theme="skeuo"] .hh-greet { margin-top: 4px; font-size: 40px; line-height: 1.1; font-weight: 430; letter-spacing: -0.06em; color: var(--text); }
+html[data-theme="skeuo"] .hh-sub { margin-top: 7px; font-size: 14px; color: var(--text-2); }
+
+/* v6.2 Aqua 首页总览 */
+html[data-theme="skeuo"] .stat-card.stat-primary {
+  min-height: 112px; padding: 14px 20px; border-radius: 22px;
+  flex-direction: column; justify-content: space-between; align-items: flex-start;
+  color: #fff; border: 0;
+  background:
+    radial-gradient(ellipse at 18% 8%, rgba(255,255,255,.5) 0%, transparent 42%),
+    linear-gradient(155deg, #79CEFF 0%, #2B8BE8 55%, #1466C8 100%);
+  box-shadow: 0 14px 32px rgba(26, 109, 208, 0.28);
+}
+html[data-theme="skeuo"] .stat-card.stat-primary .stat-label { color: #fff; background: rgba(255,255,255,.24); margin: 0; }
+html[data-theme="skeuo"] .stat-card.stat-primary .stat-num { color: #fff; font-size: 42px; }
+html[data-theme="skeuo"] .stat-card.stat-risk { min-height: 112px; padding: 13px 18px 12px; border-radius: 22px; flex-direction: column; justify-content: space-between; align-items: stretch; background: rgba(255,255,255,.5); }
+html[data-theme="skeuo"] .stat-card.stat-risk.is-calm .risk-state { background: var(--green-bg); color: var(--green); }
+html[data-theme="skeuo"] .stat-card.stat-risk.has-risk { background: linear-gradient(160deg, rgba(255,247,240,.9), rgba(255,238,228,.75)); border-color: rgba(214, 51, 108, 0.22); }
+html[data-theme="skeuo"] .stat-card.stat-risk.has-risk .risk-state { background: var(--primary-soft); color: var(--primary); }
+html[data-theme="skeuo"] .stat-card.stat-mini { min-height: 70px; padding: 11px 15px; border-radius: 18px; flex-direction: column; justify-content: center; align-items: flex-start; gap: 3px; background: rgba(255,255,255,.5); }
+html[data-theme="skeuo"] .stat-card.stat-mini:hover { background: rgba(255,255,255,.78); }
+
+
+/* ==========================================================
+   v6.3 外壳融合：顶部栏不再是一条生硬白带，侧栏玻璃过渡更柔
+   ========================================================== */
+html[data-theme="skeuo"] .topbar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.14) 58%, rgba(255, 255, 255, 0) 100%);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  border: 0; box-shadow: none;
+}
+html[data-theme="skeuo"] .sidebar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.36) 100%);
+  border-color: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 14px 34px rgba(28, 86, 158, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  -webkit-backdrop-filter: blur(22px) saturate(130%); backdrop-filter: blur(22px) saturate(130%);
+}
+html[data-theme="skeuo"] .view { padding: 0 28px 34px 22px; }
+
+/* ==========================================================
+   v6.4 深色补全：外壳、筛选/输入、指标卡、标签页统一暗色
+   ========================================================== */
+html[data-theme="skeuo"][data-mode="dark"] .topbar {
+  background: linear-gradient(180deg, rgba(26, 38, 56, 0.72) 0%, rgba(22, 32, 48, 0.26) 60%, rgba(22, 32, 48, 0) 100%);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  border: 0; box-shadow: none;
+}
+html[data-theme="skeuo"][data-mode="dark"] .sidebar {
+  background: linear-gradient(180deg, rgba(32, 45, 64, 0.80) 0%, rgba(20, 28, 42, 0.58) 100%);
+  border-color: rgba(160, 200, 255, 0.14);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  -webkit-backdrop-filter: blur(22px) saturate(130%); backdrop-filter: blur(22px) saturate(130%);
+}
+html[data-theme="skeuo"][data-mode="dark"] .nav-item:hover,
+html[data-theme="skeuo"][data-mode="dark"] .layout.side-collapsed .sidebar .nav-item:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+html[data-theme="skeuo"][data-mode="dark"] .sidebar-toggle-row:hover { background: rgba(255, 255, 255, 0.08); }
+html[data-theme="skeuo"][data-mode="dark"] .nav-item.active { color: #fff; }
+
+html[data-theme="skeuo"][data-mode="dark"] .input,
+html[data-theme="skeuo"][data-mode="dark"] .filter-sel,
+html[data-theme="skeuo"][data-mode="dark"] .filter-btn {
+  background: rgba(34, 47, 66, 0.86);
+  border-color: rgba(160, 200, 255, 0.18);
+  color: var(--text);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+html[data-theme="skeuo"][data-mode="dark"] .ds-btn.filter-sel:hover { background: rgba(44, 60, 82, 0.92); }
+html[data-theme="skeuo"][data-mode="dark"] .ds-btn.status-inline {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(160, 200, 255, 0.16);
+  color: var(--text);
+}
+html[data-theme="skeuo"][data-mode="dark"] .search {
+  background: rgba(28, 39, 55, 0.80);
+  border-color: rgba(160, 200, 255, 0.16);
+  color: var(--text);
+}
+html[data-theme="skeuo"][data-mode="dark"] .search-results {
+  background: rgba(28, 39, 55, 0.98);
+  border-color: rgba(160, 200, 255, 0.16);
+}
+
+html[data-theme="skeuo"][data-mode="dark"] .stat-card.stat-risk,
+html[data-theme="skeuo"][data-mode="dark"] .stat-card.stat-mini {
+  background: rgba(255, 255, 255, 0.055);
+  border-color: rgba(160, 200, 255, 0.14);
+}
+html[data-theme="skeuo"][data-mode="dark"] .stat-card.stat-mini:hover { background: rgba(255, 255, 255, 0.09); }
+html[data-theme="skeuo"][data-mode="dark"] .stat-card.stat-risk.has-risk {
+  background: linear-gradient(160deg, rgba(96, 56, 44, 0.72), rgba(68, 38, 36, 0.62));
+  border-color: rgba(255, 160, 120, 0.24);
+}
+html[data-theme="skeuo"][data-mode="dark"] .risk-item { background: rgba(255, 255, 255, 0.06); }
+html[data-theme="skeuo"][data-mode="dark"] .risk-item:hover { background: rgba(255, 255, 255, 0.10); }
+html[data-theme="skeuo"][data-mode="dark"] .risk-item.is-alert { background: var(--red-bg); }
+
+html[data-theme="skeuo"][data-mode="dark"] .wk-tab:hover,
+html[data-theme="skeuo"][data-mode="dark"] .kb-chip:hover,
+html[data-theme="skeuo"][data-mode="dark"] .lif-yr-tab:hover { background: rgba(255, 255, 255, 0.10); color: var(--text); }
+html[data-theme="skeuo"][data-mode="dark"] .wk-tab.on:hover,
+html[data-theme="skeuo"][data-mode="dark"] .kb-chip.on:hover,
+html[data-theme="skeuo"][data-mode="dark"] .lif-yr-tab.on:hover {
+  background: linear-gradient(180deg, #6EC5FF 0%, #2B8BE8 52%, #1466C8 100%); color: #fff;
+}
+html[data-theme="skeuo"][data-mode="dark"] .detail-tabs { background: rgba(255, 255, 255, 0.07); }
+html[data-theme="skeuo"][data-mode="dark"] .wk-view .table-projects thead th { background: #222d3f; box-shadow: inset 0 -1px 0 var(--border-hair); }
+
+/* ==========================================================
+   滚动条：细圆角胶囊、无上下箭头、仅滚动时显示
+   ========================================================== */
+html[data-theme="skeuo"] ::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+html[data-theme="skeuo"] ::-webkit-scrollbar-track,
+html[data-theme="skeuo"] ::-webkit-scrollbar-corner { background: transparent; }
+html[data-theme="skeuo"] ::-webkit-scrollbar-button { display: none; width: 0; height: 0; background: transparent; }
+html[data-theme="skeuo"] ::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+html[data-theme="skeuo"] .is-scrolling::-webkit-scrollbar-thumb,
+html[data-theme="skeuo"].is-scrolling::-webkit-scrollbar-thumb { background: rgba(18, 50, 95, 0.24); background-clip: content-box; }
+html[data-theme="skeuo"] .is-scrolling::-webkit-scrollbar-thumb:hover,
+html[data-theme="skeuo"].is-scrolling::-webkit-scrollbar-thumb:hover { background: rgba(18, 50, 95, 0.40); background-clip: content-box; }
+html[data-theme="skeuo"][data-mode="dark"] ::-webkit-scrollbar-thumb { background: transparent; background-clip: content-box; }
+html[data-theme="skeuo"][data-mode="dark"] .is-scrolling::-webkit-scrollbar-thumb,
+html[data-theme="skeuo"][data-mode="dark"].is-scrolling::-webkit-scrollbar-thumb { background: rgba(170, 205, 250, 0.30); background-clip: content-box; }
+html[data-theme="skeuo"][data-mode="dark"] .is-scrolling::-webkit-scrollbar-thumb:hover,
+html[data-theme="skeuo"][data-mode="dark"].is-scrolling::-webkit-scrollbar-thumb:hover { background: rgba(170, 205, 250, 0.48); background-clip: content-box; }
+html[data-theme="skeuo"] .sidebar,
+html[data-theme="skeuo"] .layout.side-collapsed .sidebar { scrollbar-width: auto; }
+html[data-theme="skeuo"] .layout.side-collapsed .sidebar::-webkit-scrollbar { width: 8px; height: 8px; }
+
+/* 设置页签与项目台账分段页签同一套 Aqua 胶囊风格 */
+html[data-theme="skeuo"] .settings-tabs { background: rgba(255, 255, 255, 0.5); }
+html[data-theme="skeuo"] .settings-tabs a.active { background: linear-gradient(180deg, #6EC5FF 0%, #2B8BE8 52%, #1466C8 100%); color: #fff; box-shadow: 0 4px 10px rgba(26, 109, 208, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+html[data-theme="skeuo"] .settings-tabs a:hover { background: rgba(255, 255, 255, 0.72); color: var(--text); }
+html[data-theme="skeuo"] .settings-tabs a.active:hover { color: #fff; }
+html[data-theme="skeuo"][data-mode="dark"] .settings-tabs { background: rgba(255, 255, 255, 0.07); }
+html[data-theme="skeuo"][data-mode="dark"] .settings-tabs a:hover { background: rgba(255, 255, 255, 0.10); color: var(--text); }
+html[data-theme="skeuo"][data-mode="dark"] .settings-tabs a.active:hover { background: linear-gradient(180deg, #6EC5FF 0%, #2B8BE8 52%, #1466C8 100%); color: #fff; }
+
+/* 深色下进行中 / 主办蓝徽章提高可读性 */
+html[data-theme="skeuo"][data-mode="dark"] .badge.blue { background: rgba(94, 166, 255, 0.18); color: #82b7ff; }
+html[data-theme="skeuo"][data-mode="dark"] .badge.purple { background: rgba(167, 139, 250, 0.18); color: #c4b5fd; }
+
+/* Aqua：删除按钮不再被通用浅色按钮渐变盖掉；红字/红底两级都清晰可见 */
+html[data-theme="skeuo"] .btn.btn-danger:not(.btn-primary):not(.btn-ghost) {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFEDED 60%, #FFE0E0 100%);
+  border-color: rgba(214, 60, 66, 0.42);
+  color: #D63C42;
+  text-shadow: none;
+  box-shadow: var(--shadow-1), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+html[data-theme="skeuo"] .btn.btn-danger:not(.btn-primary):not(.btn-ghost):hover {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFF3F3 60%, #FFE8E8 100%);
+  border-color: rgba(214, 60, 66, 0.62);
+  color: #C22F35;
+}
+html[data-theme="skeuo"] .btn.btn-danger-fill:not(.btn-primary):not(.btn-ghost) {
+  background: linear-gradient(180deg, #FF8B8F 0%, #E5484D 52%, #C7353B 100%);
+  border-color: rgba(140, 25, 32, 0.45);
+  color: #FFFFFF;
+  text-shadow: 0 1px 1px rgba(90, 10, 14, 0.28);
+  box-shadow: 0 4px 12px rgba(229, 72, 77, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+html[data-theme="skeuo"] .btn.btn-danger-fill:not(.btn-primary):not(.btn-ghost):hover {
+  background: linear-gradient(180deg, #FF9DA1 0%, #EE575D 52%, #D23F45 100%);
+  color: #FFFFFF;
+}
+html[data-theme="skeuo"][data-mode="dark"] .btn.btn-danger:not(.btn-primary):not(.btn-ghost) {
+  background: linear-gradient(180deg, rgba(102, 46, 54, 0.85), rgba(72, 34, 42, 0.9));
+  border-color: rgba(255, 118, 124, 0.5);
+  color: #FF9BA0;
+}
+html[data-theme="skeuo"][data-mode="dark"] .btn.btn-danger:not(.btn-primary):not(.btn-ghost):hover {
+  background: linear-gradient(180deg, rgba(122, 54, 63, 0.92), rgba(88, 40, 50, 0.95));
+  border-color: rgba(255, 140, 146, 0.7);
+  color: #FFBCC0;
+}
+html[data-theme="skeuo"][data-mode="dark"] .btn.btn-danger-fill:not(.btn-primary):not(.btn-ghost) {
+  background: linear-gradient(180deg, #FF8F93 0%, #E95056 52%, #C93A40 100%);
+  border-color: rgba(255, 130, 134, 0.4);
+  color: #FFFFFF;
+}
+
+/* Aqua：按住确认按钮保持红底白字，不被浅色普通按钮规则覆盖 */
+html[data-theme="skeuo"] .btn.btn-danger.hold-btn:not(.btn-primary):not(.btn-ghost),
+html[data-theme="skeuo"] .btn.btn-danger.hold-btn:not(.btn-primary):not(.btn-ghost):hover {
+  background: linear-gradient(180deg, #FF8488 0%, #E5484D 52%, #C7353B 100%);
+  border-color: rgba(140, 25, 32, 0.45);
+  color: #FFFFFF;
+  text-shadow: 0 1px 1px rgba(90, 10, 14, 0.28);
+  box-shadow: 0 4px 12px rgba(229, 72, 77, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+html[data-theme="skeuo"] .btn.btn-danger.hold-btn:not(.btn-primary):not(.btn-ghost):hover { filter: brightness(1.05); }
+html[data-theme="skeuo"][data-mode="dark"] .btn.btn-danger.hold-btn:not(.btn-primary):not(.btn-ghost),
+html[data-theme="skeuo"][data-mode="dark"] .btn.btn-danger.hold-btn:not(.btn-primary):not(.btn-ghost):hover {
+  background: linear-gradient(180deg, #FF8F93 0%, #E95056 52%, #C93A40 100%);
+  color: #FFFFFF;
+  border-color: rgba(255, 130, 134, 0.4);
+}
+
+/* Aqua 悬停修复：选中态标签/导航/按钮悬停时保持自身配色，不再被普通 hover 的白色背景盖掉 */
+html[data-theme="skeuo"] .wk-tab.on:hover,
+html[data-theme="skeuo"] .kb-chip.on:hover,
+html[data-theme="skeuo"] .lif-yr-tab.on:hover,
+html[data-theme="skeuo"] .detail-tab.active:hover,
+html[data-theme="skeuo"] .settings-tabs a.active:hover {
+  background: linear-gradient(180deg, #6EC5FF 0%, #2B8BE8 52%, #1466C8 100%);
+  color: #FFFFFF;
+}
+html[data-theme="skeuo"] .nav-item.active:hover,
+html[data-theme="skeuo"] .layout.side-collapsed .sidebar .nav-item.active:hover {
+  background: linear-gradient(180deg, #6EC5FF 0%, #2C8BE8 48%, #1466C8 100%);
+  color: #FFFFFF;
+}
+html[data-theme="skeuo"][data-mode="dark"] .btn:not(.btn-primary):not(.btn-ghost):hover {
+  background: linear-gradient(180deg, #4A5262 0%, #3A4252 100%);
+  color: var(--text);
+}
+html[data-theme="skeuo"][data-mode="dark"] .nav-item.active:hover,
+html[data-theme="skeuo"][data-mode="dark"] .layout.side-collapsed .sidebar .nav-item.active:hover {
+  background: linear-gradient(180deg, #6EC5FF 0%, #2B8BE8 52%, #1466C8 100%);
+  color: #FFFFFF;
+}

@@ -323,7 +323,8 @@ window.__zj = { refreshAll, reloadAndRefresh, refreshShell: renderShell, refresh
 // 否则新主题取不到颜色（回退到 paper），老主题则成了永远选不到的死配置。
 const THEME_PALETTES = {
   paper: { light: '#E85D3D', dark: '#FF7A59' },  // 晨雾微光（默认）
-  apple: { light: '#1A6DD0', dark: '#0E4FAE' },  // Aqua 拟物
+  apple: { light: '#2F6FED', dark: '#7AB3FF' },  // Aqua 蓝白
+  skeuo: { light: '#1A6DD0', dark: '#0E4FAE' },  // 拟物水晶
 };
 
 function refreshThemeColor() {
@@ -345,8 +346,8 @@ function pulseThemeTransition() {
 }
 
 export function applyTheme(themeId) {
-  // 有效主题白名单（只保留「晨雾微光」和「Aqua 拟物」，旧主题自动回退到 paper）
-  const VALID_THEMES = ['paper', 'apple'];
+  // 有效主题白名单（晨雾微光 / Aqua 蓝白 / 拟物水晶，旧主题自动回退到 paper）
+  const VALID_THEMES = ['paper', 'apple', 'skeuo'];
   if (!themeId || VALID_THEMES.indexOf(themeId) < 0) themeId = 'paper';
   const link = qs('#themeLink');
   document.documentElement.dataset.theme = themeId;

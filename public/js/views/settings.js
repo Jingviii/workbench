@@ -1463,7 +1463,8 @@ function renderTheme(el) {
   const currentMode  = safeStorage.getItem('mode')  || 'light';
   const themeCards = [
     { id: 'paper', label: '晨雾微光', desc: '晨雾画布 · 毛玻璃卡片', swatch: '' },
-    { id: 'apple', label: 'Aqua 拟物', desc: '水滴塑料 · 糖果按钮 · 金属拉丝', swatch: 'linear-gradient(135deg,#2A9BE8 0%,#1A6DD0 50%,#0E4FAE 100%)' },
+    { id: 'apple', label: 'Aqua 蓝白', desc: '晴空蓝白 · 毛玻璃卡片', swatch: '' },
+    { id: 'skeuo', label: '拟物水晶', desc: '水滴塑料 · 糖果按钮 · 金属拉丝', swatch: '' },
   ].map((t) => `
     <label class="theme-card ${t.id === currentTheme ? 'is-active' : ''}" title="${t.desc}">
       <input type="radio" name="theme" value="${t.id}" ${t.id === currentTheme ? 'checked' : ''} hidden>
@@ -1503,7 +1504,7 @@ function renderTheme(el) {
     <div class="card">
       <div class="card-head"><h2>界面主题</h2></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px">
-        <p style="color:var(--text-2);font-size:14.5px;margin:0">2 种风格 × 2 种明暗，切换后即时生效并自动记住。</p>
+        <p style="color:var(--text-2);font-size:14.5px;margin:0">3 种风格 × 2 种明暗，切换后即时生效并自动记住。</p>
         ${modeSeg}
       </div>
       <div class="theme-grid">${themeCards}</div>
