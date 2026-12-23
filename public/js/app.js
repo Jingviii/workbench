@@ -324,7 +324,7 @@ window.__zj = { refreshAll, reloadAndRefresh, refreshShell: renderShell, refresh
 const THEME_PALETTES = {
   paper: { light: '#E85D3D', dark: '#FF7A59' },  // 晨雾微光（默认）
   apple: { light: '#2F6FED', dark: '#7AB3FF' },  // Aqua 蓝白
-  skeuo: { light: '#1A6DD0', dark: '#0E4FAE' },  // 拟物水晶
+  skeuo: { light: '#A9652E', dark: '#D6A05B' },  // 皮革手账
 };
 
 function refreshThemeColor() {

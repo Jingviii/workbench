@@ -568,6 +568,7 @@ html[data-theme="apple"] .table th {
   text-transform: uppercase;
 }
 html[data-theme="apple"] .table tbody tr:hover td { background: rgba(255, 255, 255, 0.55); }
+html[data-theme="apple"][data-mode="dark"] .table tbody tr:hover td { background: rgba(160, 203, 255, 0.08); }
 html[data-theme="apple"] .table td.num { font-family: var(--font); font-weight: 550; letter-spacing: -0.01em; }
 html[data-theme="apple"] .table thead th:first-child { border-top-left-radius: 18px; }
 html[data-theme="apple"] .table thead th:last-child { border-top-right-radius: 18px; }

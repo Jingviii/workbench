@@ -1540,35 +1540,6 @@ html[data-theme] .detail-tabs.fam-subtabs {
 .brand-text { transform: translateY(0.5px); }
 .sch-view .defer-all svg { transform: translateY(0.5px); }
 
-html[data-theme="skeuo"] .btn-primary { box-shadow: 0 6px 16px rgba(26, 109, 208, 0.28); }
-html[data-theme="skeuo"] .btn-primary:active { box-shadow: 0 2px 6px rgba(26, 109, 208, 0.25), inset 0 2px 4px rgba(8, 50, 110, 0.25); }
-html[data-theme="skeuo"] .btn:not(.btn-primary):not(.btn-ghost) { box-shadow: 0 2px 6px rgba(18, 50, 95, 0.06); }
-html[data-theme="skeuo"] .brand-mark { box-shadow: 0 6px 14px rgba(26, 109, 208, 0.28); }
-html[data-theme="skeuo"] .page-ic,
-html[data-theme="skeuo"] .wk-ic,
-html[data-theme="skeuo"] .lif-page-ic,
-html[data-theme="skeuo"] .kb-head-ic { box-shadow: 0 8px 18px rgba(22, 96, 190, 0.28); }
-html[data-theme="skeuo"] .nav-item.active { box-shadow: 0 6px 16px rgba(26, 109, 208, 0.26); }
-html[data-theme="skeuo"] .wk-tab.on,
-html[data-theme="skeuo"] .kb-chip.on,
-html[data-theme="skeuo"] .lif-yr-tab.on,
-html[data-theme="skeuo"] .settings-tabs a.active { box-shadow: 0 4px 10px rgba(26, 109, 208, 0.24); }
-
-/* Aqua 渐变元素：背景默认只铺到 padding-box，边框那一圈会露出半透明描边，
-   底部看起来像多出一条浅色线、像超出边框；让渐变铺到 border-box，边框与渐变一体。 */
-html[data-theme="skeuo"] .btn-primary,
-html[data-theme="skeuo"] .btn:not(.btn-primary):not(.btn-ghost),
-html[data-theme="skeuo"] .brand-mark,
-html[data-theme="skeuo"] .page-ic,
-html[data-theme="skeuo"] .wk-ic,
-html[data-theme="skeuo"] .lif-page-ic,
-html[data-theme="skeuo"] .kb-head-ic,
-html[data-theme="skeuo"] .nav-item.active,
-html[data-theme="skeuo"] .wk-tab.on,
-html[data-theme="skeuo"] .kb-chip.on,
-html[data-theme="skeuo"] .lif-yr-tab.on,
-html[data-theme="skeuo"] .settings-tabs a.active { background-origin: border-box; }
-
 /* 设置 · 晨雾微光主题示例图标：从橙绿渐变改为「晨雾底 + 珊瑚晨光 + 毛玻璃卡片」 */
 .theme-swatch.sw-paper {
   position: relative; overflow: hidden;
@@ -1626,25 +1597,35 @@ html[data-mode="dark"] .theme-swatch.sw-apple::after {
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.42);
 }
 
-/* 设置 · 拟物水晶主题示例图标：水滴高光 + 蓝塑料渐变 */
+/* 设置 · 皮革手账主题示例图标：牛皮底 + 黄铜扣 + 缝线 */
 .theme-swatch.sw-skeuo {
   position: relative; overflow: hidden;
   background:
-    radial-gradient(circle at 28% 22%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0) 34%),
-    linear-gradient(155deg, #63c1ff 0%, #2a9be8 38%, #1a6dd0 70%, #0e4fae 100%);
-  box-shadow: 0 2px 5px rgba(14, 79, 174, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.66), inset 0 -2px 4px rgba(6, 42, 104, 0.28);
+    radial-gradient(circle at 26% 18%, rgba(255, 235, 200, 0.32) 0%, rgba(255, 235, 200, 0) 36%),
+    repeating-linear-gradient(115deg, rgba(255, 235, 205, 0.06) 0 2px, transparent 2px 5px),
+    linear-gradient(145deg, #6f4627 0%, #4d2f1b 55%, #352014 100%);
+  box-shadow: 0 2px 5px rgba(40, 22, 8, 0.40), inset 0 1px 0 rgba(255, 228, 185, 0.28), inset 0 0 0 1px rgba(255, 220, 170, 0.12);
+}
+.theme-swatch.sw-skeuo::before {
+  content: ''; position: absolute; inset: 4px; border-radius: 9px;
+  border: 1px dashed rgba(255, 224, 170, 0.45); pointer-events: none;
 }
 .theme-swatch.sw-skeuo::after {
-  content: ''; position: absolute; left: 9px; top: 8px; width: 12px; height: 6px;
-  border-radius: 50%; background: rgba(255, 255, 255, 0.55); filter: blur(0.4px);
-  transform: rotate(-24deg);
+  content: ''; position: absolute; right: 7px; bottom: 7px; width: 17px; height: 17px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #fbf1dd 0%, #e2bd7d 38%, #ad7739 70%, #7a4e22 100%);
+  border: 1px solid #6a401a;
+  box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.7), 0 2px 4px rgba(20, 10, 4, 0.45);
 }
 html[data-mode="dark"] .theme-swatch.sw-skeuo {
   background:
-    radial-gradient(circle at 28% 22%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 34%),
-    linear-gradient(155deg, #3992e6 0%, #1a67c4 42%, #0d3f8f 72%, #08275c 100%);
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.36), inset 0 -2px 4px rgba(0, 0, 0, 0.34);
+    radial-gradient(circle at 26% 18%, rgba(255, 235, 200, 0.18) 0%, rgba(255, 235, 200, 0) 36%),
+    repeating-linear-gradient(115deg, rgba(255, 235, 205, 0.035) 0 2px, transparent 2px 5px),
+    linear-gradient(145deg, #3a2518 0%, #28180f 55%, #1b100a 100%);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 228, 185, 0.14), inset 0 0 0 1px rgba(255, 220, 170, 0.08);
 }
+html[data-mode="dark"] .theme-swatch.sw-skeuo::before { border-color: rgba(255, 224, 170, 0.28); }
+html[data-mode="dark"] .theme-swatch.sw-skeuo::after { box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.45), 0 2px 4px rgba(0, 0, 0, 0.55); }
 html[data-theme="apple"] .snooze-thumb {
   box-shadow: 0 5px 14px rgba(47, 111, 237, .32), inset 0 1px 0 rgba(255, 255, 255, .38);
 }
@@ -1810,7 +1791,7 @@ html[data-theme] .top-clock .tc-solar { font-size: 13.5px; font-weight: 550; }
   background: var(--primary); color: #fff; box-shadow: 0 5px 14px rgba(232, 93, 61, .32), inset 0 1px 0 rgba(255, 255, 255, .35);
   cursor: grab; touch-action: none; z-index: 2; transition: left .18s cubic-bezier(.34, 1.56, .64, 1), transform .15s ease;
 }
-html[data-theme="skeuo"] .snooze-thumb { box-shadow: 0 5px 14px rgba(26, 109, 208, .34), inset 0 1px 0 rgba(255, 255, 255, .4); }
+html[data-theme="skeuo"] .snooze-thumb { box-shadow: 0 5px 14px rgba(120, 70, 25, .34), inset 0 1px 0 rgba(255, 240, 210, .42); }
 .snooze-thumb.dragging { transition: none; cursor: grabbing; transform: scale(1.08); }
 .snooze-tick {
   position: absolute; top: 42px; transform: translateX(-50%);
