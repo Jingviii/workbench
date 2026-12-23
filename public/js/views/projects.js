@@ -436,7 +436,7 @@ function renderList(container) {
     <tr class="pj-row${overdueRow ? ' is-overdue' : ''}${missingRow ? ' is-missing' : ''}" data-opendetail="${p.id}">
       <td>
         <div class="pj-name" data-opendetail="${p.id}"${srcTxt ? ` title="来源：${esc(srcTxt)}"` : ''}>${esc(p.name)}</div>
-        <div class="pj-meta">${esc(dash(p.code))}${p.is_lead ? '<span class="badge blue">主办</span>' : ''}${p.missing_docs > 0 ? `<span class="badge red">缺件 ${p.missing_docs}</span>` : ''}</div>
+        <div class="pj-meta">${esc(dash(p.code))}${p.is_lead ? '<span class="badge blue">主办</span>' : ''}${p.missing_docs > 0 ? `<span class="badge red">缺件 ${p.missing_docs}</span>` : ''}${p.project_type ? `<span class="pj-type-inline">${esc(p.project_type)}</span>` : ''}${p.deadline_date ? `<span class="pj-due-inline">应完成 ${esc(p.deadline_date)}</span>` : ''}</div>
       </td>
       <td class="col-ctr nw"><span class="pj-type">${esc(dash(p.project_type))}</span></td>
       <td class="col-ctr"><span class="badge ${p.current_stage_status === '已完成' ? 'green' : (p.current_stage_status === '进行中' ? 'blue' : '')}">${esc(dash(p.current_stage_name))}</span></td>
@@ -448,8 +448,8 @@ function renderList(container) {
   };
   // 列宽：来源列隐藏后，项目列吃掉释放的空间；其余列固定（table-layout: fixed）
   const colgroup = `<colgroup>
-      <col><col style="width:96px"><col style="width:124px"><col style="width:138px">
-      <col style="width:176px"><col style="width:112px">
+      <col><col class="col-type"><col class="col-stage"><col class="col-due">
+      <col class="col-amount"><col class="col-status">
     </colgroup>`;
   const theadHtml = `<thead><tr>
       <th>项目</th><th class="col-ctr">类型</th><th class="col-ctr">当前阶段</th><th>应完成</th>

@@ -111,33 +111,43 @@ function renderShell() {
 function applyNavOrder() {
   const nav = qs('.sidebar-nav');
   if (!nav) return;
+  // 排序本身会搬动 DOM 节点，搬动会把 #sidebarScroll 的滚动位置弹回顶部；
+  // 只有顺序真的不对时才重排，且重排前后保住滚动位置。
+  const sbScroll = qs('#sidebarScroll');
+  const sbTop = sbScroll ? sbScroll.scrollTop : 0;
   const anchor = nav.querySelector('[data-nav-anchor]');
   const order = Array.isArray(state.navOrder) && state.navOrder.length
     ? state.navOrder : ['work', 'tool', 'life', 'family'];
-  order.forEach((k) => {
-    const g = nav.querySelector(`.nav-group[data-nav-group="${k}"]`);
-    if (g && anchor && g !== anchor) nav.insertBefore(g, anchor);
-  });
+  const groups = order.map((k) => nav.querySelector(`.nav-group[data-nav-group="${k}"]`)).filter((g) => g && g !== anchor);
+  const curGroups = [...nav.children].filter((el) => groups.includes(el));
+  if (groups.length && (curGroups.length !== groups.length || groups.some((g, i) => curGroups[i] !== g))) {
+    groups.forEach((g) => nav.insertBefore(g, anchor));
+  }
   // 分组内子项顺序
   const itemOrder = state.navItems || {};
   Object.keys(itemOrder).forEach((g) => {
     const group = nav.querySelector(`.nav-group[data-nav-group="${g}"]`);
     if (!group) return;
-    itemOrder[g].forEach((k) => {
-      const item = group.querySelector(`[data-nav-key="${k}"]`);
-      if (item) group.appendChild(item);
-    });
+    const items = itemOrder[g].map((k) => group.querySelector(`[data-nav-key="${k}"]`)).filter(Boolean);
+    const curItems = [...group.children].filter((el) => items.includes(el));
+    if (items.length && (curItems.length !== items.length || items.some((it, i) => curItems[i] !== it))) {
+      items.forEach((item) => group.appendChild(item));
+    }
   });
   // 家庭分组：仪表盘固定排在最前，不参与排序
   const famGroup = nav.querySelector('.nav-group[data-nav-group="family"]');
   const dashItem = famGroup && famGroup.querySelector('[data-nav-key="family-dashboard"]');
   const firstItem = famGroup && famGroup.querySelector('[data-nav-key]');
   if (dashItem && firstItem && dashItem !== firstItem) famGroup.insertBefore(dashItem, firstItem);
+  if (sbScroll && sbScroll.scrollTop !== sbTop) sbScroll.scrollTop = sbTop;
 }
 
 /** 统一刷新入口 —— 同步渲染（只读 state，不发请求、不互调，见开发计划 5.2） */
 export function refreshAll() {
   state.route = parseHash();
+  // 侧栏导航重绘/排序不能把用户滚到的位置弹回顶部（切页面保留侧栏滚动）
+  const sbScroll = qs('#sidebarScroll');
+  const sbTop = sbScroll ? sbScroll.scrollTop : 0;
   renderShell();
   const view = views[state.route.name];
   const viewEl = qs('#view');
@@ -148,6 +158,7 @@ export function refreshAll() {
     viewEl.innerHTML = `<div class="card"><div class="empty">页面渲染出错：${e.message}</div></div>`;
     console.error(e);
   }
+  if (sbScroll && sbScroll.scrollTop !== sbTop) sbScroll.scrollTop = sbTop;
   // 注意：这里不再 scrollTo(0,0)。数据变更后的刷新要保持滚动位置
   // （否则删一条记录页面就弹回顶部）；回到顶部的动作统一放在 navigate()（切换页面时）。
 }
