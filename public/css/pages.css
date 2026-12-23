@@ -1399,3 +1399,50 @@ html[data-theme] .sidebar-toggle-row .st-ic svg { display: block; width: 18px; h
   .tools-grid > .card:nth-child(4) { grid-column: 1; grid-row: 7; }
   .cab-cols { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ==========================================================
+   侧栏收起按钮固定在顶部（不随 #sidebarScroll 滚动）
+   ========================================================== */
+html[data-theme] .sidebar > .sidebar-head { flex: none; padding: 12px 10px 0 14px; }
+html[data-theme] .sidebar > .sidebar-head .sidebar-toggle-row { margin: 0 0 4px; }
+html[data-theme] .sidebar > .sidebar-scroll { margin-top: 4px; }
+html[data-theme] .layout.side-collapsed .sidebar > .sidebar-head { padding: 12px 8px 0; display: flex; justify-content: center; }
+html[data-theme] .layout.side-collapsed .sidebar > .sidebar-head .sidebar-toggle-row { margin: 0 auto 4px; }
+
+/* ==========================================================
+   家庭模块重构：总览 / 资产 / 记录与提醒
+   ========================================================== */
+.fam-dash-top { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.fam-dash-top .card { display: flex; flex-direction: column; min-height: 248px; margin-bottom: 0; }
+.fam-dash-top .card-head { flex: none; }
+.fam-dash-top .fam-dash-body { flex: 1; min-height: 0; max-height: 300px; overflow-y: auto; }
+.fam-rem-type {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 40px; height: 22px; padding: 0 8px; border-radius: 999px;
+  background: var(--secondary); color: var(--text-2); font-size: 12px; font-weight: 600;
+}
+.fam-asset-list { padding-top: 6px; }
+.fam-asset-row {
+  display: flex; align-items: center; gap: 10px; padding: 10px 4px;
+  border-bottom: 1px solid var(--border-hair); text-decoration: none; color: var(--text);
+  transition: color .14s ease;
+}
+.fam-asset-row:last-of-type { border-bottom: none; }
+.fam-asset-row:hover { color: var(--primary-dark); }
+.fam-asset-ic {
+  width: 30px; height: 30px; border-radius: 9px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--primary-soft); color: var(--primary-dark);
+}
+.fam-asset-name { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 550; }
+.fam-asset-num { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.fam-asset-arrow { display: inline-flex; color: var(--text-3); flex: none; }
+.fam-asset-empty { padding: 14px 4px 4px; font-size: 13.5px; color: var(--text-3); }
+.fam-quick-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.fam-subtabs { margin-top: 10px; }
+.fam-subtab-body { margin-top: 12px; }
+.fam-filter-n { font-size: 12px; opacity: .7; margin-left: 2px; font-variant-numeric: tabular-nums; }
+@media (max-width: 980px) {
+  .fam-dash-top { grid-template-columns: minmax(0, 1fr); }
+  .fam-dash-top .card { min-height: 0; }
+}
