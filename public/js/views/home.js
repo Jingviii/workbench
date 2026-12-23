@@ -143,7 +143,7 @@ export function render(viewEl) {
     }
     const total = days.reduce((s, d) => s + d.items.length, 0);
     if (!total) {
-      return `<div class="card"><div class="card-head"><h2>未来 5 天日程</h2><a class="link" href="#/plan">去日程计划</a></div>
+      return `<div class="card"><div class="card-head"><h2>未来 5 天日程</h2><a class="link ov-go" href="#/plan">去日程计划</a></div>
         <div class="empty" style="padding:18px 0">未来 5 天暂无日程安排</div></div>`;
     }
     const cardHtml = days.map((d) => {
@@ -161,7 +161,7 @@ export function render(viewEl) {
         <div class="fday-items" style="padding:6px 8px;font-size:14.5px">${itemsHtml}</div>
       </div>`;
     }).join('');
-    return `<div class="card"><div class="card-head"><h2>未来 5 天日程</h2><a class="link" href="#/plan">去日程计划</a></div>
+    return `<div class="card"><div class="card-head"><h2>未来 5 天日程</h2><a class="link ov-go" href="#/plan">去日程计划</a></div>
       <div style="display:flex;gap:0;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden">${cardHtml}</div></div>`;
   })();
 
@@ -222,7 +222,7 @@ export function render(viewEl) {
 
   const fitCard = `
     <div class="card" style="margin:0">
-      <div class="card-head"><h2>健身打卡</h2><a class="link" href="#/fitness">去健身</a></div>
+      <div class="card-head"><h2>健身打卡</h2><a class="link ov-go" href="#/fitness">去健身</a></div>
       ${totalCount
         ? `<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:8px;padding:0 4px"><span style="font-size:30px;font-weight:800;color:var(--green)">${doneCount}<span style="font-size:15.5px;color:var(--text-3)">/${totalCount}</span></span><span style="color:var(--text-3);font-size:13.5px">今日已打卡</span><span style="margin-left:auto;color:var(--text-3);font-size:13.5px">本周 ${weekDone} 天</span></div>
            ${doneNames.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px">${doneNames.map((n) => `<span style="display:inline-flex;align-items:center;gap:3px;background:var(--green);color:#fff;font-size:12.5px;font-weight:700;border-radius:12px;padding:2px 9px">✓ ${esc(n)}</span>`).join('')}</div>` : ''}
@@ -232,7 +232,7 @@ export function render(viewEl) {
 
   const tripCard = `
     <div class="card" style="margin:0">
-      <div class="card-head"><h2>出游计划</h2><a class="link" href="#/leisure">去休闲</a></div>
+      <div class="card-head"><h2>出游计划</h2><a class="link ov-go" href="#/leisure">去休闲</a></div>
       ${nextTrips.length
         ? nextTrips.map((t) => `<div class="lif-row">
             <div class="lif-cat-bar" style="background:var(--blue)"></div>
@@ -247,7 +247,7 @@ export function render(viewEl) {
   const RW_COLORS = ['#D6336C', '#6B8E23', '#3B6EF5', '#D97706'];
   const rewardCard = `
     <div class="card" style="margin:0">
-      <div class="card-head"><h2>奖励计划</h2><a class="link" href="#/leisure">去休闲</a></div>
+      <div class="card-head"><h2>奖励计划</h2><a class="link ov-go" href="#/leisure">去休闲</a></div>
       ${actRewards.length
         ? actRewards.map((r, i) => {
             const c = RW_COLORS[i % RW_COLORS.length];
@@ -263,7 +263,7 @@ export function render(viewEl) {
 
   const lifeCard = `
     <div class="card" style="margin:0">
-      <div class="card-head"><h2>即将到来</h2><a class="link" href="#/super-calendar">超级日历</a></div>
+      <div class="card-head"><h2>即将到来</h2><a class="link ov-go" href="#/super-calendar">超级日历</a></div>
       ${lifeHtml}
     </div>`;
 
@@ -289,7 +289,7 @@ export function render(viewEl) {
     </div>
 
     <div class="card sch-view">
-      <div class="card-head"><h2>今日计划</h2><a class="link" href="#/plan">去日程计划</a></div>
+      <div class="card-head"><h2>今日计划</h2><a class="link ov-go" href="#/plan">去日程计划</a></div>
       <div id="home-today-plan"></div>
     </div>
 

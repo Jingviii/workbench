@@ -1196,3 +1196,33 @@ html[data-theme] .wk-view .table-projects .ds:hover .ds-btn.status-inline .ds-ch
 html[data-theme] .wk-view .table-projects .ds.open > .ds-btn.status-inline {
   background: var(--card); border-color: var(--primary); color: var(--text); box-shadow: 0 0 0 3px var(--primary-soft);
 }
+
+/* ==========================================================
+   侧栏滚动条不越出圆角：内部专用滚动容器，上下/右侧留出圆角安全边距
+   （外层 .sidebar 只负责圆角玻璃壳，内容宽度与原版一致）
+   ========================================================== */
+html[data-theme] .sidebar { padding: 0; overflow: hidden; }
+html[data-theme] .sidebar > .sidebar-scroll {
+  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px;
+  margin: 12px 4px 10px 0; padding: 0 6px 0 10px;
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain;
+}
+html[data-theme] .layout.side-collapsed .sidebar { padding: 0; overflow: hidden; }
+html[data-theme] .layout.side-collapsed .sidebar .sidebar-scroll {
+  margin: 0; padding: 12px 8px 10px; overflow-y: auto; overflow-x: hidden;
+}
+html[data-theme] .layout.side-collapsed .sidebar .sidebar-scroll::-webkit-scrollbar { width: 0; height: 0; }
+
+/* 首页卡片右上角「去XXX / 超级日历」：平时隐藏，悬停卡片或键盘聚焦时出现；触屏常显 */
+.card > .card-head > .ov-go {
+  opacity: 0; pointer-events: none; transform: translateX(4px);
+  transition: opacity .18s ease, transform .18s ease;
+}
+.card:hover > .card-head .ov-go,
+.card:focus-within > .card-head .ov-go { opacity: 1; pointer-events: auto; transform: none; }
+@media (hover: none) {
+  .card > .card-head > .ov-go { opacity: 1; pointer-events: auto; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card > .card-head > .ov-go { transition: none; }
+}
