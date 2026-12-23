@@ -1162,3 +1162,37 @@ html[data-theme] .stat-grid .stat-card .stat-label { grid-column: 2; font-size: 
 .lif-filter-chip { height: 26px; padding: 0 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; border: 1px solid var(--border-soft); background: var(--card); color: var(--text-2); }
 .lif-filter-chip:hover { border-color: var(--border-strong); }
 .lif-filter-chip.on { background: var(--primary-soft); border-color: var(--border-soft); color: var(--primary-dark); }
+
+/* ==========================================================
+   台账 A 方案：隐藏「来源」列，六列重排；来源保留在筛选/悬停/详情
+   ========================================================== */
+.wk-view .table-projects tbody td { padding: 10px 12px; }
+.wk-view .table-projects th.num,
+.wk-view .table-projects td.num { text-align: right; }
+.wk-view .table-projects .pj-name { font-size: 14.5px; font-weight: 600; line-height: 1.4; }
+.wk-view .table-projects .pj-meta { margin-top: 2px; gap: 4px; }
+.wk-view .table-projects .pj-type { display: inline-block; max-width: 100%; font-size: 12.5px; font-weight: 500; line-height: 1.35; color: var(--text-2); white-space: normal; }
+
+/* 造价：去掉胶囊底，只留轻标签 + 右对齐等宽数字 */
+.wk-view .table-projects .amt-two { grid-template-columns: 28px 1fr; column-gap: 7px; row-gap: 1px; }
+.wk-view .table-projects .amt-tag { background: transparent; border-radius: 0; padding: 0; text-align: left; font-size: 12px; font-weight: 600; color: var(--text-3); }
+.wk-view .table-projects .amt-tag-audit,
+.wk-view .table-projects .amt-line:last-child .amt-tag { background: transparent; color: var(--primary-dark); }
+.wk-view .table-projects .amt-num { font-size: 14px; font-weight: 550; }
+.wk-view .table-projects .amt-line:last-child .amt-num { font-weight: 650; }
+
+/* 状态下拉：平时收起成轻胶囊，悬停/聚焦/展开才显边框 */
+html[data-theme] .wk-view .table-projects .ds { min-width: 86px; }
+html[data-theme] .wk-view .table-projects .ds-btn.status-inline {
+  height: 30px; min-height: 30px; padding: 4px 7px; font-size: 13px; font-weight: 550;
+  background: transparent; border: 1px solid transparent; color: var(--text-2); box-shadow: none;
+}
+html[data-theme] .wk-view .table-projects .ds-btn.status-inline .ds-chev { opacity: .35; transition: opacity .16s ease; }
+html[data-theme] .wk-view .table-projects .ds:hover .ds-btn.status-inline,
+html[data-theme] .wk-view .table-projects .ds-btn.status-inline:focus-visible {
+  background: var(--secondary); border-color: var(--border-hair); color: var(--text);
+}
+html[data-theme] .wk-view .table-projects .ds:hover .ds-btn.status-inline .ds-chev { opacity: .8; }
+html[data-theme] .wk-view .table-projects .ds.open > .ds-btn.status-inline {
+  background: var(--card); border-color: var(--primary); color: var(--text); box-shadow: 0 0 0 3px var(--primary-soft);
+}

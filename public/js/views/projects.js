@@ -407,8 +407,8 @@ function renderList(container) {
     const isAudit = String(p.project_type || '').includes('审核');
     const firstTag = isAudit ? '送审' : '编制';
     const lines = [];
-    if (p.submit_cents != null) lines.push(`<div class="amt-line"><span class="amt-tag">${firstTag}</span><span class="amt-num">${fmt(p.submit_cents)}</span></div>`);
-    if (p.audit_cents != null) lines.push(`<div class="amt-line"><span class="amt-tag">审定</span><span class="amt-num">${fmt(p.audit_cents)}</span></div>`);
+    if (p.submit_cents != null) lines.push(`<div class="amt-line"><span class="amt-tag amt-tag-first">${firstTag}</span><span class="amt-num">${fmt(p.submit_cents)}</span></div>`);
+    if (p.audit_cents != null) lines.push(`<div class="amt-line"><span class="amt-tag amt-tag-audit">审定</span><span class="amt-num">${fmt(p.audit_cents)}</span></div>`);
     if (!lines.length) return '<span class="amt-none">—</span>';
     return `<div class="amt-two">${lines.join('')}</div>`;
   };
@@ -431,14 +431,14 @@ function renderList(container) {
   const rowHtml = (p) => {
     const overdueRow = !p.stage_done && p.remaining_days != null && p.remaining_days < 0;
     const missingRow = (p.missing_docs || 0) > 0;
+    const srcTxt = [p.source_category, p.source].filter(Boolean).join(' · ');
     return `
     <tr class="pj-row${overdueRow ? ' is-overdue' : ''}${missingRow ? ' is-missing' : ''}" data-opendetail="${p.id}">
       <td>
-        <div class="pj-name" data-opendetail="${p.id}">${esc(p.name)}</div>
+        <div class="pj-name" data-opendetail="${p.id}"${srcTxt ? ` title="来源：${esc(srcTxt)}"` : ''}>${esc(p.name)}</div>
         <div class="pj-meta">${esc(dash(p.code))}${p.is_lead ? '<span class="badge blue">主办</span>' : ''}${p.missing_docs > 0 ? `<span class="badge red">缺件 ${p.missing_docs}</span>` : ''}</div>
       </td>
-      <td class="col-ctr nw"><span class="badge" style="background:var(--bg-2);color:var(--text-2)">${esc(dash(p.project_type))}</span></td>
-      <td>${esc(dash(p.source_category))}${p.source ? (p.source_category ? '·' : '') + esc(p.source) : ''}</td>
+      <td class="col-ctr nw"><span class="pj-type">${esc(dash(p.project_type))}</span></td>
       <td class="col-ctr"><span class="badge ${p.current_stage_status === '已完成' ? 'green' : (p.current_stage_status === '进行中' ? 'blue' : '')}">${esc(dash(p.current_stage_name))}</span></td>
       <td class="nw">${deadlineHtml(p)}</td>
       <td class="num">${amountHtml(p)}</td>
@@ -446,13 +446,13 @@ function renderList(container) {
         ${p.is_bad_debt ? '<br><span class="badge gray" style="margin-top:3px">坏账</span>' : ''}</td>
     </tr>`;
   };
-  // 列宽：项目列吃掉剩余空间，其余按内容最优宽度固定（table-layout: fixed）；去掉重复的「详情」列
+  // 列宽：来源列隐藏后，项目列吃掉释放的空间；其余列固定（table-layout: fixed）
   const colgroup = `<colgroup>
-      <col><col style="width:110px"><col style="width:156px"><col style="width:132px">
-      <col style="width:142px"><col style="width:166px"><col style="width:116px">
+      <col><col style="width:96px"><col style="width:124px"><col style="width:138px">
+      <col style="width:176px"><col style="width:112px">
     </colgroup>`;
   const theadHtml = `<thead><tr>
-      <th>项目</th><th class="col-ctr">类型</th><th>来源</th><th class="col-ctr">当前阶段</th><th>应完成</th>
+      <th>项目</th><th class="col-ctr">类型</th><th class="col-ctr">当前阶段</th><th>应完成</th>
       <th class="num">造价（元）</th><th class="col-ctr">状态</th>
     </tr></thead>`;
   container.innerHTML = `<div class="table-wrap table-wrap-project"><table class="table table-projects">${colgroup}${theadHtml}<tbody>${items.map(rowHtml).join('')}</tbody></table></div>`;
