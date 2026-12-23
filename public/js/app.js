@@ -324,7 +324,7 @@ window.__zj = { refreshAll, reloadAndRefresh, refreshShell: renderShell, refresh
 const THEME_PALETTES = {
   paper: { light: '#E85D3D', dark: '#FF7A59' },  // 晨雾微光（默认）
   apple: { light: '#2F6FED', dark: '#7AB3FF' },  // Aqua 蓝白
-  skeuo: { light: '#A9652E', dark: '#D6A05B' },  // 皮革手账
+  google: { light: '#1A73E8', dark: '#8AB4F8' },  // Google 极简
 };
 
 function refreshThemeColor() {
@@ -346,8 +346,9 @@ function pulseThemeTransition() {
 }
 
 export function applyTheme(themeId) {
-  // 有效主题白名单（晨雾微光 / Aqua 蓝白 / 拟物水晶，旧主题自动回退到 paper）
-  const VALID_THEMES = ['paper', 'apple', 'skeuo'];
+  if (themeId === 'skeuo') themeId = 'google';   // 旧拟物主题兼容映射
+  // 有效主题白名单（晨雾微光 / Aqua 蓝白 / Google 极简，旧主题自动回退到 paper）
+  const VALID_THEMES = ['paper', 'apple', 'google'];
   if (!themeId || VALID_THEMES.indexOf(themeId) < 0) themeId = 'paper';
   const link = qs('#themeLink');
   document.documentElement.dataset.theme = themeId;

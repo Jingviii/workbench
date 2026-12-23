@@ -21,13 +21,14 @@
   (function() {
     const THEME_COLORS = {
       apple: { light: '#2F6FED', dark: '#7AB3FF' },   // Aqua 蓝白
-      skeuo: { light: '#A9652E', dark: '#D6A05B' },   // 皮革手账
+      google: { light: '#1A73E8', dark: '#8AB4F8' },   // Google 极简
       paper: { light: '#E85D3D', dark: '#FF7A59' },   // 晨雾微光（默认）
     };
     // 有效主题白名单（旧主题自动回退到 paper）
-    const VALID_THEMES = ['paper', 'apple', 'skeuo'];
+    const VALID_THEMES = ['paper', 'apple', 'google'];
     function sanitizeTheme(t) {
       if (!t || t === 'default') return 'paper';
+      if (t === 'skeuo') return 'google';   // 旧拟物主题兼容映射
       return VALID_THEMES.indexOf(t) >= 0 ? t : 'paper';
     }
     // 先用本地缓存快速渲染（避免白屏），再异步从后端拉取跨设备同步值

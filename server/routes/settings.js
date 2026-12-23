@@ -264,8 +264,12 @@ const routes = async (app) => {
   });
 
   // 主题 + 明暗模式（跨设备同步，存 config.json）
-  const VALID_THEMES = ['paper', 'apple', 'skeuo'];
-  const normTheme = (t) => (VALID_THEMES.includes(String(t || '')) ? String(t) : 'paper');
+  const VALID_THEMES = ['paper', 'apple', 'google'];
+  const normTheme = (t) => {
+    const v = String(t || '');
+    const mapped = v === 'skeuo' ? 'google' : v;
+    return VALID_THEMES.includes(mapped) ? mapped : 'paper';
+  };
   app.get('/api/settings/theme', async () => {
     const c = config.load();
     return { theme: normTheme(c.theme), mode: c.mode === 'dark' ? 'dark' : 'light' };

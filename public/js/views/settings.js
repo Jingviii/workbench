@@ -1464,7 +1464,7 @@ function renderTheme(el) {
   const themeCards = [
     { id: 'paper', label: '晨雾微光', desc: '晨雾画布 · 毛玻璃卡片', swatch: '' },
     { id: 'apple', label: 'Aqua 蓝白', desc: '晴空蓝白 · 毛玻璃卡片', swatch: '' },
-    { id: 'skeuo', label: '皮革手账', desc: '牛皮封面 · 黄铜按键 · 纸张压印', swatch: '' },
+    { id: 'google', label: 'Google 极简', desc: 'Material 3 · 谷歌蓝 · 干净留白', swatch: '' },
   ].map((t) => `
     <label class="theme-card ${t.id === currentTheme ? 'is-active' : ''}" title="${t.desc}">
       <input type="radio" name="theme" value="${t.id}" ${t.id === currentTheme ? 'checked' : ''} hidden>
