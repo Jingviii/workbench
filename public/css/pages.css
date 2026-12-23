@@ -1979,3 +1979,35 @@ html[data-theme][data-mode] .detail-tab.active:hover {
 .board-card.dragging { opacity: .38; }
 .board-drag-ghost { cursor: grabbing !important; filter: none !important; }
 body.board-dragging, body.board-dragging * { cursor: grabbing !important; user-select: none !important; }
+
+/* ===== 删除按钮 & 按住删除：暗色也保持红色；进度改成整枚胶囊填充 ===== */
+html[data-theme][data-mode="dark"] .btn-danger-fill,
+html[data-theme][data-mode="dark"] .btn.hold-btn,
+html[data-theme][data-mode="dark"] .btn-danger-fill:hover,
+html[data-theme][data-mode="dark"] .btn.hold-btn:hover,
+html[data-theme][data-mode="dark"] .btn-danger-fill:active,
+html[data-theme][data-mode="dark"] .btn.hold-btn:active {
+  background: #c5221f;
+  border-color: #c5221f;
+  color: #ffffff;
+  text-shadow: none;
+}
+html[data-theme][data-mode="dark"] .btn-danger { color: #ff6b61; }
+html[data-theme][data-mode="dark"] .btn-danger:hover {
+  background: rgba(229, 72, 77, 0.18);
+  border-color: rgba(229, 72, 77, 0.42);
+  color: #ff9b95;
+}
+html[data-theme] .btn.hold-btn .hold-fill {
+  top: 0; right: auto; bottom: 0; left: 0;
+  width: calc(var(--hp, 0) * 100%);
+  height: auto; min-height: 0;
+  z-index: 1;
+  border: 0; border-radius: inherit;
+  background: linear-gradient(90deg, rgba(55, 2, 4, 0.44), rgba(55, 2, 4, 0.62));
+  box-shadow: inset -3px 0 0 rgba(255, 235, 225, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transform: none; transform-origin: left center;
+  pointer-events: none;
+}
+html[data-theme] .btn.hold-btn .hold-label,
+html[data-theme] .btn.hold-btn .hold-hint { z-index: 2; }
