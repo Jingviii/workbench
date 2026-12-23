@@ -231,8 +231,29 @@ function playFormation(container) {
     const sx = Math.min(1.7, Math.max(0.42, or.width / nr.width));
     const sy = Math.min(1.7, Math.max(0.42, or.height / nr.height));
     const arc = (fm.to === 'board' ? -1 : 1) * (26 + (idx % 4) * 7);
-    el.style.transformOrigin = 'top left';
     const delay = Math.min(260, idx * 18);
+    if (fm.to === 'board') {
+      // 切到看板：真实卡片保持静止可拖，只放一只 pointer-events:none 的飞行影子沿弧线落位
+      const ghost = el.cloneNode(true);
+      ghost.classList.add('board-ghost');
+      ghost.classList.remove('dragging');
+      ghost.removeAttribute('draggable');
+      ghost.style.cssText = `position:fixed;left:${nr.left}px;top:${nr.top}px;width:${nr.width}px;height:${nr.height}px;margin:0;padding:${getComputedStyle(el).padding};box-sizing:border-box;pointer-events:none;z-index:90;transform-origin:top left;opacity:.88;box-shadow:var(--shadow-2);`;
+      document.body.appendChild(ghost);
+      const anim = ghost.animate([
+        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.5, offset: 0 },
+        { transform: `translate(${dx * 0.52}px, ${dy * 0.52 + arc}px) scale(${(sx + 1) / 2}, ${(sy + 1) / 2})`, opacity: 0.82, offset: 0.55 },
+        { transform: 'translate(0, 0) scale(1, 1)', opacity: 0.88 },
+      ], { duration: 480, delay, easing: 'cubic-bezier(.2,.85,.25,1)', fill: 'backwards' });
+      const kill = () => { if (ghost.isConnected) ghost.remove(); };
+      anim.addEventListener('finish', kill);
+      anim.addEventListener('cancel', kill);
+      setTimeout(kill, 480 + delay + 120);
+      idx += 1;
+      continue;
+    }
+    // 切回列表：表格行本身不参与拖动，可直接做位移动画；结束/取消立即清理
+    el.style.transformOrigin = 'top left';
     const anim = el.animate([
       { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.55, offset: 0 },
       { transform: `translate(${dx * 0.52}px, ${dy * 0.52 + arc}px) scale(${(sx + 1) / 2}, ${(sy + 1) / 2})`, opacity: 0.86, offset: 0.55 },
@@ -247,7 +268,7 @@ function playFormation(container) {
     };
     anim.addEventListener('finish', clear);
     anim.addEventListener('cancel', () => { if (!cleared) { cleared = true; el.style.transformOrigin = ''; } });
-    // 兜底：即使 finish 事件没来，动画结束后也要清掉 transform-origin，不能挡住原生拖动
+    // 兜底：即使 finish 事件没来，动画结束后也要清掉 transform-origin
     setTimeout(clear, 520 + delay + 100);
     idx += 1;
   }
@@ -714,14 +735,7 @@ function renderBoard(container) {
         container.querySelectorAll('.board-col.drag-over').forEach((c) => c.classList.remove('drag-over'));
       };
       container.querySelectorAll('.board-card').forEach((card) => {
-        const settleForDrag = () => {
-          // 队形动画还没结束时也要能拖：按下/开始拖时立刻收掉该卡片的 WAAPI 动画与 transform-origin
-          card.getAnimations().forEach((a) => { try { a.cancel(); } catch {} });
-          card.style.transformOrigin = '';
-        };
-        card.addEventListener('pointerdown', settleForDrag);
         card.addEventListener('dragstart', (e) => {
-          settleForDrag();
           dragId = card.dataset.id; dragBoard = card.closest('.board');
           card.classList.add('dragging');
           if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); }
