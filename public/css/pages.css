@@ -1954,9 +1954,27 @@ html[data-theme] .corr-item .btn-sm { height: 25px; min-height: 25px; padding: 0
 html[data-theme] .dt-progress { padding: 0; overflow: hidden; }
 html[data-theme] .dt-progress .dt-body { padding: 9px 18px 11px; }
 
-/* 侧栏折叠按钮去文字只留图标；收起态 56px 窄轨，导航名称/悬停气泡照旧 */
-html[data-theme] .sidebar-toggle-row { width: 40px; height: 38px; padding: 0; justify-content: center; }
-html[data-theme] .layout.side-collapsed .sidebar { width: 56px; }
-html[data-theme] .layout.side-collapsed .sidebar .sidebar-scroll { padding: 12px 8px 10px; }
-html[data-theme] .layout.side-collapsed .sidebar .nav-item { min-height: 40px; }
-html[data-theme] .layout.side-collapsed .sidebar > .sidebar-head .sidebar-toggle-row { width: 36px; height: 36px; }
+/* 左侧导航紧凑重构：展开 200px / 收起 52px；折叠按钮并成顶部一条，图标与导航图标同列 */
+html[data-theme] .sidebar { width: 200px; }
+html[data-theme] .sidebar > .sidebar-head { flex: none; padding: 7px 8px 2px; display: flex; align-items: center; justify-content: center; }
+html[data-theme] .sidebar > .sidebar-head .sidebar-toggle-row {
+  width: 100%; height: 28px; margin: 0; padding: 0;
+  justify-content: center; gap: 0; border-radius: 8px;
+  background: transparent; border: 1px solid transparent; color: var(--text-3);
+}
+html[data-theme] .sidebar-toggle-row:hover { background: var(--secondary); color: var(--text); border-color: var(--border-hair); }
+html[data-theme] .sidebar-toggle-row .st-ic,
+html[data-theme] .sidebar-toggle-row svg { width: 17px; height: 17px; }
+html[data-theme] .sidebar > .sidebar-scroll { margin: 4px 2px 8px 0; padding: 0 6px 0 8px; }
+html[data-theme] .sidebar .nav-group { margin-top: 9px; gap: 2px; }
+html[data-theme] .sidebar .nav-group-title { padding: 2px 8px 5px; font-size: 11.5px; margin-bottom: 1px; }
+html[data-theme] .sidebar .nav-item { min-height: 38px; padding: 0 10px; gap: 9px; border-radius: 10px; }
+html[data-theme] .sidebar .nav-ic { width: 19px; height: 19px; }
+html[data-theme] .sidebar .nav-ic svg { width: 19px; height: 19px; }
+html[data-theme] .sidebar .nav-title { font-size: 14px; letter-spacing: 0; }
+html[data-theme] .sidebar .sidebar-version { padding: 8px 8px 2px; font-size: 11.5px; }
+html[data-theme] .layout.side-collapsed .sidebar { width: 52px; }
+html[data-theme] .layout.side-collapsed .sidebar > .sidebar-head { padding: 7px 8px 2px; justify-content: center; }
+html[data-theme] .layout.side-collapsed .sidebar > .sidebar-head .sidebar-toggle-row { width: 34px; height: 28px; padding: 0; margin: 0 auto; justify-content: center; }
+html[data-theme] .layout.side-collapsed .sidebar .sidebar-scroll { padding: 4px 6px 8px; }
+html[data-theme] .layout.side-collapsed .sidebar .nav-item { min-height: 38px; border-radius: 10px; }
