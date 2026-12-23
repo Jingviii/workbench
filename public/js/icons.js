@@ -24,6 +24,7 @@ const P = {
   menu: 'M4 7h16M4 12h16M4 17h16',
   panel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/><path d="M15 9l-3 3 3 3"/>',
   plus: 'M12 5v14M5 12h14',
+  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
   minus: 'M5 12h14',
   search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
   check: 'M5 13l4 4L19 7',

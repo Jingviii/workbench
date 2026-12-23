@@ -1672,3 +1672,68 @@ html[data-mode="dark"] .theme-swatch.sw-paper::after {
 /* 顶栏提醒条：内容装得下时静态完整显示，不滚动、不裁掉开头 */
 .ticker-track.is-static { animation: none; transform: none; }
 .ticker-track.is-static .ticker-item:last-child { border-right: none; }
+
+/* 顶栏框架全局统一：主题只改颜色/材质，不准改尺寸、间距、位置（后续加主题也受此约束） */
+html[data-theme] .topbar { padding: 0 28px 0 18px; gap: 12px; height: var(--topbar-h); }
+html[data-theme] .topbar .search-wrap { width: 254px; flex: none; }
+html[data-theme] .topbar .search-wrap .search {
+  width: calc(100% - 6px); max-width: none; min-height: 38px;
+  border-radius: 999px; font-size: 14px; padding-left: 16px;
+}
+html[data-theme] .topbar .icon-btn { width: 38px; height: 38px; border-radius: 13px; }
+html[data-theme] .top-clock { border-right: 0; padding-right: 4px; }
+html[data-theme] .top-clock .tc-solar { font-size: 13.5px; font-weight: 550; }
+
+/* 02 · Copy Done：复制按钮图标+文字滚成对勾，并弹提示 */
+.copy-done-btn { position: relative; min-width: 68px; overflow: visible; }
+.copy-done-btn .cd-roll { display: block; position: relative; height: 16px; line-height: 16px; overflow: hidden; }
+.copy-done-btn .cd-face { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 16px; white-space: nowrap; transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .2s ease; }
+.copy-done-btn .cd-face svg { flex: none; }
+.copy-done-btn .cd-done { position: absolute; left: 0; top: 0; width: 100%; transform: translateY(100%); opacity: 0; }
+.copy-done-btn.is-copied .cd-idle { transform: translateY(-100%); opacity: 0; }
+.copy-done-btn.is-copied .cd-done { transform: translateY(0); opacity: 1; }
+.copy-done-btn::after {
+  content: '已复制到剪贴板'; position: absolute; right: 0; bottom: calc(100% + 7px);
+  padding: 4px 8px; border-radius: 6px; background: var(--text); color: var(--card);
+  font-size: 12px; line-height: 1.2; white-space: nowrap; pointer-events: none;
+  opacity: 0; transform: translateY(4px); transition: opacity .18s ease, transform .18s ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .18); z-index: 20;
+}
+.copy-done-btn.is-copied::after { opacity: 1; transform: translateY(0); }
+@media (prefers-reduced-motion: reduce) {
+  .copy-done-btn .cd-face, .copy-done-btn::after { transition: none; }
+}
+
+/* 04 · Sort Header：项目台账表头排序指示 + 次级排序序号 */
+.table-projects th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.table-projects th.sortable:hover { color: var(--primary-dark); }
+.table-projects th.sortable:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
+.table-projects th.sortable::after {
+  content: ''; display: inline-block; width: 0; height: 0; margin-left: 5px; vertical-align: 2px;
+  border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 5px solid currentColor;
+  opacity: .22; transition: opacity .15s ease, transform .15s ease;
+}
+.table-projects th.sortable.sorted::after { opacity: .85; }
+.table-projects th.sortable.sorted.desc::after { transform: rotate(180deg); }
+.table-projects th.sortable .th-rank {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 14px; height: 14px;
+  margin-left: 3px; padding: 0 3px; border-radius: 999px; font-size: 10px; line-height: 1;
+  background: var(--primary-soft); color: var(--primary-dark); vertical-align: 1px;
+}
+
+/* 08 · Snap Stack（磁吸排序）：设置 · 导航顺序拖动手柄 */
+.nav-order-row { transition: transform .22s cubic-bezier(.34, 1.56, .64, 1), background .18s ease, box-shadow .18s ease; }
+.nav-order-row.dragging {
+  position: relative; z-index: 3; background: var(--card); border-radius: 12px;
+  box-shadow: 0 10px 26px rgba(20, 24, 30, .16); transition: none;
+}
+.nav-order-handle {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 28px;
+  color: var(--text-3); cursor: grab; touch-action: none; flex: none; border-radius: 7px;
+}
+.nav-order-handle:hover { color: var(--text); background: var(--secondary); }
+.nav-order-handle:active { cursor: grabbing; }
+.nav-order-handle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .nav-order-row { transition: none; }
+}

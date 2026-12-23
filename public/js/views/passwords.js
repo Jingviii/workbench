@@ -143,7 +143,9 @@ function renderDetail(p) {
               <span class="pw-acc-label">${esc(a.label || '账号' + (i + 1))}</span>
               <span class="pw-acc-val">${esc(a.username || '')}</span>
               ${a.remark ? `<span class="pw-acc-remark" style="color:var(--text-3);font-size:13.5px;margin-left:8px">${esc(a.remark)}</span>` : ''}
-              <button class="btn btn-xs" data-copy="${esc(a.username || '')}">复制</button>
+              <button class="btn btn-xs copy-done-btn" data-copy="${esc(a.username || '')}">
+                <span class="cd-roll"><span class="cd-face cd-idle">${icon('copy', { size: 13, stroke: 1.8 })}<span>复制</span></span><span class="cd-face cd-done">${icon('check', { size: 13, stroke: 2.2 })}<span>已复制</span></span></span>
+              </button>
             </div>
             <div class="pw-acc-row">
               <span class="pw-acc-label">密码</span>
@@ -155,7 +157,9 @@ function renderDetail(p) {
                   <span class="pw-eye-ic">${icon('eye', { size: 15, stroke: 1.8 })}<i class="pw-eye-slash" aria-hidden="true"></i></span>
                   <span class="pw-eye-txt">显示</span>
                 </button>
-                <button class="btn btn-xs" data-copy="${esc(a.password || '')}">复制</button>
+                <button class="btn btn-xs copy-done-btn" data-copy="${esc(a.password || '')}">
+                  <span class="cd-roll"><span class="cd-face cd-idle">${icon('copy', { size: 13, stroke: 1.8 })}<span>复制</span></span><span class="cd-face cd-done">${icon('check', { size: 13, stroke: 2.2 })}<span>已复制</span></span></span>
+                </button>
               </span>
             </div>
           </div>`).join('') : '<div style="color:var(--text-3);padding:12px 0">暂无账号</div>'}
@@ -183,9 +187,18 @@ function bind() {
     pwSelId = null;
     await reload();
   });
+  // DawnUI · Copy Done 思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）
+  const markCopied = (b) => {
+    b.classList.remove('is-copied');
+    void b.offsetWidth;
+    b.classList.add('is-copied');
+    clearTimeout(b._copyT);
+    b._copyT = setTimeout(() => b.classList.remove('is-copied'), 1700);
+  };
   v.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async (e) => {
-    const txt = b.dataset.copy;
-    try { await navigator.clipboard.writeText(txt); toast('已复制'); }
+    e.preventDefault();
+    const txt = b.dataset.copy || '';
+    try { await navigator.clipboard.writeText(txt); markCopied(b); }
     catch { toast('复制失败，请手动选择'); }
   }));
   // DawnUI · Eye Reveal 思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）

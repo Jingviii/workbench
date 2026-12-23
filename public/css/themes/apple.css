@@ -455,8 +455,6 @@ html[data-theme="apple"] {
   --card-pad: 22px;
 }
 html[data-theme="apple"] .topbar {
-  padding: 0 28px 0 18px;
-  height: var(--topbar-h);
   border-bottom: 0;
   box-shadow: none;
 }

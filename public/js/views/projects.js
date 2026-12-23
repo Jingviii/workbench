@@ -21,9 +21,45 @@ let viewBound = false;      // #view 上的委托监听是否已绑定（防重�
 let filtersRestored = false; // 上次筛选条件是否已从本地恢复
 
 const PRJ_FILTER_KEY = 'zj_project_filters_v1';
+const PRJ_HSORT_KEY = PRJ_FILTER_KEY + ':hsort';
 const FILTER_KEYS = ['q', 'status', 'type', 'sourceCats', 'sourceNames', 'client', 'bad', 'unpaid', 'missing', 'year', 'alert', 'toarchive', 'sort', 'dir', 'done', 'view'];
+// DawnUI · Sort Header 思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）
+// 表头多列排序：新列排最前，上一次的列自动成为次级排序；点同一列 asc → desc → 取消。
+const SORT_COLS = {
+  name: { get: (p) => p.name || '' },
+  type: { get: (p) => p.project_type || '' },
+  stage: { get: (p) => p.current_stage_name || '' },
+  deadline: { get: (p) => p.deadline_date || '9999-99-99' },
+  amount: { get: (p) => Number(p.audit_cents ?? p.submit_cents ?? -1) },
+  status: { get: (p) => p.status || '' },
+};
+let headerSort = [];
+try {
+  const raw = JSON.parse(localStorage.getItem(PRJ_HSORT_KEY) || '[]');
+  if (Array.isArray(raw)) headerSort = raw.filter((x) => x && SORT_COLS[x.key] && (x.dir === 'asc' || x.dir === 'desc')).slice(0, 3);
+} catch {}
+function saveHeaderSort() {
+  try { localStorage.setItem(PRJ_HSORT_KEY, JSON.stringify(headerSort)); } catch {}
+}
+function sortedByHeader(items) {
+  if (!headerSort.length) return items;
+  const arr = items.map((p, i) => ({ p, i }));
+  arr.sort((a, b) => {
+    for (const { key, dir } of headerSort) {
+      const av = SORT_COLS[key].get(a.p);
+      const bv = SORT_COLS[key].get(b.p);
+      let cmp = 0;
+      if (typeof av === 'number' && typeof bv === 'number') cmp = av - bv;
+      else cmp = String(av).localeCompare(String(bv), 'zh-Hans-CN', { numeric: true });
+      if (cmp) return dir === 'asc' ? cmp : -cmp;
+    }
+    return a.i - b.i;
+  });
+  return arr.map((x) => x.p);
+}
 function resetProjectFilters(q) {
   Object.assign(q, { q: '', status: '', type: '', source: '', sourceCats: [], sourceNames: [], client: '', bad: '', unpaid: '', missing: '', year: '', alert: '', toarchive: '', sort: '', dir: '', done: '' });
+  headerSort = []; saveHeaderSort();
 }
 function saveProjectFilters() {
   try {
@@ -395,6 +431,8 @@ export function render(viewEl) {
 }
 
 function renderList(container) {
+  const oldTops = new Map();
+  container.querySelectorAll('tbody tr[data-opendetail]').forEach((tr) => oldTops.set(tr.dataset.opendetail, tr.getBoundingClientRect().top));
   if (!state.projects.items.length) {
     const filtered = activeFilterList(state.projectQuery).length > 0;
     container.innerHTML = filtered
@@ -426,7 +464,7 @@ function renderList(container) {
     const strong = d != null && d <= 7 && !p.stage_done ? 600 : 400;
     return `<div class="dl-cell"><span style="color:${color};font-weight:${strong}">${p.deadline_date}</span>${badge}</div>`;
   };
-  const items = state.projects.items || [];
+  const items = sortedByHeader(state.projects.items || []);
   // 行布局：项目名可换行（行高随内容自适应），其余列固定宽度、不换行
   const rowHtml = (p) => {
     const overdueRow = !p.stage_done && p.remaining_days != null && p.remaining_days < 0;
@@ -451,11 +489,48 @@ function renderList(container) {
       <col><col class="col-type"><col class="col-stage"><col class="col-due">
       <col class="col-amount"><col class="col-status">
     </colgroup>`;
+  const th = (key, label, cls = '') => {
+    const idx = headerSort.findIndex((x) => x.key === key);
+    const cur = idx >= 0 ? headerSort[idx] : null;
+    const rank = cur && headerSort.length > 1 ? `<span class="th-rank">${idx + 1}</span>` : '';
+    return `<th class="${cls}${cls ? ' ' : ''}sortable${cur ? ' sorted ' + cur.dir : ''}" data-sort="${key}" tabindex="0" role="button" aria-sort="${cur ? (cur.dir === 'asc' ? 'ascending' : 'descending') : 'none'}">${label}${rank}</th>`;
+  };
   const theadHtml = `<thead><tr>
-      <th>项目</th><th class="col-ctr">类型</th><th class="col-ctr">当前阶段</th><th>应完成</th>
-      <th class="num">造价（元）</th><th class="col-ctr">状态</th>
+      ${th('name', '项目')}${th('type', '类型', 'col-ctr')}${th('stage', '当前阶段', 'col-ctr')}${th('deadline', '应完成')}
+      ${th('amount', '造价（元）', 'num')}${th('status', '状态', 'col-ctr')}
     </tr></thead>`;
   container.innerHTML = `<div class="table-wrap table-wrap-project"><table class="table table-projects">${colgroup}${theadHtml}<tbody>${items.map(rowHtml).join('')}</tbody></table></div>`;
+  // 行平滑移动（FLIP）：只在同一张表内重排时播；首次进入/整页重绘没有旧坐标
+  if (oldTops.size && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+    container.querySelectorAll('tbody tr[data-opendetail]').forEach((tr) => {
+      const old = oldTops.get(tr.dataset.opendetail);
+      if (old == null) return;
+      const dy = old - tr.getBoundingClientRect().top;
+      if (Math.abs(dy) > 2) tr.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], { duration: 280, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    });
+  }
+  // 表头点击/键盘：asc → desc → 取消；新列排最前，旧列降为次级排序
+  container.querySelectorAll('th[data-sort]').forEach((el) => {
+    const act = () => {
+      const key = el.dataset.sort;
+      const idx = headerSort.findIndex((x) => x.key === key);
+      if (idx === -1) { headerSort.unshift({ key, dir: 'asc' }); if (headerSort.length > 3) headerSort.length = 3; }
+      else if (headerSort[idx].dir === 'asc') headerSort[idx].dir = 'desc';
+      else headerSort.splice(idx, 1);
+      saveHeaderSort();
+      if (state.projectQuery.sort) {
+        state.projectQuery.sort = '';
+        saveProjectFilters();
+        const chip = document.querySelector('.wk-view [data-chip-remove="sort"]');
+        if (chip) chip.remove();
+      }
+      renderList(container);
+    };
+    el.addEventListener('click', act);
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); }
+    });
+  });
 }
 
 // 看板类别：对应6个阶段模板字典

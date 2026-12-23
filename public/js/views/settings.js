@@ -909,7 +909,8 @@ function renderNavOrder(el) {
         「日常」「系统」固定在上下两端；工作、工具、生活、家庭可用上移 / 下移调整，保存后左侧导航立即生效。
       </div>
       ${order.map((k, i) => `
-        <div class="nav-order-row">
+        <div class="nav-order-row" data-nav-order-row="${k}">
+          <span class="nav-order-handle" data-nav-drag="${k}" role="button" tabindex="0" title="拖动排序（↑↓ 键也可）" aria-label="拖动排序 ${def(k)[1]}">${icon('grip', { size: 16 })}</span>
           <span class="nav-order-idx">${i + 1}</span>
           <span class="nav-order-main"><b>${def(k)[1]}</b><span>${def(k)[2]}</span></span>
           <button class="icon-btn" data-nav-up="${k}" title="上移" ${i === 0 ? 'disabled' : ''}>${icon('chevU', { size: 16 })}</button>
@@ -938,6 +939,67 @@ function renderNavOrder(el) {
     b.addEventListener('click', () => move(b.dataset.navUp, -1)));
   el.querySelectorAll('[data-nav-down]').forEach((b) =>
     b.addEventListener('click', () => move(b.dataset.navDown, 1)));
+
+  // DawnUI · Snap Stack（磁吸排序）思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）
+  // 拖动手柄排序：拖动行跟手，相邻行让位，松手后保存并重新吸附；键盘 ↑↓ 也可移动。
+  let drag = null;
+  el.querySelectorAll('[data-nav-drag]').forEach((h) => {
+    const key = h.dataset.navDrag;
+    h.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp') { e.preventDefault(); move(key, -1); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); move(key, 1); }
+    });
+    h.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      const row = h.closest('.nav-order-row');
+      const rows = [...el.querySelectorAll('.nav-order-row')];
+      const from = rows.indexOf(row);
+      if (from < 0) return;
+      e.preventDefault();
+      const rects = rows.map((r) => r.getBoundingClientRect());
+      const step = rows.length > 1 ? (rects[1].top - rects[0].top) : rects[0].height;
+      drag = { row, rows, rects, from, to: from, startY: e.clientY, step, key };
+      row.classList.add('dragging');
+      if (h.setPointerCapture) { try { h.setPointerCapture(e.pointerId); } catch {} }
+    });
+    h.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dy = e.clientY - drag.startY;
+      drag.row.style.transform = `translateY(${dy}px)`;
+      const center = drag.rects[drag.from].top + drag.rects[drag.from].height / 2 + dy;
+      let to = drag.from;
+      for (let i = 0; i < drag.rows.length; i++) {
+        if (i === drag.from) continue;
+        const c = drag.rects[i].top + drag.rects[i].height / 2;
+        if (i < drag.from && center < c) { to = i; break; }
+        if (i > drag.from && center > c) to = i;
+      }
+      if (to !== drag.to) {
+        drag.to = to;
+        drag.rows.forEach((r, i) => {
+          if (r === drag.row) return;
+          let shift = 0;
+          if (drag.from < to && i > drag.from && i <= to) shift = -drag.step;
+          else if (drag.from > to && i >= to && i < drag.from) shift = drag.step;
+          r.style.transform = shift ? `translateY(${shift}px)` : '';
+        });
+      }
+    });
+    const finish = async () => {
+      if (!drag) return;
+      const d = drag; drag = null;
+      d.row.classList.remove('dragging');
+      d.rows.forEach((r) => { r.style.transform = ''; });
+      if (d.to !== d.from) {
+        const cur = (state.navOrder || order).slice();
+        const [item] = cur.splice(d.from, 1);
+        cur.splice(d.to, 0, item);
+        await save(cur);
+      }
+    };
+    h.addEventListener('pointerup', finish);
+    h.addEventListener('pointercancel', finish);
+  });
 }
 
 // ---------- 工具分类模块开关 ----------

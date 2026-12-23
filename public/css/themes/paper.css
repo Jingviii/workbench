@@ -138,8 +138,6 @@ html[data-theme="paper"] .topbar {
   background: transparent;
   border-bottom: 0;
   box-shadow: none;
-  padding: 0 28px 0 18px;
-  gap: 12px;
 }
 html[data-theme="paper"] .brand { gap: 10px; font-family: var(--font); font-weight: 600; }
 html[data-theme="paper"] .brand-mark {
@@ -159,14 +157,9 @@ html[data-theme="paper"] .sidebar-toggle {
 html[data-theme="paper"] .sidebar-toggle:hover { background: rgba(255, 255, 255, 0.92); }
 
 html[data-theme="paper"] .topbar .search-wrap .search {
-  max-width: 268px;
-  min-height: 38px;
-  border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.8);
   background: rgba(255, 255, 255, 0.55);
   box-shadow: 0 1px 2px rgba(20, 24, 30, 0.04);
-  font-size: 14px;
-  padding-left: 16px;
 }
 html[data-theme="paper"] .topbar .search:focus {
   background: #fff;
@@ -175,12 +168,9 @@ html[data-theme="paper"] .topbar .search:focus {
 }
 html[data-theme="paper"] .search-kbd { border: 0; background: rgba(20, 24, 30, 0.055); color: var(--text-3); }
 
-html[data-theme="paper"] .top-clock { border-right: 0; padding-right: 4px; }
-html[data-theme="paper"] .top-clock .tc-solar { font-weight: 550; font-size: 13.5px; color: var(--text); }
+html[data-theme="paper"] .top-clock .tc-solar { color: var(--text); }
 html[data-theme="paper"] .top-clock .tc-lunar { font-size: 12.5px; }
 html[data-theme="paper"] .topbar .icon-btn {
-  width: 38px; height: 38px;
-  border-radius: 13px;
   border: 1px solid rgba(255, 255, 255, 0.8);
   background: rgba(255, 255, 255, 0.5);
   box-shadow: 0 1px 2px rgba(20, 24, 30, 0.04);
@@ -514,8 +504,6 @@ html[data-theme="paper"] .btn-danger-fill { background: var(--red); border-color
 html[data-theme="paper"] .btn-danger-fill:hover { background: var(--red); color: #fff; filter: brightness(1.04); }
 
 html[data-theme="paper"] .icon-btn {
-  width: 36px; height: 36px;
-  border-radius: 12px;
   border: 1px solid transparent;
   background: transparent;
   box-shadow: none;
