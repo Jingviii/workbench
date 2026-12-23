@@ -118,18 +118,23 @@ export function render(viewEl) {
     <td class="num">${rateText(t.audit_rate)}</td>
   </tr>`;
 
-  const itemRows = (data.items || []).map((it) => `<tr>
+  const itemRows = (data.items || []).map((it) => {
+    const c = it.compile_cents != null ? yuanText(it.compile_cents) : '—';
+    const b = it.before_cents != null ? yuanText(it.before_cents) : '—';
+    const a = it.after_cents != null ? yuanText(it.after_cents) : '—';
+    return `<tr>
     <td class="nw">${esc(it.completed_on || '—')}</td>
-    <td><a href="#/projects/${it.id}">${esc(it.name)}</a>${it.incomplete ? ' <span class="badge orange ann-incomplete" title="本人行的编制/审前、审后金额未同时填写，未参与审核率计算">信息不完整，未参与计算</span>' : ''}</td>
-    <td>${esc(it.project_type || '—')}</td>
-    <td>${esc(it.source_category || '—')}</td>
-    <td>${esc(it.source || '—')}</td>
-    <td>${esc(it.region || '—')}</td>
-    <td class="num">${it.compile_cents != null ? yuanText(it.compile_cents) : '—'}</td>
-    <td class="num">${it.before_cents != null ? yuanText(it.before_cents) : '—'}</td>
-    <td class="num">${it.after_cents != null ? yuanText(it.after_cents) : '—'}</td>
+    <td class="ann-proj-cell"><a class="ann-proj-name" href="#/projects/${it.id}">${esc(it.name)}</a>${it.incomplete ? '<span class="badge orange ann-incomplete" title="本人行的编制/审前、审后金额未同时填写，未参与审核率计算">信息不完整，未参与计算</span>' : ''}</td>
+    <td class="ann-cell-ell" title="${esc(it.project_type || '—')}">${esc(it.project_type || '—')}</td>
+    <td class="ann-cell-ell" title="${esc(it.source_category || '—')}">${esc(it.source_category || '—')}</td>
+    <td class="ann-cell-ell" title="${esc(it.source || '—')}">${esc(it.source || '—')}</td>
+    <td class="ann-cell-ell" title="${esc(it.region || '—')}">${esc(it.region || '—')}</td>
+    <td class="num" title="${esc(c)}">${c}</td>
+    <td class="num" title="${esc(b)}">${b}</td>
+    <td class="num" title="${esc(a)}">${a}</td>
     <td class="num">${rateText(it.audit_rate)}</td>
-  </tr>`).join('');
+  </tr>`;
+  }).join('');
 
   viewEl.innerHTML = `
     <div class="wk-pagehead">
