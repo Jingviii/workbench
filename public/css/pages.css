@@ -1553,3 +1553,18 @@ html[data-theme="apple"] .wk-tab.on,
 html[data-theme="apple"] .kb-chip.on,
 html[data-theme="apple"] .lif-yr-tab.on,
 html[data-theme="apple"] .settings-tabs a.active { box-shadow: 0 4px 10px rgba(26, 109, 208, 0.24); }
+
+/* Aqua 渐变元素：背景默认只铺到 padding-box，边框那一圈会露出半透明描边，
+   底部看起来像多出一条浅色线、像超出边框；让渐变铺到 border-box，边框与渐变一体。 */
+html[data-theme="apple"] .btn-primary,
+html[data-theme="apple"] .btn:not(.btn-primary):not(.btn-ghost),
+html[data-theme="apple"] .brand-mark,
+html[data-theme="apple"] .page-ic,
+html[data-theme="apple"] .wk-ic,
+html[data-theme="apple"] .lif-page-ic,
+html[data-theme="apple"] .kb-head-ic,
+html[data-theme="apple"] .nav-item.active,
+html[data-theme="apple"] .wk-tab.on,
+html[data-theme="apple"] .kb-chip.on,
+html[data-theme="apple"] .lif-yr-tab.on,
+html[data-theme="apple"] .settings-tabs a.active { background-origin: border-box; }
