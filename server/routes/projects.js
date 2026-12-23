@@ -381,24 +381,30 @@ const routes = async (app) => {
     const rateOf = (before, after) => (before != null && after != null && before > 0
       ? Math.round(((before - after) / before) * 10000) / 100 : null);
     const roll = (rows) => {
-      let before = 0, after = 0, filledBefore = 0, filledAfter = 0, filledAny = 0;
-      let paired = 0, pairedBefore = 0, pairedAfter = 0, incomplete = 0;
+      let compile = 0, compileN = 0, before = 0, beforeN = 0, after = 0, afterN = 0;
+      let filledAny = 0, paired = 0, pairedBefore = 0, pairedAfter = 0, incomplete = 0;
       for (const r of rows) {
         const f = moneyFacts(r);
-        if (f.b != null) { before += f.b; filledBefore += 1; }
-        if (f.a != null) { after += f.a; filledAfter += 1; }
-        if (f.b != null || f.a != null) filledAny += 1;
-        if (f.incomplete) incomplete += 1;
-        if (f.audit && f.b != null && f.a != null) { paired += 1; pairedBefore += f.b; pairedAfter += f.a; }
+        if (f.audit) {
+          if (f.b != null) { before += f.b; beforeN += 1; }
+          if (f.a != null) { after += f.a; afterN += 1; }
+          if (f.b != null || f.a != null) filledAny += 1;
+          if (f.incomplete) incomplete += 1;
+          if (f.b != null && f.a != null) { paired += 1; pairedBefore += f.b; pairedAfter += f.a; }
+        } else if (f.b != null) {
+          compile += f.b; compileN += 1; filledAny += 1;
+        }
       }
       return {
         projects: rows.length,
         filled_projects: filledAny,
-        filled_before: filledBefore,
-        filled_after: filledAfter,
+        filled_compile: compileN,
+        filled_before: beforeN,
+        filled_after: afterN,
         incomplete_count: incomplete,
-        before_cents: filledBefore ? before : null,
-        after_cents: filledAfter ? after : null,
+        compile_cents: compileN ? compile : null,
+        before_cents: beforeN ? before : null,
+        after_cents: afterN ? after : null,
         paired_count: paired,
         paired_before_cents: paired ? pairedBefore : null,
         paired_after_cents: paired ? pairedAfter : null,
@@ -418,7 +424,9 @@ const routes = async (app) => {
           is_audit: f.audit,
           source_category: r.source_category, source: r.source, region: r.region,
           client_unit: r.client_unit, entrust_date: r.entrust_date, completed_on: r.completed_on,
-          before_cents: f.b, after_cents: f.a,
+          compile_cents: f.audit ? null : f.b,
+          before_cents: f.audit ? f.b : null,
+          after_cents: f.audit ? f.a : null,
           incomplete: f.incomplete,
           audit_rate: f.audit ? rateOf(f.b, f.a) : null,
         };
