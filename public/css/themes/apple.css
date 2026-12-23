@@ -728,3 +728,20 @@ html[data-theme="apple"][data-mode="dark"] .btn.btn-danger-fill:not(.btn-primary
   border-color: rgba(255, 130, 134, 0.4);
   color: #FFFFFF;
 }
+
+/* Aqua：按住确认按钮保持红底白字，不被浅色普通按钮规则覆盖 */
+html[data-theme="apple"] .btn.btn-danger.hold-btn:not(.btn-primary):not(.btn-ghost),
+html[data-theme="apple"] .btn.btn-danger.hold-btn:not(.btn-primary):not(.btn-ghost):hover {
+  background: linear-gradient(180deg, #FF8488 0%, #E5484D 52%, #C7353B 100%);
+  border-color: rgba(140, 25, 32, 0.45);
+  color: #FFFFFF;
+  text-shadow: 0 1px 1px rgba(90, 10, 14, 0.28);
+  box-shadow: 0 4px 12px rgba(229, 72, 77, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+html[data-theme="apple"] .btn.btn-danger.hold-btn:not(.btn-primary):not(.btn-ghost):hover { filter: brightness(1.05); }
+html[data-theme="apple"][data-mode="dark"] .btn.btn-danger.hold-btn:not(.btn-primary):not(.btn-ghost),
+html[data-theme="apple"][data-mode="dark"] .btn.btn-danger.hold-btn:not(.btn-primary):not(.btn-ghost):hover {
+  background: linear-gradient(180deg, #FF8F93 0%, #E95056 52%, #C93A40 100%);
+  color: #FFFFFF;
+  border-color: rgba(255, 130, 134, 0.4);
+}

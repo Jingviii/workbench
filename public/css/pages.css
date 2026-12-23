@@ -1249,3 +1249,37 @@ html[data-theme] .sidebar-toggle-row .st-ic svg { display: block; width: 18px; h
 .fam-veh-meta { display: flex; flex-direction: column; gap: 4px; }
 .fam-veh-model { font-size: 13.5px; color: var(--text-2); line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .fam-veh-info { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 13.5px; color: var(--text-3); line-height: 1.55; }
+
+/* 删除二次确认·按住进度：更醒目的进度填充 + 剩余秒数倒计时，明确告诉还要按多久 */
+.btn.hold-btn {
+  min-width: 166px; padding: 0 13px; gap: 8px;
+  background: #e5484d; border-color: #e5484d; color: #fff;
+  box-shadow: 0 4px 12px rgba(229, 72, 77, .26), inset 0 1px 0 rgba(255, 255, 255, .25);
+  transition: transform .12s ease, box-shadow .16s ease, filter .16s ease;
+}
+.btn.hold-btn:hover { background: #e5484d; color: #fff; filter: brightness(1.04); }
+.btn.hold-btn .hold-label { position: relative; z-index: 1; font-weight: 650; }
+.btn.hold-btn .hold-fill {
+  background: linear-gradient(90deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .48));
+  border-right: 2px solid rgba(255, 255, 255, .9);
+  box-shadow: 2px 0 8px rgba(255, 255, 255, .25);
+}
+.btn.hold-btn .hold-hint {
+  position: relative; z-index: 1; opacity: .96; font-size: 12px; font-weight: 600;
+  min-width: 76px; text-align: right; padding-left: 8px; margin-left: 1px;
+  border-left: 1px solid rgba(255, 255, 255, .35);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.btn.hold-btn.holding { transform: scale(.985); box-shadow: 0 0 0 4px rgba(229, 72, 77, .22), 0 6px 18px rgba(229, 72, 77, .32), inset 0 1px 0 rgba(255, 255, 255, .35); }
+.btn.hold-btn.held { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) {
+  .btn.hold-btn { transition: none; }
+}
+
+/* 按住进度改为底部白色进度条（比整块浅色蒙层更醒目），配合“还需 X.X 秒”倒计时 */
+.btn.hold-btn .hold-fill {
+  top: auto; right: 0; bottom: 0; left: 0; height: 4px; z-index: 2;
+  background: #FFFFFF; border-right: 0;
+  box-shadow: 0 0 8px rgba(255, 255, 255, .9);
+  transform-origin: left center;
+}
