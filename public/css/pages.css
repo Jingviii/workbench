@@ -2011,3 +2011,93 @@ html[data-theme] .btn.hold-btn .hold-fill {
 }
 html[data-theme] .btn.hold-btn .hold-label,
 html[data-theme] .btn.hold-btn .hold-hint { z-index: 2; }
+
+/* ==========================================================
+   用品卡片重构：分类色块 + 大数量胶囊 + 到期状态，三主题通用
+   ========================================================== */
+.sup-grid { grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 14px; align-items: stretch; }
+.sup-card {
+  --sup-tone: var(--primary);
+  --sup-bg: var(--primary-soft);
+  position: relative; display: flex; flex-direction: column; gap: 11px;
+  min-height: 194px; padding: 15px 16px 13px;
+  border: 1px solid var(--border-soft); border-radius: 18px;
+  background: var(--card); color: var(--text);
+  box-shadow: 0 1px 2px rgba(17, 42, 81, 0.04);
+  overflow: hidden; cursor: pointer;
+  transition: transform .18s cubic-bezier(.2, .8, .2, 1), box-shadow .18s ease, border-color .18s ease;
+}
+.sup-card::after {
+  content: ''; position: absolute; right: -34px; top: -46px; width: 128px; height: 128px;
+  border-radius: 50%; pointer-events: none; opacity: .9;
+  background: radial-gradient(circle, var(--sup-bg) 0%, transparent 68%);
+}
+.sup-card:hover { transform: translateY(-3px); border-color: var(--border-strong); box-shadow: var(--shadow-2); }
+.sup-card.tone-food { --sup-tone: var(--orange); --sup-bg: var(--orange-bg); }
+.sup-card.tone-med { --sup-tone: var(--green); --sup-bg: var(--green-bg); }
+.sup-card.tone-other { --sup-tone: var(--purple); --sup-bg: rgba(123, 97, 217, 0.12); }
+html[data-mode="dark"] .sup-card.tone-other { --sup-bg: rgba(177, 151, 252, 0.13); }
+.sup-card.is-expired { border-color: rgba(229, 72, 77, 0.30); background: linear-gradient(165deg, var(--card) 55%, var(--red-bg)); }
+.sup-card.is-soon, .sup-card.is-today { border-color: rgba(242, 118, 42, 0.28); }
+.sup-top { position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 11px; }
+.sup-ic {
+  width: 42px; height: 42px; flex: none; border-radius: 13px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--sup-bg); color: var(--sup-tone);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+.sup-ic svg { width: 21px; height: 21px; display: block; }
+.sup-head { flex: 1; min-width: 0; padding-top: 1px; }
+.sup-name { font-size: 16.5px; font-weight: 750; line-height: 1.35; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sup-meta { margin-top: 3px; font-size: 12.5px; line-height: 1.45; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sup-del { width: 28px; height: 28px; margin: -4px -6px 0 0; flex: none; color: var(--text-3); opacity: .42; }
+.sup-card:hover .sup-del, .sup-del:focus-visible { opacity: .9; }
+.sup-del:hover { color: var(--red); background: var(--red-bg); }
+.sup-qty-row {
+  position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 7px 6px 11px; border-radius: 12px; background: var(--secondary);
+}
+.sup-qty-cap { font-size: 12px; font-weight: 600; color: var(--text-3); letter-spacing: .02em; flex: none; }
+.sup-qty-ctl { display: flex; align-items: center; gap: 4px; }
+.sup-step {
+  width: 28px; height: 28px; border-radius: 9px; flex: none;
+  background: var(--card); color: var(--text-2);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.sup-step:hover { background: var(--card-hover); color: var(--primary-dark); }
+.sup-step svg { width: 14px; height: 14px; display: block; }
+.sup-qty-val {
+  min-width: 54px; text-align: center; font-size: 17.5px; font-weight: 750;
+  line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.sup-qty-val small { font-size: 11.5px; font-weight: 600; color: var(--text-3); margin-left: 2px; }
+.sup-qty-static { min-width: 0; font-size: 14.5px; font-weight: 650; color: var(--text-2); text-align: right; }
+.sup-note {
+  position: relative; z-index: 1; padding: 6px 9px; border-radius: 9px;
+  background: var(--surface-sunken); color: var(--text-2);
+  font-size: 12.5px; line-height: 1.5;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.sup-foot {
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 6px;
+  margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border-hair);
+}
+.sup-exp-ic { display: inline-flex; align-items: center; justify-content: center; color: var(--text-3); flex: none; }
+.sup-exp-ic svg { width: 15px; height: 15px; display: block; }
+.sup-exp-date { font-size: 13px; font-weight: 550; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sup-card.is-expired .sup-exp-ic { color: var(--red); }
+.sup-card.is-expired .sup-exp-date { color: var(--red); }
+.sup-card.is-soon .sup-exp-ic, .sup-card.is-today .sup-exp-ic { color: var(--orange); }
+.sup-pill {
+  margin-left: auto; display: inline-flex; align-items: center; height: 24px; padding: 0 9px;
+  border-radius: 999px; font-size: 12px; font-weight: 650; line-height: 1; white-space: nowrap;
+  background: var(--secondary); color: var(--text-2);
+}
+.sup-pill.expired { background: var(--red-bg); color: var(--red); }
+.sup-pill.today, .sup-pill.soon { background: var(--orange-bg); color: var(--orange); }
+.sup-pill.ok { background: var(--green-bg); color: var(--green); }
+.sup-pill.none { background: var(--secondary); color: var(--text-3); font-weight: 550; }
+@media (prefers-reduced-motion: reduce) {
+  .sup-card { transition: none; }
+  .sup-card:hover { transform: none; }
+}

@@ -1523,7 +1523,7 @@ function renderTheme(el) {
       <div class="brand-icons" style="margin-top:14px">${brandIconBtns}</div>
     </div>
     <div style="display:flex;justify-content:flex-end;margin-top:18px;user-select:none">
-      <span style="color:var(--text-4);font-size:13.5px;letter-spacing:.4px">© 2026 工作台</span>
+      <span style="color:var(--text-4);font-size:13.5px;letter-spacing:.4px">© 2026 ZHANG. All Rights Reserved.</span>
     </div>`;
 
   // 预览渲染：从服务器取自定义图标，取不到则显示预设图标

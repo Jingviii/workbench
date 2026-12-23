@@ -517,30 +517,60 @@ function spendHtml() {
 // ---------- 用品 ----------
 
 function supplyCardsHtml(rows, showProperty = true) {
+  const toneOf = (cat) => {
+    const c = String(cat || '');
+    if (/药|医|保健|维生素/.test(c)) return 'med';
+    if (/食|饮|零食|茶|酒|奶/.test(c)) return 'food';
+    if (/日用|清洁|洗护|纸|家居/.test(c)) return 'daily';
+    return 'other';
+  };
+  const iconOf = { food: 'food', med: 'heart', daily: 'supplies', other: 'star' };
   return rows.map((s) => {
-    // 数量与单位分开存；能解析出数字的才显示快捷加减
-    const qtyText = `${s.quantity || ''}${s.unit || ''}`;
-    const hasQty = /\d/.test(String(s.quantity || ''));
+    const tone = toneOf(s.category);
+    const cat = s.category || '其他';
+    const left = s.expire_date ? diffDays(today(), s.expire_date) : null;
+    const expState = left == null ? 'none' : left < 0 ? 'expired' : left === 0 ? 'today' : left <= 30 ? 'soon' : 'ok';
+    const expBadge = left == null
+      ? '<span class="sup-pill none">不设保质期</span>'
+      : left < 0 ? `<span class="sup-pill expired">已过期 ${-left} 天</span>`
+      : left === 0 ? '<span class="sup-pill today">今天到期</span>'
+      : left <= 30 ? `<span class="sup-pill soon">还剩 ${left} 天</span>`
+      : `<span class="sup-pill ok">还剩 ${left} 天</span>`;
+    const dateText = s.expire_date || '长期有效';
+    const hasQty = /^\d+(\.\d+)?$/.test(String(s.quantity || '').trim());
+    const rawQty = `${s.quantity || ''}${s.unit || ''}`.trim();
     const qtyRow = hasQty
-      ? `<div class="sup-qty">
-          <button class="icon-btn" data-act="qty-dec" data-id="${s.id}" title="数量减 1">${icon('minus', { size: 14, stroke: 2 })}</button>
-          <span class="sup-qty-val">${esc(qtyText)}</span>
-          <button class="icon-btn" data-act="qty-inc" data-id="${s.id}" title="数量加 1">${icon('plus', { size: 14, stroke: 2 })}</button>
+      ? `<div class="sup-qty-row">
+          <span class="sup-qty-cap">数量</span>
+          <div class="sup-qty-ctl">
+            <button class="icon-btn sup-step" data-act="qty-dec" data-id="${s.id}" title="数量减 1">${icon('minus', { size: 14, stroke: 2.2 })}</button>
+            <span class="sup-qty-val">${esc(s.quantity)}<small>${esc(s.unit || '')}</small></span>
+            <button class="icon-btn sup-step" data-act="qty-inc" data-id="${s.id}" title="数量加 1">${icon('plus', { size: 14, stroke: 2.2 })}</button>
+          </div>
         </div>`
-      : (qtyText.trim() ? `<div class="sup-qty"><span class="sup-qty-val">${esc(qtyText)}</span></div>` : '');
+      : `<div class="sup-qty-row">
+          <span class="sup-qty-cap">数量</span>
+          <span class="sup-qty-val sup-qty-static">${esc(rawQty || '未填写')}</span>
+        </div>`;
+    const metaParts = [cat, s.location || '未填存放位置'];
+    if (showProperty && s.property_name) metaParts.push(s.property_name);
     return `
-    <div class="fam-card" style="cursor:pointer" data-act="edit-supply" data-id="${s.id}">
-      <div class="fam-card-top">
-        <div class="fam-card-name">${esc(s.name)}</div>
-        <span class="btn-cluster">
-          <span class="badge gray">${esc(s.category || '其他')}</span>
-          <button class="icon-btn icon-del" data-act="del-supply" data-id="${s.id}" title="删除">${icon('trash', { size: 15 })}</button>
-        </span>
+    <div class="sup-card tone-${tone} is-${expState}" style="cursor:pointer" data-act="edit-supply" data-id="${s.id}">
+      <div class="sup-top">
+        <span class="sup-ic" aria-hidden="true">${icon(iconOf[tone], { size: 21, stroke: 1.9 })}</span>
+        <div class="sup-head">
+          <div class="sup-name" title="${esc(s.name)}">${esc(s.name)}</div>
+          <div class="sup-meta" title="${esc(metaParts.join(' · '))}">${metaParts.map(esc).join(' · ')}</div>
+        </div>
+        <button class="icon-btn icon-del sup-del" data-act="del-supply" data-id="${s.id}" title="删除">${icon('trash', { size: 15 })}</button>
       </div>
-      <div class="fam-card-meta">${[s.location].filter(Boolean).map(esc).join(' · ') || '未填存放位置'}
-        ${showProperty && s.property_name ? '<br>' + esc(s.property_name) : ''}</div>
       ${qtyRow}
-      <div class="fam-card-price">${s.expire_date ? esc(s.expire_date) + ' · ' + relDate(s.expire_date) : '<span class="fam-inf" title="不设保质期">∞</span>'}</div>
+      ${s.notes ? `<div class="sup-note" title="${esc(s.notes)}">${esc(s.notes)}</div>` : ''}
+      <div class="sup-foot">
+        <span class="sup-exp-ic" aria-hidden="true">${icon('clock', { size: 15 })}</span>
+        <span class="sup-exp-date">${esc(dateText)}</span>
+        ${expBadge}
+      </div>
     </div>`;
   }).join('') || empty('还没有用品，点右上角新增');
 }
@@ -583,7 +613,7 @@ function suppliesHtml() {
     <div class="fam-filter-bar">
       ${chip('all', '全部', all.length)}${chip('expiring', '30 天内到期', soon)}${chip('expired', '已过期', expired)}
     </div>
-    ${list.length ? `<div class="fam-grid">${supplyCardsHtml(list)}</div>` : empty(all.length ? '当前筛选下没有用品' : '还没有用品，点右上角新增')}`;
+    ${list.length ? `<div class="fam-grid sup-grid">${supplyCardsHtml(list)}</div>` : empty(all.length ? '当前筛选下没有用品' : '还没有用品，点右上角新增')}`;
 }
 
 // ---------- 家政服务 ----------
