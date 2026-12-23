@@ -1269,11 +1269,17 @@ html[data-mode="dark"] .mode-seg-btn.is-active { color: var(--primary); }
 }
 html[data-mode="dark"] .brand-mark-preview { color: #1F1814; }
 .brand-mark-preview svg { width: 22px; height: 22px; }
-/* 自定义图片图标：铺满圆角方块。!important 防止主题 background 简写覆盖 */
+/* 自定义图片图标：铺满圆角方块。!important 防止主题 background 简写覆盖
+   图片模式去掉边框/阴影并让图片以 border-box 铺满，否则 padding-box 铺图 + 主题底色会在四周露出黑边 */
 .brand-mark.has-image, .brand-mark-preview.has-image {
   background-size: cover !important;
   background-position: center !important;
   background-repeat: no-repeat !important;
+  background-origin: border-box !important;
+  background-clip: border-box !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
 /* 上传图标前的裁剪弹窗 */
