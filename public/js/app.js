@@ -494,39 +494,70 @@ window.__zj.navigate = navigate;   // 供删除项目等操作后「重新加载
 function ensureConfirmInput() {
   let p2 = qs('#authPassword2');
   if (!p2) {
+    const wrap = document.createElement('div');
+    wrap.id = 'authPassword2Wrap';
+    wrap.className = 'auth-field auth-field-confirm';
+    wrap.innerHTML = `<span class="auth-field-ic">${icon('lock', { size: 17 })}</span>`;
     p2 = document.createElement('input');
     p2.id = 'authPassword2';
-    p2.className = 'input';
+    p2.className = 'auth-input';
     p2.type = 'password';
-    p2.placeholder = '再输入一次';
+    p2.placeholder = '再次输入登录密码';
     p2.autocomplete = 'new-password';
     p2.addEventListener('keydown', (e) => { if (e.key === 'Enter') qs('#authSubmit').click(); });
-    qs('#authPassword').after(p2);
+    wrap.appendChild(p2);
+    qs('#authPasswordWrap').after(wrap);
   }
   return p2;
+}
+
+function setAuthPwVisible(show) {
+  const pw = qs('#authPassword');
+  const p2 = qs('#authPassword2');
+  const eye = qs('#authEye');
+  if (!pw || !eye) return;
+  const type = show ? 'text' : 'password';
+  pw.type = type;
+  if (p2) p2.type = type;
+  eye.setAttribute('aria-pressed', show ? 'true' : 'false');
+  eye.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+  const ic = eye.querySelector('.auth-eye-ic') || eye;
+  ic.innerHTML = icon(show ? 'eyeOff' : 'eye');
 }
 
 function showAuthOverlay(mode) {
   const ov = qs('#authOverlay');
   const title = qs('#authTitle');
   const hint = qs('#authHint');
-  const btn = qs('#authSubmit');
+  const btnText = qs('#authSubmitText') || qs('#authSubmit');
+  const eyebrow = qs('#authEyebrow');
+  const label = qs('#authPwLabel');
   const pw = qs('#authPassword');
   qs('#authError').textContent = '';
+  setAuthPwVisible(false);
   if (mode === 'setup') {
-    title.textContent = '设置密码';   // 之前漏了这行，标题一直停在静态的「造价个人工作台」
+    if (eyebrow) eyebrow.textContent = 'FIRST TIME SETUP';
+    title.textContent = '设置密码';
     hint.textContent = '首次使用，请设置登录密码（至少 8 位，需包含字母和数字）';
-    btn.textContent = '设置密码并进入';
+    if (label) label.textContent = '设置登录密码';
+    btnText.textContent = '设置密码并进入';
     // 只有设置密码时才出现第二个框；登录时它不能留在 DOM 里，
     // 否则 Chrome/Edge 会把整个表单当成「改密码」→ 不填充、不提示保存（2026-11-05）
-    ensureConfirmInput().classList.remove('hidden');
+    const p2 = ensureConfirmInput();
+    if (p2.closest('.auth-field-confirm')) p2.closest('.auth-field-confirm').classList.remove('hidden');
+    pw.placeholder = '输入登录密码';
     pw.autocomplete = 'new-password';
   } else {
-    title.textContent = '登录';
-    hint.textContent = '请输入密码登录';
-    btn.textContent = '登录';
+    if (eyebrow) eyebrow.textContent = 'WELCOME BACK';
+    title.textContent = '欢迎回来';
+    hint.textContent = '输入登录密码，继续进入你的工作台。';
+    if (label) label.textContent = '登录密码';
+    btnText.textContent = '进入工作台';
     const p2 = qs('#authPassword2');
+    const wrap = qs('#authPassword2Wrap');
     if (p2) p2.remove();
+    if (wrap) wrap.remove();
+    pw.placeholder = '输入登录密码';
     pw.autocomplete = 'current-password';
   }
   ov.dataset.mode = mode;
@@ -561,8 +592,8 @@ function bindAuth() {
   };
   qs('#authSubmit').addEventListener('click', submit);
   qs('#authPassword').addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
-  const p2 = qs('#authPassword2');
-  if (p2) p2.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+  const eye = qs('#authEye');
+  if (eye) eye.addEventListener('click', () => setAuthPwVisible(qs('#authPassword').type === 'password'));
 }
 
 // ---------- 初始化 ----------

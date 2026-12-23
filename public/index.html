@@ -72,14 +72,56 @@
 <div id="app" class="app">
   <!-- 登录/初始化覆盖层 -->
   <div id="authOverlay" class="auth-overlay hidden">
-    <div class="auth-card">
-      <div class="auth-logo" aria-hidden="true"></div>
-      <h1 id="authTitle">工作台</h1>
-      <p id="authHint" class="auth-hint">首次使用，请设置登录密码（至少 8 位，需包含字母和数字）</p>
-      <input id="authPassword" class="input" type="password" placeholder="密码" autocomplete="current-password">
-      <button id="authSubmit" class="btn btn-primary btn-block">设置密码并进入</button>
-      <p id="authError" class="auth-error"></p>
-    </div>
+    <section class="auth-stage" aria-hidden="true">
+      <div class="auth-brand-row">
+        <span class="auth-brand-mark"><span class="auth-brand-ic" data-ic="monitor"></span></span>
+        <div>
+          <div class="auth-brand-name">工作台</div>
+          <div class="auth-brand-en">PERSONAL WORKSPACE</div>
+        </div>
+      </div>
+      <div class="auth-glass-a"></div>
+      <div class="auth-glass-b"></div>
+      <div class="auth-hero">
+        <div class="auth-kicker"><i></i>项目 · 造价 · 家庭 · 日常</div>
+        <h1>把工作与日常，<br>收进一个<span>工作台</span>。</h1>
+        <p>项目台账、造价资料、家庭资产与生活提醒，<br>一处归档，一眼看清。</p>
+        <div class="auth-modules">
+          <span class="auth-module"><span class="auth-module-ic" data-ic="projects"></span>项目台账</span>
+          <span class="auth-module"><span class="auth-module-ic" data-ic="doc"></span>造价资料</span>
+          <span class="auth-module"><span class="auth-module-ic" data-ic="home"></span>家庭生活</span>
+          <span class="auth-module"><span class="auth-module-ic" data-ic="calendarHeart"></span>日程提醒</span>
+        </div>
+      </div>
+      <div class="auth-stage-foot">
+        <span class="auth-foot-ic" data-ic="shield"></span>
+        数据留在本机 · 仅授权设备可访问
+      </div>
+    </section>
+
+    <section class="auth-panel">
+      <div class="auth-form-wrap">
+        <div id="authEyebrow" class="auth-eyebrow">WELCOME BACK</div>
+        <h2 id="authTitle">欢迎回来</h2>
+        <p id="authHint" class="auth-hint">输入登录密码，继续进入你的工作台。</p>
+        <label id="authPwLabel" class="auth-label" for="authPassword">登录密码</label>
+        <div class="auth-field" id="authPasswordWrap">
+          <span class="auth-field-ic" data-ic="lock"></span>
+          <input id="authPassword" name="password" class="auth-input" type="password" placeholder="输入登录密码" autocomplete="current-password">
+          <button id="authEye" class="auth-eye" type="button" aria-label="显示密码" aria-pressed="false"><span class="auth-eye-ic" data-ic="eye"></span></button>
+        </div>
+        <button id="authSubmit" class="auth-submit" type="button">
+          <span id="authSubmitText">进入工作台</span>
+          <span class="auth-submit-go" data-ic="arrowRight"></span>
+        </button>
+        <p id="authError" class="auth-error" role="alert"></p>
+        <div class="auth-note">
+          <span class="auth-foot-ic" data-ic="lock"></span>
+          密码只保存在当前设备；首次使用会自动引导设置
+        </div>
+      </div>
+      <div class="auth-page-foot">内部工作台 · 请勿在公共设备保存密码</div>
+    </section>
   </div>
 
   <!-- 附件目录不可用横幅（FR-BASE-10） -->
