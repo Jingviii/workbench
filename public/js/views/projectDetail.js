@@ -268,14 +268,16 @@ export function render(viewEl, params) {
 }
 
 function progressBar(p, stages) {
-  const done = stages.filter((s) => s.status === '已完成').length;
-  const current = stages.find((s) => s.id === p.current_stage_id);
-  // 按状态着色：已完成=绿、进行中=蓝、未开始=灰（不再用 current_stage_id 决定颜色）
+  if (!stages.length) return '<div class="pg-empty">暂无阶段</div>';
   const cls = (s) => s.status === '已完成' ? 'done' : (s.status === '进行中' ? 'current' : '');
-  const labels = stages.map((s) => `<span class="${cls(s)}">${esc(s.name)}</span>`).join('');
-  const bars = stages.map((s) => `<div class="step ${cls(s)}"></div>`).join('');
-  const curText = current ? ` · 当前阶段：<b style="color:var(--primary-dark)">${esc(current.name)}</b>` : '';
-  return `<div class="progress">${bars}</div><div class="progress-labels">${labels}</div><div style="color:var(--text-3);font-size:13.5px;margin-top:6px">已完成 ${done}/${stages.length} 阶段${curText}</div>`;
+  const steps = stages.map((s) => {
+    const mark = s.status === '已完成' ? icon('check', { size: 11, stroke: 3 }) : '';
+    return `<div class="pg-step ${cls(s)}${s.id === p.current_stage_id ? ' is-cur' : ''}">
+      <span class="pg-dot" aria-hidden="true">${mark}</span>
+      <span class="pg-name" title="${esc(s.name)}">${esc(s.name)}</span>
+    </div>`;
+  }).join('');
+  return `<div class="pg-steps" style="--n:${stages.length}">${steps}</div>`;
 }
 
 /** 备忘内容渲染：新数据是 HTML（后端已清洗）直接展示；旧数据是 Markdown 则先转 HTML（一次性迁移） */
@@ -335,15 +337,15 @@ function renderOverview(el, p, d) {
       <div class="card-head"><h2>备注</h2><button class="btn btn-xs dt-remark-edit" data-editremark title="在项目编辑表单中修改">修改</button></div>
       <div class="dt-note-text">${p.remark ? esc(p.remark) : '<span style="color:var(--text-3)">—</span>'}</div>
     </div>
+    <div class="card dt-progress">
+      <div class="card-head"><h2>进度</h2><span class="dt-prog-meta">已完成 <b>${d.stages.filter((s) => s.status === '已完成').length}/${d.stages.length}</b>${(() => { const cur = d.stages.find((s) => s.id === p.current_stage_id); return cur ? ` · 当前 <b>${esc(cur.name)}</b>` : ''; })()}</span></div>
+      <div class="dt-body">${progressBar(p, d.stages)}</div>
+    </div>
     <div class="card dt-col memo-col dt-memo-card">
       <div class="card-head"><h2>备忘 <span style="font-size:12.5px;color:var(--text-3);font-weight:400">富文本 · 所见即所得</span></h2></div>
       <div class="dt-body">
         <div id="notesEdit"></div>
       </div>
-    </div>
-    <div class="card dt-progress">
-      <div class="card-head"><h2>进度</h2></div>
-      <div class="dt-body">${progressBar(p, d.stages)}</div>
     </div>
   </div>`;
 
@@ -515,47 +517,18 @@ function renderDocsCore(el, p, d) {
       <button class="btn btn-sm" data-doc="${x.id}" data-r="${x.received}">${x.received ? '取消' : '标记收到'}</button>
       <button class="btn btn-sm" data-editdoc="${x.id}">修改</button>
       <button class="btn btn-sm btn-danger" data-deldoc="${x.id}">删除</button>
-    </td></tr>`).join('')
-    || '<tr><td colspan="3"><div class="empty">还没有资料，点右上「+ 增加资料」自己填</div></td></tr>';
+    </td></tr>`).join('');
 
-  // 往来记录（含截图缩略图，点击在页内放大预览）
-  const corr = d.correspondences.slice(0, 20).map((c) => {
-    const imgs = (c.images || []).map((im) =>
-      `<button class="corr-img" type="button" data-img="${im.id}" title="点击预览：${esc(im.file_name)}">
-         <img src="/api/correspondence-images/${im.id}/raw" loading="lazy" alt="${esc(im.file_name)}"
-              style="width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--border);margin:0 6px 6px 0">
-       </button>`).join('');
-    return `<div style="padding:8px 0;border-bottom:1px solid var(--border)">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <div>
-          <span class="badge">${esc(c.direction || '')}</span>
-          ${c.channel ? `<span class="badge">${esc(c.channel)}</span>` : ''}
-          ${c.counterpart ? esc(c.counterpart) : ''}
-          <span style="color:var(--text-3);font-size:13.5px;margin-left:6px">${esc(String(c.occur_at).slice(0, 16))}</span>
-        </div>
-        <span class="btn-cluster">
-          <button class="btn btn-sm" data-editcorr="${c.id}">修改</button>
-          <button class="btn btn-sm btn-danger" data-delcorr="${c.id}">删除</button>
-        </span>
-      </div>
-      <div style="margin:4px 0">${esc(c.summary)}</div>
-      ${imgs ? `<div style="display:flex;flex-wrap:wrap">${imgs}</div>` : ''}
-    </div>`;
-  }).join('') || '<div class="empty">暂无往来记录</div>';
-
-  el.innerHTML = `<div class="grid grid-2">
-    <div class="card">
-      <div class="card-head"><h2>资料清单</h2>
-        <span style="display:flex;gap:6px">
-          <button class="btn btn-sm" data-quickdoc>快速添加</button>
-          <button class="btn btn-sm" data-adddoc>+ 增加资料</button>
-        </span>
-      </div>
-      <div class="table-wrap"><table class="table"><thead><tr><th>资料</th><th>状态</th><th></th></tr></thead><tbody>${docs}</tbody></table></div>
+  el.innerHTML = `<div class="card docs-card">
+    <div class="card-head"><h2>资料清单</h2>
+      <span class="docs-actions">
+        <button class="btn btn-sm" data-quickdoc>快速添加</button>
+        <button class="btn btn-sm" data-adddoc>+ 增加资料</button>
+      </span>
     </div>
-    <div class="card">
-      <div class="card-head"><h2>往来记录</h2><button class="btn btn-sm" data-corr title="新增记录，可直接 Ctrl+V 粘贴截图">+ 记录</button></div>
-      ${corr}
+    <div class="docs-body">${docs
+      ? `<div class="table-wrap"><table class="table"><thead><tr><th>资料</th><th>状态</th><th></th></tr></thead><tbody>${docs}</tbody></table></div>`
+      : `<div class="docs-empty"><span class="docs-empty-ic">${icon('folder', { size: 20, stroke: 1.7 })}</span><b>暂无资料</b><span>点右上「快速添加」批量建，或「+ 增加资料」自己填</span></div>`}
     </div>
   </div>`;
 
@@ -625,6 +598,40 @@ function renderDocsCore(el, p, d) {
       } }],
     });
   });
+}
+
+// 往来记录：独立卡片（2×2 右下）
+function renderCorr(el, p, d) {
+  const corr = d.correspondences.slice(0, 20).map((c) => {
+    const imgs = (c.images || []).map((im) =>
+      `<button class="corr-img" type="button" data-img="${im.id}" title="点击预览：${esc(im.file_name)}">
+         <img src="/api/correspondence-images/${im.id}/raw" loading="lazy" alt="${esc(im.file_name)}">
+       </button>`).join('');
+    return `<div class="corr-item">
+      <div class="corr-top">
+        <div class="corr-who">
+          <span class="badge">${esc(c.direction || '')}</span>
+          ${c.channel ? `<span class="badge">${esc(c.channel)}</span>` : ''}
+          ${c.counterpart ? `<span class="corr-name">${esc(c.counterpart)}</span>` : ''}
+          <span class="corr-time">${esc(String(c.occur_at).slice(0, 16))}</span>
+        </div>
+        <span class="btn-cluster">
+          <button class="btn btn-sm" data-editcorr="${c.id}">修改</button>
+          <button class="btn btn-sm btn-danger" data-delcorr="${c.id}">删除</button>
+        </span>
+      </div>
+      <div class="corr-sum">${esc(c.summary)}</div>
+      ${imgs ? `<div class="corr-imgs">${imgs}</div>` : ''}
+    </div>`;
+  }).join('');
+
+  el.innerHTML = `<div class="card docs-card">
+    <div class="card-head"><h2>往来记录</h2><button class="btn btn-sm" data-corr title="新增记录，可直接 Ctrl+V 粘贴截图">+ 记录</button></div>
+    <div class="docs-body">${corr
+      ? `<div class="corr-list">${corr}</div>`
+      : `<div class="docs-empty"><span class="docs-empty-ic">${icon('file', { size: 20, stroke: 1.7 })}</span><b>暂无往来记录</b><span>点右上「+ 记录」，可直接 Ctrl+V 粘贴截图</span></div>`}
+    </div>
+  </div>`;
 
   // 修改往来记录（方向/渠道/对方/摘要）
   el.querySelectorAll('[data-editcorr]').forEach((b) => b.addEventListener('click', () => {
@@ -754,14 +761,16 @@ function renderDocsCore(el, p, d) {
   });
 }
 
-// 资料与往来（2e）：附件上传 + 联系人 + 资料清单 + 往来记录
+// 资料与往来（2e）：附件上传 + 联系人 + 资料清单 + 往来记录（四卡等高一屏 2×2）
 function renderDocsGroup(el, p, d) {
-  // 布局：第一行「附件上传 + 联系人」并排，第二行「资料清单 + 往来记录」并排（窄屏自动堆叠）
-  el.innerHTML = `<div class="grid grid-2"><div id="dsAtt"></div><div id="dsCon"></div></div>
-    <div id="dsDocs" style="margin-top:12px"></div>`;
+  el.innerHTML = `<div class="docs-grid">
+    <div id="dsAtt" class="docs-cell"></div><div id="dsCon" class="docs-cell"></div>
+    <div id="dsDocs" class="docs-cell"></div><div id="dsCorr" class="docs-cell"></div>
+  </div>`;
   renderAttachments(el.querySelector('#dsAtt'), p, d);
   renderContacts(el.querySelector('#dsCon'), p, d);
   renderDocsCore(el.querySelector('#dsDocs'), p, d);
+  renderCorr(el.querySelector('#dsCorr'), p, d);
 }
 
 // 经办与费用（2e）：其他专业经办 + 收费
@@ -782,13 +791,16 @@ function renderContacts(el, p, d) {
         <button class="btn btn-sm" data-editcon="${c.id}">修改</button>
         <button class="btn btn-sm btn-danger" data-delcon="${c.id}">删除</button>
       </td>
-    </tr>`).join('') || '<tr><td colspan="5"><div class="empty">暂无联系人</div></td></tr>';
+    </tr>`).join('');
 
-  el.innerHTML = `<div class="card">
+  el.innerHTML = `<div class="card docs-card">
     <div class="card-head"><h2>联系人</h2><button class="btn btn-sm" data-addcon>+ 联系人</button></div>
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>姓名</th><th>单位</th><th>角色</th><th>电话</th><th>操作</th></tr></thead>
-      <tbody>${contacts}</tbody></table></div>
+    <div class="docs-body">${contacts
+      ? `<div class="table-wrap"><table class="table">
+          <thead><tr><th>姓名</th><th>单位</th><th>角色</th><th>电话</th><th>操作</th></tr></thead>
+          <tbody>${contacts}</tbody></table></div>`
+      : `<div class="docs-empty"><span class="docs-empty-ic">${icon('user', { size: 20, stroke: 1.7 })}</span><b>暂无联系人</b><span>点右上「+ 联系人」添加参与方</span></div>`}
+    </div>
   </div>`;
 
   el.querySelectorAll('[data-editcon]').forEach((b) => b.addEventListener('click', () => {
@@ -1106,19 +1118,22 @@ function renderAttachments(el, p, d) {
     <td><select class="input" data-cat="${a.id}" style="min-height:30px;font-size:14.5px">${options('attach_cat', a.category, '未分类')}</select></td>
     <td>${(a.file_size / 1024).toFixed(1)}KB</td>
     <td><button class="btn btn-sm" data-attdel="${a.id}">删除</button></td></tr>`).join('');
-  el.innerHTML = `<div class="card">
+  el.innerHTML = `<div class="card docs-card">
     <div class="card-head"><h2>附件上传</h2>
-      <span>
+      <span class="docs-actions">
         <input type="file" id="attInput" multiple style="display:none">
         <button class="btn btn-sm" data-upload>上传任意文件</button>
       </span>
     </div>
-    <div class="att-drop" data-dropzone tabindex="0" role="button" aria-label="拖放或点击上传附件">
-      <span class="att-drop-ic">${icon('upload', { size: 21 })}</span>
-      <span class="att-drop-main"><b>把文件拖到这里</b><span>或点击选择文件，不限格式</span></span>
+    <div class="docs-body">
+      <div class="att-drop" data-dropzone tabindex="0" role="button" aria-label="拖放或点击上传附件">
+        <span class="att-drop-ic">${icon('upload', { size: 18 })}</span>
+        <span class="att-drop-main"><b>把文件拖到这里</b><span>或点击选择，不限格式</span></span>
+      </div>
+      ${atts
+        ? `<div class="table-wrap"><table class="table"><thead><tr><th>文件</th><th>分类</th><th>大小</th><th></th></tr></thead><tbody>${atts}</tbody></table></div>`
+        : `<div class="docs-empty"><span class="docs-empty-ic">${icon('file', { size: 20, stroke: 1.7 })}</span><b>暂无附件</b><span>拖入文件或点上方按钮上传，分类可随手改</span></div>`}
     </div>
-    <div class="table-wrap"><table class="table"><thead><tr><th>文件</th><th>分类</th><th>大小</th><th></th></tr></thead>
-    <tbody>${atts || '<tr><td colspan="4"><div class="empty">暂无附件（不限格式，分类可点标签直接改）</div></td></tr>'}</tbody></table></div>
   </div>`;
   const attInput = el.querySelector('#attInput');
   const drop = el.querySelector('[data-dropzone]');

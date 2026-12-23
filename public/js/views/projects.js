@@ -237,6 +237,7 @@ async function refreshContentOnly() {
 async function onStatusDelegate(e) {
   const sel = e.target.closest && e.target.closest('[data-status]');
   if (!sel) return;
+  e.stopPropagation();
   try {
     await api(`/api/projects/${sel.dataset.status}`, { method: 'PATCH', body: { status: sel.value } });
     toast('状态已更新');
@@ -417,7 +418,13 @@ export function render(viewEl) {
       }
       const st = e.target.closest && e.target.closest('[data-stat-action]');
       if (st) { applyStatAction(st.dataset.statAction); return; }
-      if (e.target.closest && e.target.closest('select, option, button, a, input, label, .ds, .ds-pop, .btn')) return;
+      // 状态列整格只用于切换状态：点空白也打开状态下拉，不再冒泡成「打开项目详情」
+      const stCell = e.target.closest && e.target.closest('td.col-status');
+      if (stCell) {
+        if (!e.target.closest('.ds-btn')) stCell.querySelector('.ds-btn')?.click();
+        return;
+      }
+      if (e.target.closest && e.target.closest('select, option, button, a, input, label, .ds, .ds-pop, .btn, th')) return;
       const a = e.target.closest && e.target.closest('[data-opendetail]');
       if (a) { e.preventDefault(); openDetailModal(a.dataset.opendetail); }
     });
@@ -480,7 +487,7 @@ function renderList(container) {
       <td class="col-ctr"><span class="badge ${p.current_stage_status === '已完成' ? 'green' : (p.current_stage_status === '进行中' ? 'blue' : '')}">${esc(dash(p.current_stage_name))}</span></td>
       <td class="nw">${deadlineHtml(p)}</td>
       <td class="num">${amountHtml(p)}</td>
-      <td class="col-ctr nw">${statusBadge(p)}
+      <td class="col-ctr nw col-status">${statusBadge(p)}
         ${p.is_bad_debt ? '<br><span class="badge gray" style="margin-top:3px">坏账</span>' : ''}</td>
     </tr>`;
   };
@@ -526,9 +533,9 @@ function renderList(container) {
       }
       renderList(container);
     };
-    el.addEventListener('click', act);
+    el.addEventListener('click', (e) => { e.stopPropagation(); act(); });
     el.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); act(); }
     });
   });
 }
