@@ -1226,3 +1226,9 @@ html[data-theme] .layout.side-collapsed .sidebar .sidebar-scroll::-webkit-scroll
 @media (prefers-reduced-motion: reduce) {
   .card > .card-head > .ov-go { transition: none; }
 }
+
+/* 侧栏收起按钮：图标与文字垂直居中对齐、展开态整组横向居中；滚动容器内条目不被 flex 压缩 */
+html[data-theme] .sidebar-scroll > * { flex-shrink: 0; }
+html[data-theme] .sidebar-toggle-row { justify-content: center; }
+html[data-theme] .sidebar-toggle-row .st-ic { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex: none; line-height: 0; }
+html[data-theme] .sidebar-toggle-row .st-ic svg { display: block; width: 18px; height: 18px; }
