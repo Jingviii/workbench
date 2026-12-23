@@ -731,7 +731,18 @@ function cmdkNavItems() {
 function cmdkRender() {
   const list = qs('#cmdkList');
   if (!list) return;
-  if (!cmdk.items.length) { list.innerHTML = '<div class="cmdk-empty">没有匹配的内容</div>'; return; }
+  // DawnUI · Command Search 思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）
+  // 选中项：左侧光标滑块跟手移动，回车箭头滑入；保留原有输入筛选 / 方向键 / Enter 执行。
+  let cursor = list.querySelector('.cmdk-cursor');
+  if (!cursor) {
+    cursor = document.createElement('span');
+    cursor.className = 'cmdk-cursor';
+    cursor.setAttribute('aria-hidden', 'true');
+  }
+  if (!cmdk.items.length) {
+    list.innerHTML = '<div class="cmdk-empty">没有匹配的内容</div>';
+    return;
+  }
   let html = '';
   let lastSec = '';
   cmdk.items.forEach((it, i) => {
@@ -740,16 +751,31 @@ function cmdkRender() {
       <span class="cmdk-ic">${it.ic || icon('search', { size: 16 })}</span>
       <span class="cmdk-label">${it.html || cmdkEsc(it.label)}</span>
       ${it.sub ? `<span class="cmdk-sub">${cmdkEsc(it.sub)}</span>` : ''}
+      <span class="cmdk-go" aria-hidden="true">${icon('arrowRight', { size: 15, stroke: 2 })}</span>
     </div>`;
   });
   list.innerHTML = html;
+  list.appendChild(cursor);
   const act = list.querySelector('.cmdk-item.active');
+  if (act) {
+    const top = act.offsetTop + (act.offsetHeight - 22) / 2;
+    cursor.style.transform = `translateY(${top}px)`;
+    cursor.style.opacity = '1';
+  } else {
+    cursor.style.opacity = '0';
+  }
+  const count = qs('#cmdkCount');
+  if (count) count.textContent = `${cmdk.items.length} 项`;
   if (act && act.scrollIntoView) act.scrollIntoView({ block: 'nearest' });
 }
 async function cmdkSearch(q) {
   const id = ++cmdk.reqId;
   const nav = cmdkNavItems();
-  if (!q) { cmdk.items = nav; cmdk.index = 0; cmdkRender(); return; }
+  if (!q) {
+    cmdk.items = nav; cmdk.index = 0; cmdkRender();
+    const card = qs('#cmdkRoot .cmdk'); if (card) card.classList.remove('is-searching');
+    return;
+  }
   const kw = q.toLowerCase();
   const navHit = nav.filter((it) => it.label.toLowerCase().includes(kw));
   try {
@@ -765,8 +791,11 @@ async function cmdkSearch(q) {
     if (id !== cmdk.reqId) return;
     cmdk.items = navHit;
   }
-  cmdk.index = 0;
-  cmdkRender();
+  if (id === cmdk.reqId) {
+    cmdk.index = 0;
+    cmdkRender();
+    const card = qs('#cmdkRoot .cmdk'); if (card) card.classList.remove('is-searching');
+  }
 }
 function closeCmdk() {
   cmdk.open = false;
@@ -787,11 +816,11 @@ function openCmdk() {
   cmdk.open = true;
   root.innerHTML = `<div class="cmdk-mask">
     <div class="cmdk" role="dialog" aria-modal="true" aria-label="快捷指令">
-      <div class="cmdk-input-row">${icon('search', { size: 18 })}
+      <div class="cmdk-input-row"><i class="cmdk-scan" aria-hidden="true"></i>${icon('search', { size: 18 })}
         <input id="cmdkInput" placeholder="跳转页面，或输入关键词搜索项目 / 生活记录…" autocomplete="off" spellcheck="false">
       </div>
       <div class="cmdk-list" id="cmdkList"></div>
-      <div class="cmdk-foot"><span><kbd>↑</kbd><kbd>↓</kbd> 选择</span><span><kbd>Enter</kbd> 打开</span><span><kbd>Esc</kbd> 关闭</span></div>
+      <div class="cmdk-foot"><span><kbd>↑</kbd><kbd>↓</kbd> 选择</span><span><kbd>Enter</kbd> 打开</span><span><kbd>Esc</kbd> 关闭</span><span class="cmdk-count" id="cmdkCount"></span></div>
     </div>
   </div>`;
   cmdk.items = cmdkNavItems();
@@ -802,6 +831,9 @@ function openCmdk() {
   input.addEventListener('input', () => {
     clearTimeout(cmdk.timer);
     const q = input.value.trim();
+    const card = root.querySelector('.cmdk');
+    if (card) card.classList.toggle('is-searching', !!q);
+    if (!q) { cmdkSearch(q); return; }
     cmdk.timer = setTimeout(() => cmdkSearch(q), 180);
   });
   input.addEventListener('keydown', (e) => {

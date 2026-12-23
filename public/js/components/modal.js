@@ -29,6 +29,65 @@ function unlockBodyScroll() {
   }
 }
 
+/* DawnUI · Field Check 思路：输入时下划线填充、有效画对勾、失焦/提交无效轻摇
+   Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md */
+function enhanceFieldChecks(bodyEl) {
+  const wraps = [];
+  const inputs = [...bodyEl.querySelectorAll('input.input, textarea.input')].filter((el) => {
+    const t = (el.type || '').toLowerCase();
+    if (['hidden', 'checkbox', 'radio', 'file', 'submit', 'button'].includes(t)) return false;
+    return !!el.closest('.form-row');
+  });
+  for (const input of inputs) {
+    const row = input.closest('.form-row');
+    if (!row) continue;
+    const req = !!input.required || !!row.querySelector('label .req');
+    const wrap = document.createElement('div');
+    wrap.className = 'fc-wrap' + (input.tagName === 'TEXTAREA' ? ' fc-area' : '');
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    const extra = document.createElement('span');
+    extra.className = 'fc-extra';
+    extra.innerHTML = `<i class="fc-line" aria-hidden="true"></i><span class="fc-ok" aria-hidden="true">${icon('check', { size: 13, stroke: 2.4 })}</span>`;
+    wrap.appendChild(extra);
+    const evaluate = (mode) => {
+      const val = input.value.trim();
+      const nativeOk = input.checkValidity();
+      const valid = val !== '' && nativeOk;
+      const bad = mode !== 'input' && ((req && val === '') || (val !== '' && !nativeOk));
+      wrap.classList.toggle('is-typing', val !== '');
+      wrap.classList.toggle('is-valid', valid);
+      wrap.classList.toggle('is-invalid', bad);
+      if (bad && mode === 'submit') {
+        wrap.classList.remove('fc-shake');
+        void wrap.offsetWidth;
+        wrap.classList.add('fc-shake');
+      }
+    };
+    input.addEventListener('input', () => evaluate('input'));
+    input.addEventListener('focus', () => { wrap.classList.add('is-focus'); evaluate('input'); });
+    input.addEventListener('blur', () => {
+      wrap.classList.remove('is-focus');
+      if (wrap.classList.contains('fc-shake')) {
+        wrap.classList.remove('fc-shake');
+        void wrap.offsetWidth;
+      }
+      evaluate('blur');
+    });
+    wrap.classList.remove('fc-shake');
+    wraps.push({ wrap, evaluate });
+  }
+  const mask = bodyEl.closest('.modal-mask');
+  if (mask && wraps.length && !mask.dataset.fcBound) {
+    mask.dataset.fcBound = '1';
+    mask.addEventListener('click', (e) => {
+      const btn = e.target.closest('.modal-foot .btn');
+      if (!btn || btn.classList.contains('hold-btn')) return;
+      wraps.forEach((w) => w.evaluate('submit'));
+    }, true);
+  }
+}
+
 /**
  * openModal({ title, body(html), onMount(bodyEl, close), footer: [{text, class, onClick(close)}], width, onClose })
  * 返回 close 函数。
@@ -54,6 +113,7 @@ export function openModal({ title, body = '', onMount, footer = [], width, onClo
 
   const bodyEl = mask.querySelector('.modal-body');
   bodyEl.innerHTML = body;
+  enhanceFieldChecks(bodyEl);
   const foot = mask.querySelector('.modal-foot');
 
   let closed = false;

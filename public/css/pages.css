@@ -1789,3 +1789,79 @@ html[data-theme="apple"] .snooze-thumb { box-shadow: 0 5px 14px rgba(26, 109, 20
 @media (prefers-reduced-motion: reduce) {
   .snooze-fill, .snooze-thumb, .snooze-tick { transition: none; }
 }
+
+/* 05 · Field Check：表单输入下划线填充 + 有效对勾 + 无效轻摇 */
+html[data-theme] .fc-wrap { position: relative; }
+.fc-wrap .fc-extra { position: absolute; inset: 0; pointer-events: none; }
+.fc-wrap .fc-line {
+  position: absolute; left: 12px; right: 12px; bottom: 5px; height: 2px; border-radius: 2px;
+  background: var(--primary); transform: scaleX(0); transform-origin: left center; opacity: .9;
+  transition: transform .26s cubic-bezier(.2, .8, .2, 1), background .16s ease;
+}
+.fc-wrap .fc-ok {
+  position: absolute; right: 9px; top: 50%; width: 20px; height: 20px; margin-top: -10px;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;
+  background: var(--primary-soft); color: var(--primary-dark);
+  opacity: 0; transform: scale(.4); transition: opacity .16s ease, transform .22s cubic-bezier(.34, 1.56, .64, 1);
+}
+.fc-wrap.fc-area .fc-ok { top: 12px; margin-top: 0; }
+.fc-wrap.is-focus .fc-line, .fc-wrap.is-typing .fc-line { transform: scaleX(1); }
+.fc-wrap.is-focus:not(.is-typing) .fc-line { background: var(--primary-light); }
+.fc-wrap.is-valid .fc-ok { opacity: 1; transform: scale(1); }
+.fc-wrap.is-valid .input, .fc-wrap.is-invalid .input { padding-right: 38px; }
+.fc-wrap.is-invalid .fc-line { transform: scaleX(1); background: var(--red); }
+.fc-wrap.is-invalid .input { border-color: var(--red); }
+.fc-wrap.is-invalid .input:focus { box-shadow: var(--shadow-inset), 0 0 0 3px var(--red-bg); }
+.fc-wrap.fc-shake .input { animation: fcShake .34s cubic-bezier(.36, .07, .19, .97) both; }
+@keyframes fcShake {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(2px); }
+  30%, 50%, 70% { transform: translateX(-3px); }
+  40%, 60% { transform: translateX(3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fc-wrap .fc-line, .fc-wrap .fc-ok { transition: none; }
+  .fc-wrap.fc-shake .input { animation: none; }
+}
+
+/* 02 · Chip Select：胶囊选中时对勾滑入展开（用品筛选 / 记录与提醒子标签共用） */
+.fam-filter::before {
+  content: ''; flex: none; width: 0; height: 7px; margin-right: -7px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: rotate(45deg) scale(.25); opacity: 0;
+  transition: width .2s cubic-bezier(.34, 1.56, .64, 1), margin-right .2s cubic-bezier(.34, 1.56, .64, 1), transform .2s cubic-bezier(.34, 1.56, .64, 1), opacity .14s ease;
+}
+.fam-filter.on::before { width: 6px; margin-right: 0; transform: rotate(45deg) scale(1) translateY(-1px); opacity: 1; }
+.fam-filter.on { padding-left: 11px; padding-right: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .fam-filter::before { transition: none; }
+}
+
+/* 06 · Command Search：Ctrl+K 选中光标滑块 + 回车箭头 + 搜索扫描线 */
+.cmdk-input-row { position: relative; overflow: hidden; }
+.cmdk-scan {
+  position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--primary), transparent);
+  background-size: 45% 100%; background-repeat: no-repeat; background-position: -45% 0;
+}
+.cmdk.is-searching .cmdk-scan { opacity: 1; animation: cmdkScan 1.05s linear infinite; }
+@keyframes cmdkScan { from { background-position: -45% 0; } to { background-position: 145% 0; } }
+.cmdk-list { position: relative; }
+.cmdk-cursor {
+  position: absolute; left: 4px; top: 0; width: 3px; height: 22px; border-radius: 999px; z-index: 2;
+  background: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); pointer-events: none;
+  transition: transform .22s cubic-bezier(.34, 1.56, .64, 1), opacity .12s ease;
+}
+.cmdk-item { transition: background .16s ease, border-color .16s ease; }
+.cmdk-go {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  margin-left: auto; color: var(--primary); opacity: 0; transform: translateX(-6px);
+  transition: opacity .16s ease, transform .2s cubic-bezier(.34, 1.56, .64, 1);
+}
+.cmdk-sub + .cmdk-go { margin-left: 2px; }
+.cmdk-item.active .cmdk-go { opacity: 1; transform: translateX(0); }
+.cmdk-count { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text-3); }
+@media (prefers-reduced-motion: reduce) {
+  .cmdk-cursor, .cmdk-go { transition: none; }
+  .cmdk.is-searching .cmdk-scan { animation: none; opacity: 1; background-position: 50% 0; }
+}
