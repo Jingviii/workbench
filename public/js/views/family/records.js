@@ -142,7 +142,7 @@ export function recordsPageHtml() {
     const { rows, type } = maintenanceList();
     const count = (k) => (k === 'ALL' ? rows.length : rows.filter((r) => r.asset_type === k).length);
     const opt = (k, t) => `<option value="${k}"${type === k ? ' selected' : ''}>${t}（${count(k)}）</option>`;
-    actions = `<select class="input" id="mtType" style="width:140px">${opt('ALL', '全部资产')}${opt('PROPERTY', '房屋')}${opt('VEHICLE', '车辆')}${opt('EQUIPMENT', '设备')}</select>
+    actions = `<select class="input fam-head-select" id="mtType">${opt('ALL', '全部资产')}${opt('PROPERTY', '房屋')}${opt('VEHICLE', '车辆')}${opt('EQUIPMENT', '设备')}</select>
       <button class="btn btn-primary" data-act="add-maintenance">${icon('plus', { size: 16 })} 新增计划</button>`;
     body = maintenanceContentHtml();
   } else if (rtab === 'warranties') {
