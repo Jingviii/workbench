@@ -162,7 +162,7 @@ export function render(viewEl) {
           : '<div class="empty">还没有本年度完成的项目</div>'}
       </div>
     </div>
-    <div class="ann-note">口径：阶段全部完成、最后完成日期在本年度的项目（不限审核类型）；金额取项目「专业经办」中「本人」行的个人审前/审后金额，两项均可留空；审核率 =（个人审前 − 个人审后）÷ 个人审前，只计算审前、审后均已填且审前大于 0 的项目。</div>`;
+    <div class="ann-note">口径：阶段全部完成、最后完成日期在本年度的项目（不限审核类型）；金额取项目「专业经办」中「本人」行的审前/审后拆分金额（不是项目总造价，其他经办行不计），两项均可留空；未填个人金额的完成项目只计项目数；审核率 =（个人审前 − 个人审后）÷ 个人审前，只计算审前、审后均已填且审前大于 0 的项目。</div>`;
 
   viewEl.querySelectorAll('[data-ann-filter]').forEach((el) => el.addEventListener('change', () => {
     const next = { ...data.query };

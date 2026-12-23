@@ -878,7 +878,7 @@ function renderHandlers(el, p, d) {
   el.innerHTML = `<div class="card">
     <div class="card-head"><h2>专业经办</h2><button class="btn btn-sm" data-addhan>+ 经办</button></div>
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>专业类别</th><th>姓名</th><th class="num">个人审前金额</th><th class="num">个人审后金额</th><th>备注</th><th style="text-align:right">操作</th></tr></thead>
+      <thead><tr><th>专业类别</th><th>姓名</th><th class="num">审前金额</th><th class="num">审后金额</th><th>备注</th><th style="text-align:right">操作</th></tr></thead>
       <tbody>${handlers}${totalRow}</tbody></table></div>
   </div>`;
 
@@ -895,10 +895,11 @@ function renderHandlers(el, p, d) {
   function handlerHan(h) {
     openModal({
       title: h ? '修改专业经办' : '新增专业经办',
-      body: `<div class="form-row"><label>专业类别</label><select id="hn_major" class="input">${options('major_type', h ? h.major_type : '', '—')}</select></div>
+      body: `<div style="font-size:13px;color:var(--text-3);line-height:1.6;margin:-2px 0 10px">项目造价是项目总造价；这里填各经办拆分的审前/审后金额，可留空、可不完整。</div>
+        <div class="form-row"><label>专业类别</label><select id="hn_major" class="input">${options('major_type', h ? h.major_type : '', '—')}</select></div>
         <div class="form-row"><label>姓名 <span class="req">*</span></label><input id="hn_name" class="input" value="${esc(h ? h.handler_name : '')}"></div>
-        <div class="form-row"><label>个人审前金额（元）</label><input id="hn_before" class="input" value="${h && h.before_cents != null ? (h.before_cents / 100) : ''}" placeholder="个人负责的审前部分，可留空"></div>
-        <div class="form-row"><label>个人审后金额（元）</label><input id="hn_after" class="input" value="${h && h.after_cents != null ? (h.after_cents / 100) : ''}" placeholder="个人负责的审后部分，可留空"></div>
+        <div class="form-row"><label>审前金额（元）</label><input id="hn_before" class="input" value="${h && h.before_cents != null ? (h.before_cents / 100) : ''}" placeholder="该经办拆分的审前金额，可留空"></div>
+        <div class="form-row"><label>审后金额（元）</label><input id="hn_after" class="input" value="${h && h.after_cents != null ? (h.after_cents / 100) : ''}" placeholder="该经办拆分的审后金额，可留空"></div>
         <div class="form-row"><label>备注</label><input id="hn_remark" class="input" value="${esc(h ? (h.remark || '') : '')}"></div>`,
       footer: [{ text: '取消', class: '' }, { text: h ? '保存' : '添加', class: 'btn-primary', onClick: async (close) => {
         const name = document.getElementById('hn_name').value.trim();
