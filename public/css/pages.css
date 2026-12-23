@@ -1446,3 +1446,44 @@ html[data-theme] .layout.side-collapsed .sidebar > .sidebar-head .sidebar-toggle
   .fam-dash-top { grid-template-columns: minmax(0, 1fr); }
   .fam-dash-top .card { min-height: 0; }
 }
+
+/* 记录与提醒：子标签强制块级换行，避免 Aqua 下与顶层 .wk-tabs 同行基线对齐导致整条下移 */
+.fam-subtabs { display: flex; width: fit-content; max-width: 100%; margin-top: 10px; }
+
+/* 用品筛选：胶囊分段 + 数字徽标；临期橙色、过期红色，选中态为白色凸起胶囊 */
+.fam-filter-bar {
+  display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+  width: fit-content; max-width: 100%;
+  margin: -2px 0 14px; padding: 4px;
+  background: var(--secondary); border: 1px solid var(--border-hair); border-radius: 999px;
+}
+.fam-filter {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 34px; padding: 0 13px; border: 1px solid transparent; border-radius: 999px;
+  background: transparent; color: var(--text-2); text-decoration: none;
+  font-size: 14px; font-weight: 550; line-height: 1; white-space: nowrap;
+  transition: background .16s ease, color .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.fam-filter:hover { background: var(--card-hover); color: var(--text); }
+.fam-filter.on {
+  background: var(--card); color: var(--primary-dark); font-weight: 650;
+  border-color: var(--border-hair); box-shadow: 0 2px 8px rgba(20, 24, 30, .09);
+}
+.fam-filter-n {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px;
+  background: var(--card); color: var(--text-3);
+  font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.fam-filter.on .fam-filter-n { background: var(--primary-soft); color: var(--primary-dark); }
+.fam-filter-warn .fam-filter-n { background: var(--orange-bg); color: var(--orange); }
+.fam-filter-danger .fam-filter-n { background: var(--red-bg); color: var(--red); }
+@media (max-width: 560px) {
+  .fam-filter-bar { width: 100%; border-radius: 16px; }
+  .fam-filter { flex: 1; justify-content: center; padding: 0 9px; }
+}
+
+/* 覆盖 Aqua 的 inline-flex：家居「记录与提醒」子标签必须独占一行，顶层标签才能与其它页对齐 */
+html[data-theme] .detail-tabs.fam-subtabs {
+  display: flex; width: fit-content; max-width: 100%; margin-top: 10px;
+}

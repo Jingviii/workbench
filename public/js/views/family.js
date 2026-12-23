@@ -557,7 +557,10 @@ function suppliesHtml() {
   const list = filter === 'expired' ? all.filter((x) => left(x) !== null && left(x) < 0)
     : filter === 'expiring' ? all.filter((x) => { const n = left(x); return n !== null && n >= 0 && n <= 30; })
     : all;
-  const chip = (k, label, n) => `<a class="fam-filter${filter === k ? ' on' : ''}" href="#/family/supplies${k === 'all' ? '' : `?filter=${k}`}">${label} <span class="fam-filter-n">${n}</span></a>`;
+  const chip = (k, label, n) => {
+    const tone = k === 'expiring' ? ' fam-filter-warn' : k === 'expired' ? ' fam-filter-danger' : '';
+    return `<a class="fam-filter${tone}${filter === k ? ' on' : ''}" href="#/family/supplies${k === 'all' ? '' : `?filter=${k}`}">${label}<span class="fam-filter-n">${n}</span></a>`;
+  };
   return `${pageHead('food', '用品', '食品、药品、日用品汇总，按保质期提醒',
     providersBtn() + '<button class="btn btn-primary" data-act="add-supply">' + icon('plus', { size: 16 }) + ' 新增用品</button>')}
     ${homeTabs()}
