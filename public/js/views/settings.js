@@ -172,6 +172,58 @@ function isDomNode(n) {
   return n && typeof n.nodeType === 'number' && typeof n.addEventListener === 'function';
 }
 
+// DawnUI · Optimistic Switch 思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）
+// 开关立即翻转、后台保存；超过 320ms 才显示「保存中」转圈；失败回弹并给原因 + 重试。
+function bindOptimisticSwitch(inp, save, opts = {}) {
+  if (!inp || inp._osBound) return;
+  inp._osBound = true;
+  const label = inp.closest('label.switch') || inp.closest('label') || inp.parentElement;
+  let seq = 0;
+  let slowTimer = 0;
+  let errEl = null;
+  const clearErr = () => {
+    clearTimeout(slowTimer);
+    if (errEl) { errEl.remove(); errEl = null; }
+    label?.classList.remove('sw-error');
+  };
+  async function run(desired) {
+    const my = ++seq;
+    clearErr();
+    label?.classList.remove('sw-saving');
+    slowTimer = setTimeout(() => { if (my === seq) label?.classList.add('sw-saving'); }, 320);
+    try {
+      const res = await save(desired);
+      if (my !== seq) return;
+      clearTimeout(slowTimer);
+      label?.classList.remove('sw-saving');
+      if (opts.onSuccess) opts.onSuccess(res, desired);
+    } catch (e) {
+      if (my !== seq) return;
+      clearTimeout(slowTimer);
+      label?.classList.remove('sw-saving');
+      inp.checked = !desired;
+      label?.classList.add('sw-error');
+      if (opts.onRollback) opts.onRollback(e);
+      const msg = (e && e.message) ? e.message : '保存失败';
+      const host = label?.closest('.mod-row') || label;
+      errEl = document.createElement('div');
+      errEl.className = 'sw-err';
+      errEl.setAttribute('role', 'alert');
+      errEl.innerHTML = `<span>保存失败：${esc(msg)}</span><button type="button" class="sw-retry">重试</button>`;
+      errEl.querySelector('button').addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        clearErr();
+        const next = !inp.checked;
+        inp.checked = next;
+        run(next);
+      });
+      host?.insertAdjacentElement('afterend', errEl);
+    }
+  }
+  inp.addEventListener('change', () => run(inp.checked));
+}
+
 // ---------- 备份恢复 ----------
 function renderBackup(el) {
   const items = state.backups.map((b) => `
@@ -1046,14 +1098,12 @@ function renderToolModules(el) {
       if (inp.checked !== should) inp.checked = should;
     });
     inputs.forEach((inp) => {
-      inp.addEventListener('change', async () => {
-        const body = { [inp.dataset.tool]: inp.checked };
-        try {
-          const r = await api('/api/settings/tool-modules', { method: 'PUT', body });
+      bindOptimisticSwitch(inp, (desired) => api('/api/settings/tool-modules', { method: 'PUT', body: { [inp.dataset.tool]: desired } }), {
+        onSuccess: (r) => {
           state.toolModules = r.modules || {};
           // 只刷新导航栏，不重新渲染设置页（避免开关闪烁动画）
           window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
-        } catch (e) { err(e.message); inp.checked = !inp.checked; }
+        },
       });
     });
   }).catch(() => { /* 拉取失败时保持 state 中的值 */ });
@@ -1089,13 +1139,14 @@ function renderLifeModules(el) {
         </div>`).join('')}
     </div>`;
   if (!isDomNode(el) || !el.querySelector) return;
-  el.querySelectorAll('[data-life]').forEach((inp) => inp.addEventListener('change', async () => {
-    try {
-      const r = await api('/api/settings/life-modules', { method: 'PUT', body: { [inp.dataset.life]: inp.checked } });
-      state.lifeModules = r.modules || {};
-      window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
-    } catch (e) { err(e.message); inp.checked = !inp.checked; }
-  }));
+  el.querySelectorAll('[data-life]').forEach((inp) => {
+    bindOptimisticSwitch(inp, (desired) => api('/api/settings/life-modules', { method: 'PUT', body: { [inp.dataset.life]: desired } }), {
+      onSuccess: (r) => {
+        state.lifeModules = r.modules || {};
+        window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
+      },
+    });
+  });
 }
 
 // ---------- 家庭模块开关（总开关 + 仪表盘 / 家居 / 支出 / 健康） ----------
@@ -1161,20 +1212,21 @@ function renderFamilyModules(el) {
   const subs = [...el.querySelectorAll('[data-home]')].filter((i) => i.dataset.home !== 'enabled');
   const syncDisabled = () => subs.forEach((i) => { i.disabled = !master.checked; });
 
-  subs.forEach((inp) => inp.addEventListener('change', async () => {
-    try {
-      const r = await api('/api/settings/home-modules', { method: 'PUT', body: { [inp.dataset.home]: inp.checked } });
-      state.homeModules = r.modules || {};
-      window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
-    } catch (e) { err(e.message); inp.checked = !inp.checked; }
-  }));
-  master.addEventListener('change', async () => {
-    try {
-      const r = await api('/api/settings/home-modules', { method: 'PUT', body: { enabled: master.checked } });
+  subs.forEach((inp) => {
+    bindOptimisticSwitch(inp, (desired) => api('/api/settings/home-modules', { method: 'PUT', body: { [inp.dataset.home]: desired } }), {
+      onSuccess: (r) => {
+        state.homeModules = r.modules || {};
+        window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
+      },
+    });
+  });
+  bindOptimisticSwitch(master, (desired) => api('/api/settings/home-modules', { method: 'PUT', body: { enabled: desired } }), {
+    onSuccess: (r) => {
       state.homeModules = r.modules || {};
       syncDisabled();
       window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
-    } catch (e) { err(e.message); master.checked = !master.checked; }
+    },
+    onRollback: () => syncDisabled(),
   });
 }
 
@@ -1192,18 +1244,17 @@ function renderNotify(el) {
         <span class="slider"></span>
         <span style="flex:1;min-width:0">
           <span style="display:block;font-weight:600;font-size:var(--fs-base);color:var(--text);line-height:1.6">启用顶部滚动条</span>
-          <span style="font-size:var(--fs-sm);color:var(--text-2);margin-top:4px;line-height:1.6">关闭后只保留铃铛数字角标，不再滚动</span>
+          <span class="ticker-desc" style="font-size:var(--fs-sm);color:var(--text-2);margin-top:4px;line-height:1.6">关闭后只保留铃铛数字角标，不再滚动</span>
         </span>
       </label>
     </div>`;
   if (!isDomNode(el) || !el.querySelector) return;
   const inp = el.querySelector('[data-notify="ticker"]');
-  inp.addEventListener('change', async () => {
-    try {
-      const r = await api('/api/settings/notify', { method: 'PUT', body: { ticker: inp.checked } });
-      state.notify = r.notify || { ticker: inp.checked };
+  bindOptimisticSwitch(inp, (desired) => api('/api/settings/notify', { method: 'PUT', body: { ticker: desired } }), {
+    onSuccess: (r, desired) => {
+      state.notify = r.notify || { ticker: desired };
       window.__zj && window.__zj.refreshTicker && window.__zj.refreshTicker();
-    } catch (e) { err(e.message); inp.checked = !inp.checked; }
+    },
   });
 }
 

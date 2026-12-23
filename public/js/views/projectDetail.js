@@ -225,6 +225,7 @@ export function render(viewEl, params) {
     else renderOverview(tabBody, p, d);
   };
   renderTab(tab);
+  window.__zj?.syncDetailTabs?.(viewEl);
   // 弹窗式详情（2a）：在弹窗内点标签只切换弹窗内容，不触发 hash 路由
   viewEl.querySelectorAll('[data-tab]').forEach((a) => {
     a.addEventListener('click', (e) => {
@@ -234,6 +235,7 @@ export function render(viewEl, params) {
       selfHost.tab = k;
       viewEl.querySelectorAll('[data-tab]').forEach((x) => x.classList.remove('active'));
       a.classList.add('active');
+      window.__zj?.syncDetailTabs?.(viewEl);
       renderTab(k);
     });
   });

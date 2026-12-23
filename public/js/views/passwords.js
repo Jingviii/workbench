@@ -253,8 +253,10 @@ function openPwModal(p) {
       div.innerHTML = accRow({ username: '', password: '' }, idx);
       box.appendChild(div.firstElementChild);
       bindAccRemove(box);
+      bindAccStrength(box);
     });
     bindAccRemove(v);
+    bindAccStrength(v);
   }, 50);
 }
 
@@ -262,10 +264,43 @@ function accRow(a, i) {
   return `<div class="pw-acc-row">
     <input class="input pwf-acc-label" value="${esc(a.label || '账号' + (i + 1))}" placeholder="账号标签" style="width:90px">
     <input class="input pwf-acc-u" value="${esc(a.username || '')}" placeholder="用户名/邮箱">
-    <input class="input pwf-acc-p" value="${esc(a.password || '')}" placeholder="密码">
+    <div class="pw-acc-pwbox">
+      <input class="input pwf-acc-p" value="${esc(a.password || '')}" placeholder="密码">
+      <span class="pw-strength" data-level="0" role="img" aria-label="密码强度：无" title="密码强度"><i></i><i></i><i></i><i></i></span>
+    </div>
     <input class="input pwf-acc-r" value="${esc(a.remark || '')}" placeholder="备注" style="width:120px">
     <button class="btn btn-xs btn-danger pwf-acc-del">×</button>
   </div>`;
+}
+
+// DawnUI · Password Strength 思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）
+// 密码变长 / 变复杂时强度段逐段填满，颜色由红→橙→主色→绿逐渐变亮。
+function pwStrengthLevel(v) {
+  const s = String(v || '');
+  if (!s) return 0;
+  const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(s)).length;
+  let lv = 1;
+  if (s.length >= 8 || classes >= 2) lv = 2;
+  if ((s.length >= 10 && classes >= 2) || (s.length >= 8 && classes >= 3)) lv = 3;
+  if (s.length >= 12 && classes >= 3) lv = 4;
+  return lv;
+}
+function bindAccStrength(scope) {
+  if (!scope) return;
+  scope.querySelectorAll('.pwf-acc-p').forEach((inp) => {
+    if (inp._stBound) return;
+    inp._stBound = true;
+    const meter = inp.closest('.pw-acc-pwbox')?.querySelector('.pw-strength');
+    if (!meter) return;
+    const update = () => {
+      const lv = pwStrengthLevel(inp.value);
+      meter.dataset.level = String(lv);
+      const label = ['无', '弱', '中', '强', '很强'][lv];
+      meter.setAttribute('aria-label', `密码强度：${label}`);
+    };
+    inp.addEventListener('input', update);
+    update();
+  });
 }
 
 function bindAccRemove(scope) {

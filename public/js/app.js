@@ -142,6 +142,31 @@ function applyNavOrder() {
   if (sbScroll && sbScroll.scrollTop !== sbTop) sbScroll.scrollTop = sbTop;
 }
 
+// DawnUI · Underline Tabs 思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）
+// 详情页签底部下划线用独立滑块：切换时从旧页签拉伸滑到新页签，并贴合文字宽度。
+function syncDetailTabs(root = document) {
+  if (!root || !root.querySelectorAll) return;
+  const groups = root.matches && root.matches('.detail-tabs') ? [root] : [...root.querySelectorAll('.detail-tabs')];
+  for (const tabs of groups) {
+    let ink = tabs.querySelector('.detail-tab-ink');
+    if (!ink) {
+      ink = document.createElement('span');
+      ink.className = 'detail-tab-ink';
+      ink.setAttribute('aria-hidden', 'true');
+      tabs.appendChild(ink);
+      ink.style.transition = 'none';
+    }
+    const act = tabs.querySelector('.detail-tab.active');
+    if (!act) { ink.style.opacity = '0'; continue; }
+    ink.style.opacity = '1';
+    ink.style.width = act.offsetWidth + 'px';
+    ink.style.transform = `translate(${act.offsetLeft}px, ${act.offsetTop + act.offsetHeight - 1}px)`;
+    if (ink.style.transition === 'none') {
+      requestAnimationFrame(() => { ink.style.transition = ''; });
+    }
+  }
+}
+
 /** 统一刷新入口 —— 同步渲染（只读 state，不发请求、不互调，见开发计划 5.2） */
 export function refreshAll() {
   state.route = parseHash();
@@ -159,6 +184,7 @@ export function refreshAll() {
     console.error(e);
   }
   if (sbScroll && sbScroll.scrollTop !== sbTop) sbScroll.scrollTop = sbTop;
+  syncDetailTabs(viewEl);
   // 注意：这里不再 scrollTo(0,0)。数据变更后的刷新要保持滚动位置
   // （否则删一条记录页面就弹回顶部）；回到顶部的动作统一放在 navigate()（切换页面时）。
 }
@@ -289,7 +315,7 @@ export async function showNoticePanel() {
 }
 
 // 暴露给视图事件回调使用（避免 app<->view 循环 import）
-window.__zj = { refreshAll, reloadAndRefresh, refreshShell: renderShell, refreshTicker, showNoticePanel };
+window.__zj = { refreshAll, reloadAndRefresh, refreshShell: renderShell, refreshTicker, showNoticePanel, syncDetailTabs };
 
 // ---------- 主题切换 + 明暗模式 ----------
 // 每个主题对应的明/暗主题色（用于 PWA 顶栏色 + 浏览器 UI）

@@ -1978,3 +1978,60 @@ html[data-theme] .layout.side-collapsed .sidebar > .sidebar-head { padding: 7px 
 html[data-theme] .layout.side-collapsed .sidebar > .sidebar-head .sidebar-toggle-row { width: 34px; height: 28px; padding: 0; margin: 0 auto; justify-content: center; }
 html[data-theme] .layout.side-collapsed .sidebar .sidebar-scroll { padding: 4px 6px 8px; }
 html[data-theme] .layout.side-collapsed .sidebar .nav-item { min-height: 38px; border-radius: 10px; }
+
+/* 02 · Underline Tabs：项目详情页签滑块下划线 */
+.detail-tabs { position: relative; }
+.detail-tab-ink {
+  position: absolute; left: 0; top: 0; height: 2px; border-radius: 2px;
+  background: var(--primary); pointer-events: none; opacity: 0; z-index: 2;
+  transition: transform .3s cubic-bezier(.2, .8, .2, 1), width .3s cubic-bezier(.2, .8, .2, 1), opacity .15s ease;
+  will-change: transform, width;
+}
+html[data-theme] .detail-tabs .detail-tab.active { border-bottom-color: transparent; }
+@media (prefers-reduced-motion: reduce) {
+  .detail-tab-ink { transition: none; }
+}
+
+/* 05 · Password Strength：密码管理账号行内的四段强度条 */
+.pw-form .pw-acc-pwbox { flex: 1 1 160px; min-width: 130px; display: flex; flex-direction: column; gap: 4px; }
+.pw-form .pw-acc-pwbox .input { width: 100%; }
+.pw-form .pwf-acc-u { flex: 1 1 150px; min-width: 90px; }
+.pw-strength { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; height: 4px; padding: 0 2px; }
+.pw-strength i {
+  display: block; height: 4px; border-radius: 999px; background: var(--border-soft);
+  transform: scaleY(.62); opacity: .65; transform-origin: center;
+  transition: background .22s ease, transform .24s cubic-bezier(.34, 1.56, .64, 1), opacity .18s ease;
+}
+.pw-strength[data-level="1"] i:nth-child(-n+1) { background: var(--red); transform: scaleY(1); opacity: 1; }
+.pw-strength[data-level="2"] i:nth-child(-n+2) { background: var(--orange); transform: scaleY(1); opacity: 1; }
+.pw-strength[data-level="3"] i:nth-child(-n+3) { background: var(--primary); transform: scaleY(1); opacity: 1; }
+.pw-strength[data-level="4"] i:nth-child(-n+4) { background: var(--green); transform: scaleY(1); opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .pw-strength i { transition: none; } }
+
+/* 04 · Optimistic Switch：设置页开关保存中/失败重试 */
+.mod-switch.sw-saving .mod-desc::before,
+.switch.sw-saving .ticker-desc::before {
+  content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 5px;
+  border: 2px solid var(--primary-light); border-top-color: var(--primary); border-radius: 50%;
+  vertical-align: -1px; animation: swSpin .72s linear infinite;
+}
+.mod-switch.sw-saving .mod-desc::after,
+.switch.sw-saving .ticker-desc::after {
+  content: '保存中…'; color: var(--primary-dark); font-weight: 650; margin-left: 2px;
+}
+@keyframes swSpin { to { transform: rotate(360deg); } }
+.mod-switch.sw-error .slider,
+.switch.sw-error .slider { box-shadow: 0 0 0 3px var(--red-bg); }
+.sw-err {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin: -4px 0 8px 56px; color: var(--red); font-size: 12.5px; line-height: 1.45;
+}
+.sw-err .sw-retry {
+  border: 1px solid currentColor; background: transparent; color: var(--red);
+  font: inherit; font-weight: 650; padding: 2px 9px; border-radius: 7px; cursor: pointer;
+}
+.sw-err .sw-retry:hover { background: var(--red-bg); }
+@media (prefers-reduced-motion: reduce) {
+  .mod-switch.sw-saving .mod-desc::before,
+  .switch.sw-saving .ticker-desc::before { animation: none; }
+}
