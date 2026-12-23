@@ -11,8 +11,8 @@ export function dashboardHtml() {
   const cards = [
     ['properties', '房屋', c.properties || 0, 'home'],
     ['vehicles', '车辆', c.vehicles || 0, 'car'],
-    ['equipment', '设备', c.equipment || 0, 'tools'],
-    ['supplies', '用品', c.supplies || 0, 'food'],
+    ['equipment', '设备', c.equipment || 0, 'equipment'],
+    ['supplies', '用品', c.supplies || 0, 'supplies'],
   ].map(([k, label, n, ic]) => `
     <a class="stat-card" href="#/family/${k}">
       <span class="stat-ic">${icon(ic, { size: 20 })}</span>
@@ -52,8 +52,8 @@ export function dashboardHtml() {
   const assets = [
     ['properties', '房屋', c.properties || 0, 'home'],
     ['vehicles', '车辆', c.vehicles || 0, 'car'],
-    ['equipment', '设备', c.equipment || 0, 'tools'],
-    ['supplies', '用品', c.supplies || 0, 'food'],
+    ['equipment', '设备', c.equipment || 0, 'equipment'],
+    ['supplies', '用品', c.supplies || 0, 'supplies'],
   ];
   const totalAssets = assets.reduce((sum, x) => sum + x[2], 0);
   const assetRows = assets.map(([k, label, n, ic]) => `

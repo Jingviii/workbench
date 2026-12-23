@@ -405,7 +405,7 @@ function equipmentListHtml() {
         ${x.property_name ? '<br>' + esc(x.property_name) + (x.room_name ? ' · ' + esc(x.room_name) : '') : ''}</div>
       <div class="fam-card-price">${money(x.purchase_price_cents)}</div>
     </a>`).join('') || empty('还没有设备，点右上角新增');
-  return `${pageHead('tools', '设备', '所有房屋里的家电、暖通、工具等设备汇总',
+  return `${pageHead('equipment', '设备', '所有房屋里的家电、暖通、工具等设备汇总',
     providersBtn() + '<button class="btn btn-primary" data-act="add-equipment">' + icon('plus', { size: 16 }) + ' 新增设备</button>')}
     ${homeTabs()}
     <div class="fam-grid">${cards}</div>`;
@@ -456,7 +456,7 @@ function equipmentDetailHtml() {
     }
   })();
 
-  return `${detailHead('tools', x.name || '设备详情', [x.manufacturer, x.model_number].filter(Boolean).join(' ') || '设备档案', '#/family/equipment',
+  return `${detailHead('equipment', x.name || '设备详情', [x.manufacturer, x.model_number].filter(Boolean).join(' ') || '设备档案', '#/family/equipment',
     `<button class="btn" data-act="edit-equipment" data-id="${x.id}">编辑</button>
      <button class="btn btn-danger" data-act="del-equipment" data-id="${x.id}">删除</button>`)}
     ${assetSubTabs()}
@@ -577,7 +577,7 @@ function suppliesHtml() {
     const tone = k === 'expiring' ? ' fam-filter-warn' : k === 'expired' ? ' fam-filter-danger' : '';
     return `<a class="fam-filter${tone}${filter === k ? ' on' : ''}" href="#/family/supplies${k === 'all' ? '' : `?filter=${k}`}">${label}<span class="fam-filter-n">${n}</span></a>`;
   };
-  return `${pageHead('food', '用品', '食品、药品、日用品汇总，按保质期提醒',
+  return `${pageHead('supplies', '用品', '食品、药品、日用品汇总，按保质期提醒',
     providersBtn() + '<button class="btn btn-primary" data-act="add-supply">' + icon('plus', { size: 16 }) + ' 新增用品</button>')}
     ${homeTabs()}
     <div class="fam-filter-bar">

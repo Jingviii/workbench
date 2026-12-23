@@ -10,7 +10,7 @@ import { today, diffDays } from '../../util/date.js';
 export const TYPES = {
   PROPERTY: { label: '房屋', route: 'properties', icon: 'home' },
   VEHICLE: { label: '车辆', route: 'vehicles', icon: 'car' },
-  EQUIPMENT: { label: '设备', route: 'equipment', icon: 'tools' },
+  EQUIPMENT: { label: '设备', route: 'equipment', icon: 'equipment' },
 };
 export const PROPERTY_TYPES = { HOUSE: '住宅', CONDO: '公寓', TOWNHOUSE: '联排', LOT: '地块', OTHER: '其他' };
 export const EQ_CATS = { APPLIANCE: '家电', HVAC: '暖通', WATER: '水暖', ELECTRONICS: '电子', TOOL: '工具', OUTDOOR: '户外', SECURITY: '安防', OTHER: '其他' };

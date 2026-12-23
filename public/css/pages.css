@@ -1568,3 +1568,32 @@ html[data-theme="apple"] .wk-tab.on,
 html[data-theme="apple"] .kb-chip.on,
 html[data-theme="apple"] .lif-yr-tab.on,
 html[data-theme="apple"] .settings-tabs a.active { background-origin: border-box; }
+
+/* 设置 · 晨雾微光主题示例图标：从橙绿渐变改为「晨雾底 + 珊瑚晨光 + 毛玻璃卡片」 */
+.theme-swatch.sw-paper {
+  position: relative; overflow: hidden;
+  background:
+    radial-gradient(circle at 28% 26%, rgba(232, 93, 61, 0.62) 0%, rgba(232, 93, 61, 0) 50%),
+    radial-gradient(circle at 80% 86%, rgba(242, 118, 42, 0.32) 0%, rgba(242, 118, 42, 0) 56%),
+    linear-gradient(145deg, #fcfcfa 0%, #e7e7e4 100%);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+}
+.theme-swatch.sw-paper::after {
+  content: ''; position: absolute; right: 6px; bottom: 6px; width: 22px; height: 15px;
+  border-radius: 6px; background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 6px rgba(20, 24, 30, 0.12);
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+}
+html[data-mode="dark"] .theme-swatch.sw-paper {
+  background:
+    radial-gradient(circle at 28% 26%, rgba(255, 122, 89, 0.55) 0%, rgba(255, 122, 89, 0) 50%),
+    radial-gradient(circle at 80% 86%, rgba(255, 145, 69, 0.24) 0%, rgba(255, 145, 69, 0) 56%),
+    linear-gradient(145deg, #26282c 0%, #111214 100%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+html[data-mode="dark"] .theme-swatch.sw-paper::after {
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}

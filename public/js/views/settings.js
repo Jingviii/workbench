@@ -1320,12 +1320,12 @@ function renderTheme(el) {
   const currentTheme = safeStorage.getItem('theme') || 'paper';
   const currentMode  = safeStorage.getItem('mode')  || 'light';
   const themeCards = [
-    { id: 'paper', label: '晨雾微光', desc: '极光画布 · 毛玻璃卡片', swatch: 'linear-gradient(135deg,#ea6240 0%,#98d67b 52%,#ff9145 100%)' },
+    { id: 'paper', label: '晨雾微光', desc: '晨雾画布 · 毛玻璃卡片', swatch: '' },
     { id: 'apple', label: 'Aqua 拟物', desc: '水滴塑料 · 糖果按钮 · 金属拉丝', swatch: 'linear-gradient(135deg,#2A9BE8 0%,#1A6DD0 50%,#0E4FAE 100%)' },
   ].map((t) => `
     <label class="theme-card ${t.id === currentTheme ? 'is-active' : ''}" title="${t.desc}">
       <input type="radio" name="theme" value="${t.id}" ${t.id === currentTheme ? 'checked' : ''} hidden>
-      <div class="theme-swatch" style="background:${t.swatch}"></div>
+      <div class="theme-swatch sw-${t.id}"${t.swatch ? ` style="background:${t.swatch}"` : ''}></div>
       <div class="theme-meta">
         <div class="theme-name">${t.label}</div>
         <div class="theme-desc">${t.desc}</div>
