@@ -3,7 +3,8 @@
 // 快捷工具：番茄钟 / 单位换算 / 金额大写 / 计算器 / 五金手册 / 造价计算
 // 设计还原自 work-modules-redesign/_w_notes.js 的 renderTools + bindToolUI
 import { esc } from '../util/dom.js';
-import { toast } from '../components/toast.js';
+import { toast, err } from '../components/toast.js';
+import { copyText } from '../util/clipboard.js';
 import { icon } from '../icons.js';
 import { METAL, METAL_RHO, METAL_INSUL } from '../data/metalData.js';
 import { ZXJ, ZJ_TABS } from '../data/zaojiaData.js';
@@ -598,7 +599,8 @@ function bindToolUI() {
   view.querySelectorAll('[data-cap-copy]').forEach(b => b.addEventListener('click', () => {
     const n = parseFloat(S.cap);
     if (isNaN(n)) { toast('请输入有效金额'); return; }
-    (navigator.clipboard ? navigator.clipboard.writeText(rmbUpper(n)) : Promise.reject()).then(() => toast('大写金额已复制')).catch(() => toast('复制失败'));
+    copyText(rmbUpper(n)).then((ok) => { if (ok) toast('大写金额已复制'); else err('复制失败，请手动选择'); })
+      .catch(() => err('复制失败，请手动选择'));
   }));
 
   // 多功能计算器

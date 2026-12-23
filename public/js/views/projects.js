@@ -232,14 +232,23 @@ function playFormation(container) {
     const sy = Math.min(1.7, Math.max(0.42, or.height / nr.height));
     const arc = (fm.to === 'board' ? -1 : 1) * (26 + (idx % 4) * 7);
     el.style.transformOrigin = 'top left';
+    const delay = Math.min(260, idx * 18);
     const anim = el.animate([
       { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.55, offset: 0 },
       { transform: `translate(${dx * 0.52}px, ${dy * 0.52 + arc}px) scale(${(sx + 1) / 2}, ${(sy + 1) / 2})`, opacity: 0.86, offset: 0.55 },
       { transform: 'translate(0, 0) scale(1, 1)', opacity: 1 },
-    ], { duration: 520, delay: Math.min(260, idx * 18), easing: 'cubic-bezier(.2,.85,.25,1)', fill: 'backwards' });
-    const clear = () => { el.style.transformOrigin = ''; };
-    anim.onfinish = clear;
-    anim.oncancel = clear;
+    ], { duration: 520, delay, easing: 'cubic-bezier(.2,.85,.25,1)', fill: 'backwards' });
+    let cleared = false;
+    const clear = () => {
+      if (cleared) return;
+      cleared = true;
+      el.style.transformOrigin = '';
+      try { anim.cancel(); } catch {}
+    };
+    anim.addEventListener('finish', clear);
+    anim.addEventListener('cancel', () => { if (!cleared) { cleared = true; el.style.transformOrigin = ''; } });
+    // 兜底：即使 finish 事件没来，动画结束后也要清掉 transform-origin，不能挡住原生拖动
+    setTimeout(clear, 520 + delay + 100);
     idx += 1;
   }
 }
@@ -705,7 +714,14 @@ function renderBoard(container) {
         container.querySelectorAll('.board-col.drag-over').forEach((c) => c.classList.remove('drag-over'));
       };
       container.querySelectorAll('.board-card').forEach((card) => {
+        const settleForDrag = () => {
+          // 队形动画还没结束时也要能拖：按下/开始拖时立刻收掉该卡片的 WAAPI 动画与 transform-origin
+          card.getAnimations().forEach((a) => { try { a.cancel(); } catch {} });
+          card.style.transformOrigin = '';
+        };
+        card.addEventListener('pointerdown', settleForDrag);
         card.addEventListener('dragstart', (e) => {
+          settleForDrag();
           dragId = card.dataset.id; dragBoard = card.closest('.board');
           card.classList.add('dragging');
           if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); }

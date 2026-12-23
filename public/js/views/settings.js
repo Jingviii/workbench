@@ -5,6 +5,7 @@
 import { api, download } from '../api.js';
 import { state } from '../state.js';
 import { esc } from '../util/dom.js';
+import { copyText } from '../util/clipboard.js';
 import { openModal, confirmDialog } from '../components/modal.js';
 import { toast, err } from '../components/toast.js';
 import { ensureDicts } from '../dicts.js';
@@ -1443,11 +1444,10 @@ function showTokenPlain(token) {
       if (!btn) return;
       btn.addEventListener('click', async () => {
         try {
-          if (inp && inp.select) inp.select();
-          if (navigator.clipboard) await navigator.clipboard.writeText(token);
-          else if (inp) document.execCommand('copy');
-          toast('已复制');
-        } catch { err('复制失败，请手动选中复制'); }
+          const ok = await copyText(token);
+          if (ok) toast('已复制');
+          else { if (inp && inp.select) inp.select(); err('复制失败，请手动选中复制'); }
+        } catch { if (inp && inp.select) inp.select(); err('复制失败，请手动选中复制'); }
       });
     },
     footer: [{ text: '我已保存', class: 'btn-primary' }],

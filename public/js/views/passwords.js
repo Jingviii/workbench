@@ -4,7 +4,8 @@
 import { api } from '../api.js';
 import { state } from '../state.js';
 import { esc } from '../util/dom.js';
-import { toast } from '../components/toast.js';
+import { toast, err } from '../components/toast.js';
+import { copyText } from '../util/clipboard.js';
 import { openModal, confirmDialog } from '../components/modal.js';
 import { icon } from '../icons.js';
 
@@ -198,8 +199,11 @@ function bind() {
   v.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async (e) => {
     e.preventDefault();
     const txt = b.dataset.copy || '';
-    try { await navigator.clipboard.writeText(txt); markCopied(b); }
-    catch { toast('复制失败，请手动选择'); }
+    try {
+      const ok = await copyText(txt);
+      if (ok) markCopied(b);
+      else err('复制失败，请手动选择');
+    } catch { err('复制失败，请手动选择'); }
   }));
   // DawnUI · Eye Reveal 思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）
   v.querySelectorAll('[data-toggle-pw]').forEach((b) => b.addEventListener('click', () => {
