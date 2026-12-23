@@ -269,17 +269,24 @@ export function render(viewEl, params) {
   });
 }
 
+// DawnUI · Step Progress 思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）
+// 完成阶段增加时，连线从已完成节点依次填到下一节点，每完成一个节点打勾弹出。
+let progPrev = { id: null, done: 0 };
 function progressBar(p, stages) {
   if (!stages.length) return '<div class="pg-empty">暂无阶段</div>';
   const cls = (s) => s.status === '已完成' ? 'done' : (s.status === '进行中' ? 'current' : '');
-  const steps = stages.map((s) => {
+  const done = stages.filter((s) => s.status === '已完成').length;
+  const prevDone = progPrev.id === p.id ? progPrev.done : null;
+  const animate = prevDone != null && done > prevDone;
+  progPrev = { id: p.id, done };
+  const steps = stages.map((s, i) => {
     const mark = s.status === '已完成' ? icon('check', { size: 11, stroke: 3 }) : '';
-    return `<div class="pg-step ${cls(s)}${s.id === p.current_stage_id ? ' is-cur' : ''}">
+    return `<div class="pg-step ${cls(s)}${s.id === p.current_stage_id ? ' is-cur' : ''}" style="--i:${i}">
       <span class="pg-dot" aria-hidden="true">${mark}</span>
       <span class="pg-name" title="${esc(s.name)}">${esc(s.name)}</span>
     </div>`;
   }).join('');
-  return `<div class="pg-steps" style="--n:${stages.length}">${steps}</div>`;
+  return `<div class="pg-steps${animate ? ' pg-animate' : ''}" style="--n:${stages.length}">${steps}</div>`;
 }
 
 /** 备忘内容渲染：新数据是 HTML（后端已清洗）直接展示；旧数据是 Markdown 则先转 HTML（一次性迁移） */

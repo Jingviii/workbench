@@ -202,11 +202,53 @@ function applyStatAction(action) {
   reload();
 }
 
+// DawnUI · Formation Switch 思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）
+// 列表 ↔ 看板切换：按同一项目 id 把旧卡片位置带到新布局，沿各自弧线错峰落位。
+let pendingFormation = null;
+function captureProjectRects(viewEl) {
+  const m = new Map();
+  viewEl.querySelectorAll('tr.pj-row[data-opendetail]').forEach((tr) => m.set(String(tr.dataset.opendetail), tr.getBoundingClientRect()));
+  viewEl.querySelectorAll('.board-card[data-id]').forEach((card) => m.set(String(card.dataset.id), card.getBoundingClientRect()));
+  return m;
+}
+function playFormation(container) {
+  if (!pendingFormation) return;
+  const fm = pendingFormation;
+  pendingFormation = null;
+  if (!fm.old || !fm.old.size) return;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const els = [...container.querySelectorAll('tr.pj-row[data-opendetail], .board-card[data-id]')];
+  let idx = 0;
+  for (const el of els) {
+    const id = el.dataset.id != null ? String(el.dataset.id) : String(el.dataset.opendetail);
+    const or = fm.old.get(id);
+    if (!or) continue;
+    const nr = el.getBoundingClientRect();
+    if (!nr.width || !nr.height) continue;
+    const dx = or.left - nr.left;
+    const dy = or.top - nr.top;
+    if (Math.abs(dx) + Math.abs(dy) < 2) continue;
+    const sx = Math.min(1.7, Math.max(0.42, or.width / nr.width));
+    const sy = Math.min(1.7, Math.max(0.42, or.height / nr.height));
+    const arc = (fm.to === 'board' ? -1 : 1) * (26 + (idx % 4) * 7);
+    el.style.transformOrigin = 'top left';
+    const anim = el.animate([
+      { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.55, offset: 0 },
+      { transform: `translate(${dx * 0.52}px, ${dy * 0.52 + arc}px) scale(${(sx + 1) / 2}, ${(sy + 1) / 2})`, opacity: 0.86, offset: 0.55 },
+      { transform: 'translate(0, 0) scale(1, 1)', opacity: 1 },
+    ], { duration: 520, delay: Math.min(260, idx * 18), easing: 'cubic-bezier(.2,.85,.25,1)', fill: 'backwards' });
+    const clear = () => { el.style.transformOrigin = ''; };
+    anim.onfinish = clear;
+    anim.oncancel = clear;
+    idx += 1;
+  }
+}
+
 // 内容区渲染分发：列表 / 阶段看板 / 完结台账
 function renderContent(container) {
   if (state.projectView === 'archived') renderArchived(container);
   else if ((state.projectQuery.view || '') === 'board') renderBoard(container);
-  else renderList(container);
+  else { renderList(container); playFormation(container); }
 }
 
 // 数据变更后的局部刷新：只重画「内容区 + 顶部统计」，页头/页签/筛选栏保持不动（保留滚动位置与焦点）
@@ -354,11 +396,17 @@ export function render(viewEl) {
 
   if (!isArchived) viewEl.querySelectorAll('[data-new]').forEach((b) => b.addEventListener('click', () => openProjectModal()));
   // 视图切换：list / board / archive
-  viewEl.querySelectorAll('[data-pv]').forEach((b) => b.addEventListener('click', () => {
+  viewEl.querySelectorAll('[data-pv]').forEach((b) => b.addEventListener('click', async () => {
     const v = b.dataset.pv;
+    const prevV = state.projectView === 'archived' ? 'archive' : (q.view || 'list');
+    if ((v === 'list' || v === 'board') && (prevV === 'list' || prevV === 'board') && prevV !== v) {
+      pendingFormation = { from: prevV, to: v, old: captureProjectRects(viewEl) };
+    } else {
+      pendingFormation = null;
+    }
     if (v === 'archive') { state.projectView = 'archived'; q.view = 'list'; }
     else { state.projectView = 'main'; q.view = v; }
-    reload();
+    await reload();
   }));
   // 刷新按钮：复位筛选并重载
   const rfBtn = viewEl.querySelector('[data-prj-refresh]');
@@ -615,6 +663,7 @@ function renderBoard(container) {
         return { b, catLabel, total };
       }).filter((x) => x.total > 0);
       if (!boards.length) {
+        pendingFormation = null;
         container.innerHTML = activeFilterList(q).length
           ? `<div class="empty empty-filtered"><div>当前筛选下没有可展示的看板项目</div><button type="button" class="btn btn-sm" data-clear-empty>${icon('refresh')}<span>清除全部筛选</span></button></div>`
           : `<div class="empty">暂无进行中的看板项目，去「台账列表」查看全部</div>`;
@@ -647,6 +696,7 @@ function renderBoard(container) {
             </div>`).join('')}
           </div>
         </div>`).join('');
+      playFormation(container);
 
       // 拖拽推进阶段：仅在同一看板组内
       let dragId = null, dragBoard = null;

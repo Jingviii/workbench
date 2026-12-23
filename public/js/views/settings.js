@@ -180,9 +180,12 @@ function bindOptimisticSwitch(inp, save, opts = {}) {
   const label = inp.closest('label.switch') || inp.closest('label') || inp.parentElement;
   let seq = 0;
   let slowTimer = 0;
+  let savedTimer = 0;
   let errEl = null;
+  const clearSaved = () => { clearTimeout(savedTimer); label?.classList.remove('sw-saved'); };
   const clearErr = () => {
     clearTimeout(slowTimer);
+    clearSaved();
     if (errEl) { errEl.remove(); errEl = null; }
     label?.classList.remove('sw-error');
   };
@@ -196,6 +199,8 @@ function bindOptimisticSwitch(inp, save, opts = {}) {
       if (my !== seq) return;
       clearTimeout(slowTimer);
       label?.classList.remove('sw-saving');
+      label?.classList.add('sw-saved');
+      savedTimer = setTimeout(() => label?.classList.remove('sw-saved'), 900);
       if (opts.onSuccess) opts.onSuccess(res, desired);
     } catch (e) {
       if (my !== seq) return;
@@ -236,7 +241,7 @@ function renderBackup(el) {
     </div>`).join('') || '<div class="empty">暂无备份</div>';
 
   el.innerHTML = `<div class="card">
-    <div class="card-head"><h2>备份</h2><button class="btn btn-primary btn-sm" id="doBackup">立即备份</button></div>
+    <div class="card-head"><h2>备份</h2><button class="btn btn-primary btn-sm download-ring-btn" id="doBackup"><span class="dr-label">立即备份</span><span class="dr-ring" aria-hidden="true"></span><span class="dr-check" aria-hidden="true">${icon('check', { size: 16, stroke: 2.6 })}</span></button></div>
     <p style="color:var(--text-2);font-size:14.5px">数据只存在你的 NAS 上，没有云端副本。建议设置自动备份并定期把备份文件复制到移动硬盘或网盘。</p>
     <div id="backupList">${items}</div>
   </div>
@@ -284,8 +289,32 @@ function renderBackup(el) {
     reload();
   });
 
-  el.querySelector('#doBackup').addEventListener('click', async () => {
-    await api('/api/settings/backup', { method: 'POST' }); toast('备份完成'); reload();
+  // DawnUI · Download Ring 思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）
+  // 点备份后按钮收成进度环，完成后换成对勾确认；失败恢复按钮并提示。
+  const backupBtn = el.querySelector('#doBackup');
+  backupBtn.addEventListener('click', async () => {
+    if (backupBtn.classList.contains('is-busy') || backupBtn.classList.contains('is-done')) return;
+    backupBtn.classList.add('is-busy');
+    backupBtn.disabled = true;
+    backupBtn.setAttribute('aria-busy', 'true');
+    const started = performance.now();
+    try {
+      await api('/api/settings/backup', { method: 'POST' });
+      const wait = Math.max(0, 520 - (performance.now() - started));
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      backupBtn.classList.remove('is-busy');
+      backupBtn.classList.add('is-done');
+      backupBtn.disabled = false;
+      backupBtn.setAttribute('aria-busy', 'false');
+      toast('备份完成');
+      await new Promise((r) => setTimeout(r, 620));
+      reload();
+    } catch (e) {
+      backupBtn.classList.remove('is-busy', 'is-done');
+      backupBtn.disabled = false;
+      backupBtn.setAttribute('aria-busy', 'false');
+      err(e.message);
+    }
   });
   // 备份设置：载入当前值 + 保存
   el.querySelector('#saveBkCfg').addEventListener('click', async () => {
