@@ -135,15 +135,15 @@ export function recordsPageHtml() {
   const rtab = ['maintenance', 'warranties', 'records'].includes(S.rtab) ? S.rtab : 'records';
   const tabs = [['maintenance', '保养计划'], ['warranties', '保修'], ['records', '服务记录']]
     .map(([k, t]) => `<a class="fam-filter${rtab === k ? ' on' : ''}" href="#/family/records${k === 'records' ? '' : `?view=${k}`}">${t}</a>`).join('');
-  let iconName = 'file'; let desc = '保养、维修、检查统一在这里查'; let actions = ''; let body = '';
+  let iconName = 'file'; let desc = '保养、维修、检查统一在这里查'; let actions = ''; let body = ''; let filter = '';
   if (rtab === 'maintenance') {
     iconName = 'clock';
     desc = '车辆按里程，房屋和设备按天数；可按资产类型筛选';
     const { rows, type } = maintenanceList();
     const count = (k) => (k === 'ALL' ? rows.length : rows.filter((r) => r.asset_type === k).length);
     const opt = (k, t) => `<option value="${k}"${type === k ? ' selected' : ''}>${t}（${count(k)}）</option>`;
-    actions = `<select class="input fam-head-select" id="mtType">${opt('ALL', '全部资产')}${opt('PROPERTY', '房屋')}${opt('VEHICLE', '车辆')}${opt('EQUIPMENT', '设备')}</select>
-      <button class="btn btn-primary" data-act="add-maintenance">${icon('plus', { size: 16 })} 新增计划</button>`;
+    filter = `<select class="input fam-head-select" id="mtType">${opt('ALL', '全部资产')}${opt('PROPERTY', '房屋')}${opt('VEHICLE', '车辆')}${opt('EQUIPMENT', '设备')}</select>`;
+    actions = `<button class="btn btn-primary" data-act="add-maintenance">${icon('plus', { size: 16 })} 新增计划</button>`;
     body = maintenanceContentHtml();
   } else if (rtab === 'warranties') {
     iconName = 'shield'; desc = '家电、车辆、房屋相关保修到期提醒';
@@ -155,6 +155,9 @@ export function recordsPageHtml() {
   }
   return `${pageHead(iconName, '记录与提醒', desc, providersBtn() + actions)}
     ${homeTabs()}
-    <div class="fam-filter-bar">${tabs}</div>
+    <div class="fam-subbar">
+      <div class="fam-filter-bar">${tabs}</div>
+      ${filter ? `<div class="fam-subbar-filter">${filter}</div>` : ''}
+    </div>
     <div class="fam-subtab-body">${body}</div>`;
 }
