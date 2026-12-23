@@ -2101,3 +2101,128 @@ html[data-mode="dark"] .sup-card.tone-other { --sup-bg: rgba(177, 151, 252, 0.13
   .sup-card { transition: none; }
   .sup-card:hover { transform: none; }
 }
+
+/* ==========================================================
+   家居资产卡片统一：房屋 / 车辆 / 设备 / 服务商 / 家庭支出
+   与用品卡片同一套分类色块 + 信息胶囊 + 底部信息语言
+   ========================================================== */
+.ent-grid { grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 14px; align-items: stretch; }
+.ent-card {
+  --ent-tone: var(--primary); --ent-bg: var(--primary-soft);
+  position: relative; display: flex; flex-direction: column; gap: 11px;
+  min-height: 194px; padding: 15px 16px 13px;
+  border: 1px solid var(--border-soft); border-radius: 18px;
+  background: var(--card); color: var(--text); text-decoration: none;
+  box-shadow: 0 1px 2px rgba(17, 42, 81, 0.04);
+  overflow: hidden; cursor: pointer;
+  transition: transform .18s cubic-bezier(.2, .8, .2, 1), box-shadow .18s ease, border-color .18s ease;
+}
+.ent-card::after {
+  content: ''; position: absolute; right: -34px; top: -46px; width: 128px; height: 128px;
+  border-radius: 50%; pointer-events: none; opacity: .9;
+  background: radial-gradient(circle, var(--ent-bg) 0%, transparent 68%);
+}
+.ent-card:hover { transform: translateY(-3px); border-color: var(--border-strong); box-shadow: var(--shadow-2); }
+.ent-card.tone-orange { --ent-tone: var(--orange); --ent-bg: var(--orange-bg); }
+.ent-card.tone-green { --ent-tone: var(--green); --ent-bg: var(--green-bg); }
+.ent-card.tone-blue { --ent-tone: var(--primary); --ent-bg: var(--primary-soft); }
+.ent-card.tone-red { --ent-tone: var(--red); --ent-bg: var(--red-bg); }
+.ent-card.tone-purple { --ent-tone: var(--purple); --ent-bg: rgba(123, 97, 217, 0.12); }
+.ent-card.tone-teal { --ent-tone: #0f9d8a; --ent-bg: rgba(15, 157, 138, 0.12); }
+html[data-mode="dark"] .ent-card.tone-purple { --ent-bg: rgba(177, 151, 252, 0.13); }
+html[data-mode="dark"] .ent-card.tone-teal { --ent-tone: #4fd1c5; --ent-bg: rgba(79, 209, 197, 0.13); }
+.ent-top { position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 11px; }
+.ent-ic {
+  width: 42px; height: 42px; flex: none; border-radius: 13px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--ent-bg); color: var(--ent-tone);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+.ent-ic svg { width: 21px; height: 21px; display: block; }
+.ent-head { flex: 1; min-width: 0; padding-top: 1px; }
+.ent-titleline { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.ent-name {
+  flex: 0 1 auto; min-width: 0; font-size: 16.5px; font-weight: 750;
+  line-height: 1.35; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ent-tag {
+  flex: none; display: inline-flex; align-items: center; height: 21px; padding: 0 8px;
+  border-radius: 7px; background: var(--ent-bg); color: var(--ent-tone);
+  font-size: 11.5px; font-weight: 650; line-height: 1; white-space: nowrap;
+}
+.ent-sub {
+  margin-top: 3px; font-size: 12.5px; line-height: 1.45; color: var(--text-3);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.ent-sub-2 { -webkit-line-clamp: 2; }
+.ent-actions { flex: none; display: inline-flex; gap: 2px; margin: -4px -6px 0 0; }
+.ent-actions .icon-btn { width: 28px; height: 28px; border-radius: 9px; color: var(--text-3); opacity: .5; }
+.ent-card:hover .ent-actions .icon-btn, .ent-actions .icon-btn:focus-visible { opacity: .95; }
+.ent-actions .icon-btn:hover { background: var(--secondary); color: var(--text); }
+.ent-actions .icon-btn.icon-del:hover { background: var(--red-bg); color: var(--red); }
+.ent-strip {
+  position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 40px; padding: 6px 10px 6px 11px; border-radius: 12px; background: var(--secondary);
+}
+.ent-strip-label { flex: none; font-size: 12px; font-weight: 600; color: var(--text-3); }
+.ent-strip-val { min-width: 0; font-size: 14px; font-weight: 650; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ent-strip-val.is-empty, .ent-mile b.is-empty { color: var(--text-4); font-weight: 550; }
+.ent-metrics { display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; padding: 7px 4px; }
+.ent-metric { min-width: 0; text-align: center; border-right: 1px solid var(--border-hair); }
+.ent-metric:last-child { border-right: none; }
+.ent-metric b { display: block; font-size: 16.5px; font-weight: 750; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ent-metric b small { font-size: 11px; font-weight: 600; color: var(--text-3); margin-left: 2px; }
+.ent-metric span { display: block; margin-top: 2px; font-size: 11.5px; color: var(--text-3); line-height: 1.3; }
+.ent-veh-strip { padding: 6px 9px 6px 8px; }
+.ent-plate {
+  flex: none; display: inline-flex; align-items: center; height: 29px; padding: 0 9px;
+  border-radius: 9px; border: 1px solid var(--border-soft); background: var(--card);
+  color: var(--ent-tone); font-size: 14px; font-weight: 750; letter-spacing: .04em;
+  line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.ent-plate.is-empty { color: var(--text-4); font-weight: 550; letter-spacing: 0; }
+.ent-mile { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; white-space: nowrap; }
+.ent-mile span { font-size: 11.5px; color: var(--text-3); }
+.ent-mile b { font-size: 16.5px; font-weight: 750; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; }
+.ent-mile small { font-size: 11px; font-weight: 600; color: var(--text-3); }
+.ent-note {
+  position: relative; z-index: 1; padding: 6px 9px; border-radius: 9px;
+  background: var(--surface-sunken); color: var(--text-2);
+  font-size: 12.5px; line-height: 1.5;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.ent-foot {
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 6px;
+  margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border-hair); min-width: 0;
+}
+.ent-foot-ic { display: inline-flex; align-items: center; color: var(--text-3); flex: none; }
+.ent-foot-ic svg { width: 15px; height: 15px; display: block; }
+.ent-foot-note { font-size: 12.5px; color: var(--text-3); white-space: nowrap; }
+.ent-price { margin-left: auto; font-size: 15px; font-weight: 750; color: var(--primary-dark); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ent-foot-addr { min-width: 0; flex: 1; font-size: 12.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ent-phone { min-width: 0; font-size: 14px; font-weight: 700; color: var(--ent-tone); text-decoration: none; letter-spacing: .02em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ent-phone:hover { text-decoration: underline; }
+
+/* 家庭支出：4 张汇总卡沿用同一套色块语言 */
+.fam-spend-cards { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; align-items: stretch; }
+.spend-card { min-height: 172px; gap: 9px; }
+.spend-num { position: relative; z-index: 1; font-size: 23px; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+.spend-meter { position: relative; z-index: 1; height: 6px; border-radius: 999px; background: var(--secondary); overflow: hidden; }
+.spend-meter span { display: block; height: 100%; min-width: 0; border-radius: inherit; background: var(--ent-tone); opacity: .82; }
+.spend-card .ent-foot { padding-top: 8px; }
+.spend-card .ent-foot-note { font-size: 12px; }
+
+/* 记录与提醒：顶部统计条改成小卡片，与资产卡片同语言 */
+.fam-summary-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.fam-sum-card {
+  background: var(--card); border: 1px solid var(--border-soft); border-radius: 16px;
+  padding: 12px 16px; min-width: 0;
+  box-shadow: 0 1px 2px rgba(17, 42, 81, 0.04);
+}
+.fam-sum-label { display: block; font-size: 13px; color: var(--text-3); line-height: 1.4; }
+.fam-sum-num { display: block; margin-top: 3px; font-size: 24px; font-weight: 800; line-height: 1.2; letter-spacing: -.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .ent-card { transition: none; }
+  .ent-card:hover { transform: none; }
+}

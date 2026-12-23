@@ -176,22 +176,38 @@ async function quickQty(id, delta) {
 
 function propertyListHtml() {
   const rows = S.data.list || [];
-  const cards = rows.map((p) => `
-    <a class="fam-card" href="#/family/properties/${p.id}">
-      <div class="fam-card-top">
-        <div class="fam-card-name">${esc(p.name)}</div>
-        <span class="badge gray">${esc(PROPERTY_TYPES[p.type] || p.type || '房屋')}</span>
+  const toneOf = (type) => ({ HOUSE: 'orange', CONDO: 'blue', TOWNHOUSE: 'green', LOT: 'teal' }[type] || 'purple');
+  const cards = rows.map((p) => {
+    const typeLabel = PROPERTY_TYPES[p.type] || p.type || '房屋';
+    const area = p.area_sqm ? `${esc(p.area_sqm)}<small>㎡</small>` : '—';
+    return `
+    <a class="ent-card tone-${toneOf(p.type)}" href="#/family/properties/${p.id}">
+      <div class="ent-top">
+        <span class="ent-ic" aria-hidden="true">${icon('home', { size: 21, stroke: 1.9 })}</span>
+        <div class="ent-head">
+          <div class="ent-titleline">
+            <div class="ent-name" title="${esc(p.name)}">${esc(p.name)}</div>
+            <span class="ent-tag">${esc(typeLabel)}</span>
+          </div>
+          <div class="ent-sub" title="${esc(p.address || '未填地址')}">${esc(p.address || '未填地址')}</div>
+        </div>
       </div>
-      <div class="fam-card-meta">
-        ${p.address ? esc(p.address) : '未填地址'}<br>
-        ${p.area_sqm ? esc(p.area_sqm) + ' ㎡ · ' : ''}${p.rooms_count} 个房间 · ${p.equipment_count} 台设备
+      <div class="ent-strip ent-metrics">
+        <div class="ent-metric"><b>${area}</b><span>面积</span></div>
+        <div class="ent-metric"><b>${p.rooms_count || 0}<small>间</small></b><span>房间</span></div>
+        <div class="ent-metric"><b>${p.equipment_count || 0}<small>台</small></b><span>设备</span></div>
       </div>
-      <div class="fam-card-price">${money(p.purchase_price_cents)}</div>
-    </a>`).join('') || empty('还没有房屋，点右上角新增');
+      <div class="ent-foot">
+        <span class="ent-foot-ic" aria-hidden="true">${icon('money', { size: 15 })}</span>
+        <span class="ent-foot-note">${p.purchase_date ? esc(p.purchase_date) + ' 购入' : '购入价'}</span>
+        <span class="ent-price">${money(p.purchase_price_cents)}</span>
+      </div>
+    </a>`;
+  }).join('') || empty('还没有房屋，点右上角新增');
   return `${pageHead('home', '房屋', '房屋信息、房间、墙漆、设备归属与保养记录',
     providersBtn() + '<button class="btn btn-primary" data-act="add-property">' + icon('plus', { size: 16 }) + ' 新增房屋</button>')}
     ${homeTabs()}
-    <div class="fam-grid">${cards}</div>`;
+    <div class="fam-grid ent-grid">${cards}</div>`;
 }
 
 function detailHead(ic, title, desc, backHref, actions) {
@@ -317,25 +333,35 @@ function roomsHtml(rooms) {
 function vehicleListHtml() {
   const rows = S.data.list || [];
   const cards = rows.map((v) => {
-    const info = [`里程 ${v.current_mileage != null ? esc(mileageText(v.current_mileage)) : '未填'}`];
-    if (v.color) info.push(esc(v.color));
+    const modelText = [v.make, v.model, v.color].filter(Boolean).join(' · ');
+    const mile = v.current_mileage != null ? Number(v.current_mileage).toLocaleString('zh-CN') : '';
     return `
-    <a class="fam-card" href="#/family/vehicles/${v.id}">
-      <div class="fam-card-top">
-        <div class="fam-card-name">${esc(v.name)}</div>
-        ${v.year ? `<span class="badge gray">${esc(v.year)} 年</span>` : ''}
+    <a class="ent-card tone-blue" href="#/family/vehicles/${v.id}">
+      <div class="ent-top">
+        <span class="ent-ic" aria-hidden="true">${icon('car', { size: 21, stroke: 1.9 })}</span>
+        <div class="ent-head">
+          <div class="ent-titleline">
+            <div class="ent-name" title="${esc(v.name)}">${esc(v.name)}</div>
+            ${v.year ? `<span class="ent-tag">${esc(v.year)} 年</span>` : ''}
+          </div>
+          <div class="ent-sub ent-sub-2" title="${esc(modelText || '未填品牌型号')}">${esc(modelText || '未填品牌型号')}</div>
+        </div>
       </div>
-      <div class="fam-card-meta fam-veh-meta">
-        <div class="fam-veh-plate${v.plate ? '' : ' is-empty'}">${v.plate ? esc(v.plate) : '未填车牌'}</div>
-        <div class="fam-veh-info">${info.map((x) => `<span>${x}</span>`).join('')}</div>
+      <div class="ent-strip ent-veh-strip">
+        <span class="ent-plate${v.plate ? '' : ' is-empty'}">${esc(v.plate || '未填车牌')}</span>
+        <span class="ent-mile"><span>里程</span>${mile ? `<b>${mile}</b><small>公里</small>` : '<b class="is-empty">未填</b>'}</span>
       </div>
-      <div class="fam-card-price">${money(v.purchase_price_cents)}</div>
+      <div class="ent-foot">
+        <span class="ent-foot-ic" aria-hidden="true">${icon('money', { size: 15 })}</span>
+        <span class="ent-foot-note">${v.purchase_date ? esc(v.purchase_date) + ' 购入' : '购入价'}</span>
+        <span class="ent-price">${money(v.purchase_price_cents)}</span>
+      </div>
     </a>`;
   }).join('') || empty('还没有车辆，点右上角新增');
   return `${pageHead('car', '车辆', '里程、保养、维修与保修记录',
     providersBtn() + '<button class="btn btn-primary" data-act="add-vehicle">' + icon('plus', { size: 16 }) + ' 新增车辆</button>')}
     ${homeTabs()}
-    <div class="fam-grid">${cards}</div>`;
+    <div class="fam-grid ent-grid">${cards}</div>`;
 }
 
 function vehicleDetailHtml() {
@@ -395,20 +421,40 @@ function vehicleDetailHtml() {
 
 function equipmentListHtml() {
   const rows = S.data.list || [];
-  const cards = rows.map((x) => `
-    <a class="fam-card" href="#/family/equipment/${x.id}">
-      <div class="fam-card-top">
-        <div class="fam-card-name">${esc(x.name)}</div>
-        <span class="badge gray">${esc(EQ_CATS[x.category] || x.category)}</span>
+  const toneOf = { APPLIANCE: 'orange', HVAC: 'blue', WATER: 'teal', ELECTRONICS: 'purple', TOOL: 'green', OUTDOOR: 'green', SECURITY: 'red' };
+  const iconOf = { APPLIANCE: 'supplies', HVAC: 'flame', WATER: 'tools', ELECTRONICS: 'run', TOOL: 'tools', OUTDOOR: 'star', SECURITY: 'lock' };
+  const cards = rows.map((x) => {
+    const tone = toneOf[x.category] || 'purple';
+    const catLabel = EQ_CATS[x.category] || x.category || '其他';
+    const makeModel = [x.manufacturer, x.model_number].filter(Boolean).join(' ');
+    const loc = [...new Set([x.property_name, x.room_name, x.location].filter(Boolean))].join(' · ');
+    return `
+    <a class="ent-card tone-${tone}" href="#/family/equipment/${x.id}">
+      <div class="ent-top">
+        <span class="ent-ic" aria-hidden="true">${icon(iconOf[x.category] || 'equipment', { size: 21, stroke: 1.9 })}</span>
+        <div class="ent-head">
+          <div class="ent-titleline">
+            <div class="ent-name" title="${esc(x.name)}">${esc(x.name)}</div>
+            <span class="ent-tag">${esc(catLabel)}</span>
+          </div>
+          <div class="ent-sub ent-sub-2" title="${esc(makeModel || '未填品牌型号')}">${esc(makeModel || '未填品牌型号')}</div>
+        </div>
       </div>
-      <div class="fam-card-meta">${[x.manufacturer, x.model_number].filter(Boolean).map(esc).join(' ') || '—'}
-        ${x.property_name ? '<br>' + esc(x.property_name) + (x.room_name ? ' · ' + esc(x.room_name) : '') : ''}</div>
-      <div class="fam-card-price">${money(x.purchase_price_cents)}</div>
-    </a>`).join('') || empty('还没有设备，点右上角新增');
+      <div class="ent-strip">
+        <span class="ent-strip-label">安装于</span>
+        <span class="ent-strip-val${loc ? '' : ' is-empty'}" title="${esc(loc || '未绑定房屋')}">${esc(loc || '未绑定房屋')}</span>
+      </div>
+      <div class="ent-foot">
+        <span class="ent-foot-ic" aria-hidden="true">${icon('money', { size: 15 })}</span>
+        <span class="ent-foot-note">${x.purchase_date ? esc(x.purchase_date) + ' 购入' : '购入价'}</span>
+        <span class="ent-price">${money(x.purchase_price_cents)}</span>
+      </div>
+    </a>`;
+  }).join('') || empty('还没有设备，点右上角新增');
   return `${pageHead('equipment', '设备', '所有房屋里的家电、暖通、工具等设备汇总',
     providersBtn() + '<button class="btn btn-primary" data-act="add-equipment">' + icon('plus', { size: 16 }) + ' 新增设备</button>')}
     ${homeTabs()}
-    <div class="fam-grid">${cards}</div>`;
+    <div class="fam-grid ent-grid">${cards}</div>`;
 }
 
 function equipmentDetailHtml() {
@@ -487,13 +533,27 @@ function equipmentTableHtml(rows) {
 
 function spendHtml() {
   const sp = S.data.spend || { groups: [], years: [], year: '' };
+  const meta = { purchase: ['home', 'orange'], maintain: ['tools', 'blue'], medical: ['heart', 'green'], insurance: ['shield', 'purple'] };
   const yearOpts = (sp.years || []).map((y) => `<option value="${esc(y)}"${y === sp.year ? ' selected' : ''}>${esc(y)} 年</option>`).join('');
-  const cards = (sp.groups || []).map((g) => `
-    <div class="fam-spend-card">
-      <div class="fam-spend-label">${esc(g.label)}</div>
-      <div class="fam-spend-num">${money(g.total_cents)}</div>
-      <div class="fam-spend-pct">${sp.total_cents ? Math.round((g.total_cents / sp.total_cents) * 100) : 0}% · ${g.items.length} 笔</div>
-    </div>`).join('');
+  const cards = (sp.groups || []).map((g) => {
+    const [ic, tone] = meta[g.key] || ['money', 'blue'];
+    const pct = sp.total_cents ? Math.round((g.total_cents / sp.total_cents) * 100) : 0;
+    return `
+    <div class="ent-card spend-card tone-${tone}">
+      <div class="ent-top">
+        <span class="ent-ic" aria-hidden="true">${icon(ic, { size: 21, stroke: 1.9 })}</span>
+        <div class="ent-head">
+          <div class="ent-titleline"><div class="ent-name">${esc(g.label)}</div></div>
+          <div class="ent-sub">${g.items.length} 笔支出</div>
+        </div>
+      </div>
+      <div class="spend-num">${money(g.total_cents)}</div>
+      <div class="spend-meter"><span style="width:${pct}%"></span></div>
+      <div class="ent-foot">
+        <span class="ent-foot-note">占全年支出 ${pct}%</span>
+      </div>
+    </div>`;
+  }).join('');
   const tables = (sp.groups || []).map((g) => `
     <div class="card" style="margin-top:12px">
       <div class="card-head"><h2>${esc(g.label)}</h2><span class="fam-total">${money(g.total_cents)}</span></div>
@@ -621,20 +681,31 @@ function suppliesHtml() {
 function providersHtml() {
   const rows = S.data.rows || [];
   const cards = rows.map((p) => `
-    <div class="fam-card" style="cursor:default">
-      <div class="fam-card-top">
-        <div class="fam-card-name">${esc(p.name)}</div>
-        <span class="btn-cluster">
+    <div class="ent-card tone-purple" style="cursor:default">
+      <div class="ent-top">
+        <span class="ent-ic" aria-hidden="true">${icon('users', { size: 21, stroke: 1.9 })}</span>
+        <div class="ent-head">
+          <div class="ent-titleline"><div class="ent-name" title="${esc(p.name)}">${esc(p.name)}</div></div>
+          <div class="ent-sub" title="${esc([p.specialty, p.practice].filter(Boolean).join(' · ') || '未填服务范围')}">${esc([p.specialty, p.practice].filter(Boolean).join(' · ') || '未填服务范围')}</div>
+        </div>
+        <span class="ent-actions">
           <button class="icon-btn" data-act="edit-provider" data-id="${p.id}" title="编辑">${icon('edit', { size: 15 })}</button>
           <button class="icon-btn icon-del" data-act="del-provider" data-id="${p.id}" title="删除">${icon('trash', { size: 15 })}</button>
         </span>
       </div>
-      <div class="fam-card-meta">${esc([p.specialty, p.practice].filter(Boolean).join(' · ') || '—')}
-        ${p.phone ? '<br>' + esc(p.phone) : ''}${p.address ? '<br>' + esc(p.address) : ''}</div>
+      ${p.notes ? `<div class="ent-note" title="${esc(p.notes)}">${esc(p.notes)}</div>` : ''}
+      <div class="ent-strip">
+        <span class="ent-strip-label">电话</span>
+        ${p.phone ? `<a class="ent-phone" href="tel:${esc(p.phone)}">${esc(p.phone)}</a>` : '<span class="ent-strip-val is-empty">未填电话</span>'}
+      </div>
+      <div class="ent-foot">
+        <span class="ent-foot-ic" aria-hidden="true">${icon('pin', { size: 15 })}</span>
+        <span class="ent-foot-addr" title="${esc(p.address || '未填地址')}">${esc(p.address || '未填地址')}</span>
+      </div>
     </div>`).join('') || empty('还没有服务商，点右上角新增');
   return `${pageHead('users', '服务商', '维修、保洁、医疗等常用上门服务目录',
     '<a class="btn" href="#/family/properties">返回家居</a>' + '<button class="btn btn-primary" data-act="add-provider">' + icon('plus', { size: 16 }) + ' 新增服务商</button>')}
-    <div class="fam-grid">${cards}</div>`;
+    <div class="fam-grid ent-grid">${cards}</div>`;
 }
 
 function attachmentsHtml(rows) {

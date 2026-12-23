@@ -69,10 +69,11 @@ export function warrantyTableHtml(rows, withAsset) {
 
 // 统计条：与「保质期」页一致的样式，给保修 / 保养用
 export function summaryBar(items) {
-  return `<div class="card" style="margin-bottom:12px"><div class="card-body" style="display:flex;gap:32px">
-    ${items.map(([label, value, color]) => `<div><b style="font-size:24px;${color ? 'color:' + color : ''}">${value}</b>
-      <div class="fam-row-meta">${label}</div></div>`).join('')}
-  </div></div>`;
+  return `<div class="fam-summary-row">${items.map(([label, value, color]) => `
+    <div class="fam-sum-card">
+      <span class="fam-sum-label">${esc(label)}</span>
+      <b class="fam-sum-num"${color ? ` style="color:${color}"` : ''}>${value}</b>
+    </div>`).join('')}</div>`;
 }
 
 export function warrantiesContentHtml() {
