@@ -189,6 +189,20 @@ function propertyListHtml() {
     <div class="fam-grid">${cards}</div>`;
 }
 
+function detailHead(ic, title, desc, backHref, actions) {
+  return `<div class="page-head fam-detail-head">
+    <span class="page-ic">${icon(ic, { size: 22 })}</span>
+    <div class="fam-detail-headmain">
+      <div class="fam-detail-titleline">
+        <div class="page-tit">${esc(title)}</div>
+        <a class="fam-back-btn" href="${esc(backHref)}" title="返回列表">${icon('chevL', { size: 13, stroke: 2.2 })}<span>返回列表</span></a>
+      </div>
+      <div class="page-desc">${esc(desc)}</div>
+    </div>
+    <div class="btn-cluster" style="margin-left:auto">${actions}</div>
+  </div>`;
+}
+
 function assetSubTabs(extra) {
   const items = [
     ['overview', '概览'], ...(extra || []), ['records', '服务记录'], ['warranties', '保修'],
@@ -266,9 +280,8 @@ function propertyDetailHtml() {
     }
   })();
 
-  return `${pageHead('home', p.name || '房屋详情', p.address || '房屋档案',
-    `<a class="btn" href="#/family/properties">返回列表</a>
-     <button class="btn" data-act="edit-property" data-id="${p.id}">编辑</button>
+  return `${detailHead('home', p.name || '房屋详情', p.address || '房屋档案', '#/family/properties',
+    `<button class="btn" data-act="edit-property" data-id="${p.id}">编辑</button>
      <button class="btn btn-danger" data-act="del-property" data-id="${p.id}">删除</button>`)}
     ${assetSubTabs([['rooms', '房间'], ['equipment', '设备'], ['supplies', '用品']])}
     <div style="margin-top:14px">${body}</div>`;
@@ -366,9 +379,8 @@ function vehicleDetailHtml() {
     }
   })();
 
-  return `${pageHead('car', v.name || '车辆详情', [v.make, v.model, v.year].filter(Boolean).join(' ') || '车辆档案',
-    `<a class="btn" href="#/family/vehicles">返回列表</a>
-     <button class="btn" data-act="edit-vehicle" data-id="${v.id}">编辑</button>
+  return `${detailHead('car', v.name || '车辆详情', [v.make, v.model, v.year].filter(Boolean).join(' ') || '车辆档案', '#/family/vehicles',
+    `<button class="btn" data-act="edit-vehicle" data-id="${v.id}">编辑</button>
      <button class="btn btn-danger" data-act="del-vehicle" data-id="${v.id}">删除</button>`)}
     ${assetSubTabs()}
     <div style="margin-top:14px">${body}</div>`;
@@ -439,9 +451,8 @@ function equipmentDetailHtml() {
     }
   })();
 
-  return `${pageHead('tools', x.name || '设备详情', [x.manufacturer, x.model_number].filter(Boolean).join(' ') || '设备档案',
-    `<a class="btn" href="#/family/equipment">返回列表</a>
-     <button class="btn" data-act="edit-equipment" data-id="${x.id}">编辑</button>
+  return `${detailHead('tools', x.name || '设备详情', [x.manufacturer, x.model_number].filter(Boolean).join(' ') || '设备档案', '#/family/equipment',
+    `<button class="btn" data-act="edit-equipment" data-id="${x.id}">编辑</button>
      <button class="btn btn-danger" data-act="del-equipment" data-id="${x.id}">删除</button>`)}
     ${assetSubTabs()}
     <div style="margin-top:14px">${body}</div>`;

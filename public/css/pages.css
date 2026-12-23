@@ -1487,3 +1487,19 @@ html[data-theme] .layout.side-collapsed .sidebar > .sidebar-head .sidebar-toggle
 html[data-theme] .detail-tabs.fam-subtabs {
   display: flex; width: fit-content; max-width: 100%; margin-top: 10px;
 }
+
+/* 家居资产详情：返回按钮紧挨标题右侧，不再放到页头最右上角 */
+.fam-detail-headmain { min-width: 0; }
+.fam-detail-titleline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fam-detail-titleline .page-tit { line-height: 1.25; }
+.fam-back-btn {
+  display: inline-flex; align-items: center; gap: 2px; flex: none;
+  height: 28px; padding: 0 11px 0 7px; border-radius: 999px;
+  border: 1px solid var(--border-soft); background: var(--card);
+  color: var(--text-2); font-size: 13px; font-weight: 600; line-height: 1;
+  text-decoration: none; box-shadow: 0 1px 2px rgba(20, 24, 30, .04);
+  transition: color .15s ease, border-color .15s ease, background .15s ease, transform .15s ease;
+}
+.fam-back-btn:hover { color: var(--primary-dark); border-color: var(--primary-light); background: var(--card-hover); }
+.fam-back-btn:active { transform: translateY(1px); }
+.fam-back-btn svg { flex: none; }
