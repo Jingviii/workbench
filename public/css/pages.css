@@ -1529,3 +1529,23 @@ html[data-theme] .detail-tabs.fam-subtabs {
 /* 子标签行里的资产筛选下拉与胶囊标签同高（34px） */
 .fam-subbar-filter .ds { height: 34px; }
 .fam-subbar-filter .ds > .ds-btn { height: 34px; min-height: 34px; padding: 0 11px; font-size: 14px; }
+
+/* 全局图标对齐修正
+   1) [data-ic] 包裹层默认 inline，svg 落基线，铃铛/侧栏收起图标会偏高 1.5px；统一 flex 居中。
+   2) Aqua 渐变按钮/图标块顶部有 1px 内高光，视觉中心比外框低 0.5px；图标与文字各补 0.5px，
+      让内容落在可见玻璃面中心，同时图标与中文墨迹中心对齐。 */
+[data-ic] { display: inline-flex; align-items: center; justify-content: center; }
+[data-ic] > svg { display: block; flex: none; }
+
+/* 按钮/图标按钮：中文墨迹中心普遍比行框高约 0.5px，统一往下补 1px 上内边距（视觉中心 +0.5px）；
+   Aqua 顶部高光又把玻璃面中心压低 0.5px，正好一起对齐。 */
+.btn,
+.page-head .btn-cluster .btn { padding-top: 1px; }
+html[data-theme="apple"] .icon-btn { padding-top: 1px; }
+.brand-text { transform: translateY(1px); }
+.sch-view .defer-all svg { transform: translateY(0.5px); }
+html[data-theme="apple"] .brand-mark svg,
+html[data-theme="apple"] .page-ic svg,
+html[data-theme="apple"] .wk-ic svg,
+html[data-theme="apple"] .lif-page-ic svg,
+html[data-theme="apple"] .kb-head-ic svg { transform: translateY(0.5px); }
