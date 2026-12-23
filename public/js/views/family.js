@@ -464,15 +464,23 @@ function roomsHtml(rooms) {
 
 function vehicleListHtml() {
   const rows = S.data.list || [];
-  const cards = rows.map((v) => `
+  const cards = rows.map((v) => {
+    const makeModel = [v.make, v.model].filter(Boolean).join(' ');
+    const info = [`里程 ${v.current_mileage != null ? esc(mileageText(v.current_mileage)) : '未填'}`];
+    if (v.color) info.push(esc(v.color));
+    return `
     <a class="fam-card" href="#/family/vehicles/${v.id}">
       <div class="fam-card-top">
         <div class="fam-card-name">${esc(v.name)}</div>
-        <span class="badge gray">${esc([v.make, v.model].filter(Boolean).join(' ') || '车辆')}</span>
+        ${v.year ? `<span class="badge gray">${esc(v.year)} 年</span>` : ''}
       </div>
-      <div class="fam-card-meta">${v.year ? esc(v.year) + ' 年 · ' : ''}${mileageText(v.current_mileage)}${v.color ? '<br>' + esc(v.color) : ''}</div>
+      <div class="fam-card-meta fam-veh-meta">
+        ${makeModel ? `<div class="fam-veh-model" title="${esc(makeModel)}">${esc(makeModel)}</div>` : ''}
+        <div class="fam-veh-info">${info.map((x) => `<span>${x}</span>`).join('')}</div>
+      </div>
       <div class="fam-card-price">${money(v.purchase_price_cents)}</div>
-    </a>`).join('') || empty('还没有车辆，点右上角新增');
+    </a>`;
+  }).join('') || empty('还没有车辆，点右上角新增');
   return `${pageHead('car', '车辆', '里程、保养、维修与保修记录',
     '<button class="btn btn-primary" data-act="add-vehicle">' + icon('plus', { size: 16 }) + ' 新增车辆</button>')}
     ${homeTabs()}
