@@ -105,9 +105,9 @@ function statusBadge(p) {
 
 // 台账统计数字（基于当前筛选结果）；完结台账数字由后端返回，不受筛选影响
 function computeStats(items, isArchived) {
-  const TERMINAL = ['已完结', '已终止'];
   const yNow = String(new Date().getFullYear());
-  const activeCount = items.filter((p) => !TERMINAL.includes(p.status || '')).length;
+  // 在办项目 = 状态「进行中」；不按列表/台账条数计（待结算、待存档、暂停中不算在办）
+  const activeCount = items.filter((p) => p.status === '进行中').length;
   const missingCount = items.filter((p) => (p.missing_docs || 0) > 0).length;
   const overdue = items.filter((p) => !p.stage_done && p.remaining_days != null && p.remaining_days < 0).length;
   const yearDone = items.filter((p) => {
@@ -135,7 +135,7 @@ function statHtml(isArchived) {
       <div class="wk-stat-card${zeroCls(s.historyArchived)}${actCls(!q.year)}" data-stat-action="historyArchived" role="button" tabindex="0" title="查看全部历史完结项目"><span class="wk-stat-ic" style="background:var(--bg-2);color:var(--text-2)">${icon('file')}</span><div><div class="wk-stat-num">${s.historyArchived}<small> 个</small></div><div class="wk-stat-lbl">历史完结项目</div></div></div>`;
   }
   return `
-    <div class="wk-stat-card${zeroCls(s.activeCount)}${actCls(!q.status && !q.missing && !q.alert && !q.year && !q.type && !(q.sourceNames || []).length)}" data-stat-action="active" role="button" tabindex="0" title="清除筛选，查看全部在办项目"><span class="wk-stat-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('doc')}</span><div><div class="wk-stat-num" style="color:var(--primary-dark)">${s.activeCount}<small> 个</small></div><div class="wk-stat-lbl">在办项目</div></div></div>
+    <div class="wk-stat-card${zeroCls(s.activeCount)}${actCls(q.status === '进行中')}" data-stat-action="active" role="button" tabindex="0" title="只看状态为「进行中」的项目"><span class="wk-stat-ic" style="background:var(--primary-soft);color:var(--primary-dark)">${icon('doc')}</span><div><div class="wk-stat-num" style="color:var(--primary-dark)">${s.activeCount}<small> 个</small></div><div class="wk-stat-lbl">在办项目</div></div></div>
     <div class="wk-stat-card${zeroCls(s.missingCount)}${actCls(!!q.missing)}" data-stat-action="missing" role="button" tabindex="0" title="只看缺资料项目"><span class="wk-stat-ic" style="background:var(--red-bg);color:var(--red)">${icon('alert')}</span><div><div class="wk-stat-num" style="color:var(--red)">${s.missingCount}<small> 个</small></div><div class="wk-stat-lbl">缺件项目</div></div></div>
     <div class="wk-stat-card${zeroCls(s.overdue)}${actCls(q.alert === 'overdue')}" data-stat-action="overdue" role="button" tabindex="0" title="只看已超期项目"><span class="wk-stat-ic" style="background:var(--orange-bg);color:var(--orange)">${icon('clock')}</span><div><div class="wk-stat-num" style="color:var(--orange)">${s.overdue}<small> 个</small></div><div class="wk-stat-lbl">超期项目</div></div></div>
     <div class="wk-stat-card${zeroCls(s.yearDone)}${actCls(q.done === 'year')}" data-stat-action="yearDone" role="button" tabindex="0" title="只看本年已完成项目"><span class="wk-stat-ic" style="background:var(--green-bg);color:var(--green)">${icon('check')}</span><div><div class="wk-stat-num" style="color:var(--green)">${s.yearDone}<small> 个</small></div><div class="wk-stat-lbl">本年已完成</div></div></div>`;
@@ -148,7 +148,7 @@ function applyStatAction(action) {
   if (action === 'active') {
     state.projectView = 'main';
     q.view = 'list';
-    resetProjectFilters(q); q.sort = 'default';
+    q.status = q.status === '进行中' ? '' : '进行中';
   } else if (action === 'missing') {
     state.projectView = 'main'; q.view = 'list';
     q.missing = q.missing ? '' : '1';
