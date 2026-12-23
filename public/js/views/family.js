@@ -561,7 +561,6 @@ function suppliesHtml() {
   return `${pageHead('food', '用品', '食品、药品、日用品汇总，按保质期提醒',
     providersBtn() + '<button class="btn btn-primary" data-act="add-supply">' + icon('plus', { size: 16 }) + ' 新增用品</button>')}
     ${homeTabs()}
-    ${summaryBar([['登记物品', all.length], ['已超期', expired, 'var(--red)'], ['30 天内到期', soon, 'var(--orange)']])}
     <div class="fam-filter-bar">
       ${chip('all', '全部', all.length)}${chip('expiring', '30 天内到期', soon)}${chip('expired', '已过期', expired)}
     </div>

@@ -2814,3 +2814,6 @@ html .wk-view .table-projects thead th:last-child { border-top-left-radius: 0; b
 .board-card .name .link { color: var(--text); font-weight: 600; text-decoration: none; }
 .board-card .name .link:hover { color: var(--primary); }
 .board-code { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* 页面进场只做轻微上浮，不做整页透明度淡出（Aqua 浅色底会把整页淡出看成白闪） */
+@keyframes viewEnter { from { transform: translateY(8px); } }

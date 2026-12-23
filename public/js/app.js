@@ -390,18 +390,26 @@ function skeletonHtml() {
 }
 
 async function navigate() {
-  state.route = parseHash();
-  const view = views[state.route.name];
+  const prevName = state.route && state.route.name;
+  const nextRoute = parseHash();
+  state.route = nextRoute;
+  const view = views[nextRoute.name];
   const viewEl = qs('#view');
-  viewEl.innerHTML = `<div class="empty">加载中…</div>`;
-  // 慢页面超过 150ms 还没回来 → 换成 DawnUI 式骨架屏；快页面不闪
-  const skelTimer = setTimeout(() => { viewEl.innerHTML = skeletonHtml(); }, 150);
+  // 同一视图内切标签（家居各页签 / 记录子页签 / 详情子页签等）保留旧页面直到新数据就绪，
+  // 不先清空成“加载中…”再重绘，避免整页闪白。
+  const sameView = prevName === nextRoute.name;
+  let skelTimer = 0;
+  if (!sameView) {
+    viewEl.innerHTML = `<div class="empty">加载中…</div>`;
+    // 慢页面超过 150ms 还没回来 → 换成 DawnUI 式骨架屏；快页面不闪
+    skelTimer = setTimeout(() => { viewEl.innerHTML = skeletonHtml(); }, 150);
+  }
   try {
-    if (view.load) await view.load(state.route.params);
+    if (view.load) await view.load(nextRoute.params);
     clearTimeout(skelTimer);
     state.route = parseHash();
     refreshAll();
-    pulseViewEnter();   // 路由切换轻微进场（refreshAll 内部重绘不触发）
+    if (!sameView) pulseViewEnter();   // 同视图切标签不播进场动画，避免页面淡出闪一下
     refreshTicker();   // 顶栏临期提醒随手刷新，不阻塞页面渲染
     // 主内容区是独立滚动容器（见 app.css 的 .view），切换页面要重置它的滚动位置；
     // 数据刷新（refreshAll）本身不回顶部，删一条记录不会弹回顶端。

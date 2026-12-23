@@ -745,3 +745,27 @@ html[data-theme="apple"][data-mode="dark"] .btn.btn-danger.hold-btn:not(.btn-pri
   color: #FFFFFF;
   border-color: rgba(255, 130, 134, 0.4);
 }
+
+/* Aqua 悬停修复：选中态标签/导航/按钮悬停时保持自身配色，不再被普通 hover 的白色背景盖掉 */
+html[data-theme="apple"] .wk-tab.on:hover,
+html[data-theme="apple"] .kb-chip.on:hover,
+html[data-theme="apple"] .lif-yr-tab.on:hover,
+html[data-theme="apple"] .detail-tab.active:hover,
+html[data-theme="apple"] .settings-tabs a.active:hover {
+  background: linear-gradient(180deg, #6EC5FF 0%, #2B8BE8 52%, #1466C8 100%);
+  color: #FFFFFF;
+}
+html[data-theme="apple"] .nav-item.active:hover,
+html[data-theme="apple"] .layout.side-collapsed .sidebar .nav-item.active:hover {
+  background: linear-gradient(180deg, #6EC5FF 0%, #2C8BE8 48%, #1466C8 100%);
+  color: #FFFFFF;
+}
+html[data-theme="apple"][data-mode="dark"] .btn:not(.btn-primary):not(.btn-ghost):hover {
+  background: linear-gradient(180deg, #4A5262 0%, #3A4252 100%);
+  color: var(--text);
+}
+html[data-theme="apple"][data-mode="dark"] .nav-item.active:hover,
+html[data-theme="apple"][data-mode="dark"] .layout.side-collapsed .sidebar .nav-item.active:hover {
+  background: linear-gradient(180deg, #6EC5FF 0%, #2B8BE8 52%, #1466C8 100%);
+  color: #FFFFFF;
+}
