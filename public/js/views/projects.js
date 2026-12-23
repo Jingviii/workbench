@@ -718,8 +718,8 @@ function renderBoard(container) {
                 if (dayTxt) metaParts.push(`<span class="board-days${doOverdue ? ' overdue' : (doDueSoon ? ' soon' : '')}">${dayTxt}</span>`);
                 if (p.missing_docs > 0) metaParts.push(`<span class="badge red">缺件 ${p.missing_docs}</span>`);
                 return `
-                <div class="board-card ${cls}" draggable="true" data-id="${p.id}" title="按住卡片拖到其它阶段列即可推进阶段">
-                  <div class="name"><span class="board-grip">${icon('grip', { size: 13 })}</span><a class="link" href="#/projects/${p.id}" data-opendetail="${p.id}">${esc(p.name)}</a></div>
+                <div class="board-card ${cls}" draggable="false" data-id="${p.id}" title="按住卡片拖到其它阶段列即可推进阶段">
+                  <div class="name"><span class="board-grip">${icon('grip', { size: 13 })}</span><a class="link" href="#/projects/${p.id}" draggable="false" data-opendetail="${p.id}">${esc(p.name)}</a></div>
                   ${metaParts.length ? `<div class="meta">${metaParts.join('')}</div>` : ''}
                 </div>`;
               }).join('')}
@@ -728,42 +728,85 @@ function renderBoard(container) {
         </div>`).join('');
       playFormation(container);
 
-      // 拖拽推进阶段：仅在同一看板组内
-      let dragId = null, dragBoard = null;
-      const clearDrag = () => {
-        container.querySelectorAll('.board-card.dragging').forEach((c) => c.classList.remove('dragging'));
-        container.querySelectorAll('.board-col.drag-over').forEach((c) => c.classList.remove('drag-over'));
+      // 拖拽推进阶段：指针事件自管，不依赖 HTML5 原生拖放（链接/嵌套节点下也能从卡片任意位置拖起）
+      const moveCardToStage = async (cardId, stageName) => {
+        try {
+          const det = await api(`/api/projects/${cardId}`);
+          const stage = det.stages.find((s) => s.name === stageName);
+          if (!stage) { toast(`该项目无「${stageName}」阶段`); return; }
+          await api(`/api/projects/${cardId}/stage`, { method: 'POST', body: { stage_id: stage.id } });
+          toast('已推进阶段');
+          await refreshContentOnly();
+        } catch (e) {
+          toast(e.message || '推进失败');
+        }
       };
       container.querySelectorAll('.board-card').forEach((card) => {
-        card.addEventListener('dragstart', (e) => {
-          dragId = card.dataset.id; dragBoard = card.closest('.board');
-          card.classList.add('dragging');
-          if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); }
-        });
-        card.addEventListener('dragend', clearDrag);
-      });
-      container.querySelectorAll('.board-col').forEach((col) => {
-        col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('drag-over'); });
-        col.addEventListener('dragleave', () => col.classList.remove('drag-over'));
-        col.addEventListener('drop', async (e) => {
-          e.preventDefault(); clearDrag();
-          if (!dragId || col.closest('.board') !== dragBoard) { dragId = null; return; }
-          const stageName = col.dataset.stage;
-          const det = await api(`/api/projects/${dragId}`);
-          const stage = det.stages.find((s) => s.name === stageName);
-          if (!stage) {
-            toast(`该项目无「${stageName}」阶段`);
-            dragId = null;
-            return;
-          }
-          try {
-            await api(`/api/projects/${dragId}/stage`, { method: 'POST', body: { stage_id: stage.id } });
-            toast('已推进阶段');
-            await refreshContentOnly();
-          } catch (e) {
-            toast(e.message || '推进失败');
-          }
-          dragId = null;
+        card.addEventListener('dragstart', (e) => e.preventDefault());
+        card.addEventListener('pointerdown', (e) => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          if (e.isPrimary === false) return;
+          const startX = e.clientX, startY = e.clientY;
+          const board = card.closest('.board');
+          const srcCol = card.closest('.board-col');
+          const cardId = card.dataset.id;
+          let active = false, ghost = null, lastCol = null, startedTimer = 0;
+
+          const clearHover = () => {
+            if (lastCol) lastCol.classList.remove('drag-over');
+            lastCol = null;
+          };
+          const cleanup = () => {
+            document.removeEventListener('pointermove', onMove, true);
+            document.removeEventListener('pointerup', onUp, true);
+            document.removeEventListener('pointercancel', onCancel, true);
+            clearHover();
+            if (ghost) { ghost.remove(); ghost = null; }
+            card.classList.remove('dragging');
+            document.body.classList.remove('board-dragging');
+          };
+          const onMove = (ev) => {
+            if (!active) {
+              if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+              active = true;
+              const r = card.getBoundingClientRect();
+              ghost = card.cloneNode(true);
+              ghost.classList.remove('dragging');
+              ghost.classList.add('board-drag-ghost');
+              ghost.removeAttribute('data-id');
+              ghost.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;padding:${getComputedStyle(card).padding};box-sizing:border-box;pointer-events:none;z-index:9999;opacity:.96;transition:none;box-shadow:var(--shadow-2);`;
+              document.body.appendChild(ghost);
+              card.classList.add('dragging');
+              document.body.classList.add('board-dragging');
+              try { card.setPointerCapture(e.pointerId); } catch {}
+              window.getSelection()?.removeAllRanges?.();
+            }
+            ev.preventDefault();
+            if (ghost) ghost.style.transform = `translate(${ev.clientX - startX}px, ${ev.clientY - startY}px) rotate(1.2deg) scale(1.02)`;
+            const under = document.elementFromPoint(ev.clientX, ev.clientY);
+            const col = under && under.closest ? under.closest('.board-col') : null;
+            const valid = col && col.closest('.board') === board;
+            if (lastCol && lastCol !== col) lastCol.classList.remove('drag-over');
+            lastCol = valid ? col : null;
+            if (lastCol) lastCol.classList.add('drag-over');
+          };
+          const swallowClick = () => {
+            const swallow = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+            document.addEventListener('click', swallow, true);
+            setTimeout(() => document.removeEventListener('click', swallow, true), 50);
+          };
+          const onUp = (ev) => {
+            const wasActive = active;
+            const col = lastCol;
+            cleanup();
+            if (!wasActive) return;
+            swallowClick();
+            if (col && col !== srcCol) moveCardToStage(cardId, col.dataset.stage);
+          };
+          const onCancel = () => { const wasActive = active; cleanup(); if (wasActive) swallowClick(); };
+          document.addEventListener('pointermove', onMove, true);
+          document.addEventListener('pointerup', onUp, true);
+          document.addEventListener('pointercancel', onCancel, true);
         });
       });
     }).catch((e) => { container.innerHTML = `<div class="empty">看板加载失败：${e.message}</div>`; });

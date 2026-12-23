@@ -2113,3 +2113,9 @@ html[data-theme][data-mode] .detail-tab.active:hover {
   .download-ring-btn, .download-ring-btn .dr-label, .download-ring-btn .dr-check { transition: none; }
   .download-ring-btn.is-busy .dr-ring { animation: none; }
 }
+
+/* 看板卡片指针拖拽：浮动影子跟手、原卡淡出、目标列高亮 */
+.board-card { cursor: grab; -webkit-user-drag: none; }
+.board-card.dragging { opacity: .38; }
+.board-drag-ghost { cursor: grabbing !important; filter: none !important; }
+body.board-dragging, body.board-dragging * { cursor: grabbing !important; user-select: none !important; }
