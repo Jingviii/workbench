@@ -1619,6 +1619,169 @@ html[data-mode="dark"] .theme-swatch.sw-google {
 }
 html[data-mode="dark"] .theme-swatch.sw-google::after { background: #292a2d; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
 html[data-mode="dark"] .theme-swatch.sw-google::before { background: #8ab4f8; box-shadow: 0 8px 0 #5f6368; }
+html[data-theme="apple"] .snooze-thumb { box-shadow: 0 5px 14px rgba(47, 111, 237, .32), inset 0 1px 0 rgba(255, 255, 255, .38); }
+
+/* ===== DawnUI 接入（个人非商用；Required Notice: Copyright 2026 清晨方白晓，见 LICENSE-DawnUI.md） ===== */
+
+/* 01 · Bell Toggle：新提醒到来时摇铃 + 角标弹一下 */
+#noticeBtn.ringing [data-ic] { transform-origin: 50% 8%; animation: noticeBellRing .95s cubic-bezier(.36, .07, .19, .97) both; }
+#noticeBtn.ringing #noticeCount { animation: noticeBadgePop .95s ease both; }
+@keyframes noticeBellRing {
+  0%, 8% { transform: rotate(0); }
+  14% { transform: rotate(21deg); }
+  22% { transform: rotate(-17deg); }
+  30% { transform: rotate(12deg); }
+  38% { transform: rotate(-8deg); }
+  46% { transform: rotate(4deg); }
+  54%, 100% { transform: rotate(0); }
+}
+@keyframes noticeBadgePop {
+  0%, 6% { transform: scale(1); }
+  12% { transform: scale(1.28); }
+  20% { transform: scale(.92); }
+  28%, 100% { transform: scale(1); }
+}
+
+/* 02 · Eye Reveal：密码显隐，眼睛眨动 + 斜线收回 */
+.pw-acc-pw { display: inline-grid; align-items: center; min-width: 72px; letter-spacing: 0; }
+.pw-pw-dots, .pw-pw-plain { grid-area: 1 / 1; transition: opacity .28s ease, filter .28s ease, transform .28s ease; }
+.pw-pw-dots { letter-spacing: 2px; }
+.pw-pw-plain { opacity: 0; filter: blur(4px); transform: translateY(4px); letter-spacing: .4px; }
+.pw-acc-pw.shown .pw-pw-dots { opacity: 0; filter: blur(4px); transform: translateY(-4px); }
+.pw-acc-pw.shown .pw-pw-plain { opacity: 1; filter: none; transform: none; }
+.pw-eye-btn { display: inline-flex; align-items: center; gap: 4px; }
+.pw-eye-ic { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; }
+.pw-eye-ic svg { display: block; }
+.pw-eye-slash {
+  position: absolute; left: 50%; top: 50%; width: 18px; height: 1.7px; border-radius: 2px;
+  background: currentColor; pointer-events: none;
+  transform: translate(-50%, -50%) rotate(-45deg) scaleX(1); transform-origin: center;
+  transition: transform .32s cubic-bezier(.4, 0, .2, 1), opacity .25s ease;
+}
+.pw-eye-btn.is-shown .pw-eye-slash { transform: translate(-50%, -50%) rotate(-45deg) scaleX(0); opacity: 0; }
+.pw-eye-ic.blink svg { animation: pwEyeBlink .34s ease; }
+@keyframes pwEyeBlink { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.12); } }
+
+/* 05 · Drop Zone：项目附件拖放上传 */
+.att-drop {
+  display: flex; align-items: center; gap: 12px; padding: 13px 16px; margin: 0 0 14px;
+  border: 1.5px dashed var(--border-strong); border-radius: 14px; background: var(--secondary);
+  color: var(--text-2); cursor: pointer; outline: none;
+  transition: border-color .2s ease, background .2s ease, box-shadow .2s ease;
+}
+.att-drop:hover, .att-drop:focus-visible { border-color: var(--primary); background: var(--primary-soft); }
+.att-drop.is-over { border-color: var(--primary); background: var(--primary-soft); box-shadow: 0 0 0 4px var(--primary-light); }
+.att-drop.is-over .att-drop-ic { animation: attDropFloat .8s ease-in-out infinite; }
+.att-drop.is-done { border-style: solid; border-color: var(--green); background: var(--green-bg); color: var(--green); }
+.att-drop.is-done .att-drop-ic { color: var(--green); border-color: var(--green); }
+.att-drop-ic {
+  width: 40px; height: 40px; border-radius: 12px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--card); border: 1px solid var(--border); color: var(--primary);
+  box-shadow: var(--shadow-1); transition: color .2s ease, border-color .2s ease;
+}
+.att-drop-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.att-drop-main b { font-size: 14.5px; font-weight: 650; color: var(--text); }
+.att-drop-main span { font-size: 13px; color: var(--text-3); }
+.att-drop.is-over .att-drop-main b { color: var(--primary-dark); }
+@keyframes attDropFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  #noticeBtn.ringing [data-ic], #noticeBtn.ringing #noticeCount,
+  .pw-eye-ic.blink svg, .att-drop.is-over .att-drop-ic { animation: none; }
+  .pw-pw-dots, .pw-pw-plain, .pw-eye-slash, .att-drop { transition: none; }
+}
+
+/* 顶栏提醒条：内容装得下时静态完整显示，不滚动、不裁掉开头 */
+.ticker-track.is-static { animation: none; transform: none; }
+.ticker-track.is-static .ticker-item:last-child { border-right: none; }
+
+/* 顶栏框架全局统一：主题只改颜色/材质，不准改尺寸、间距、位置（后续加主题也受此约束） */
+html[data-theme] .topbar { padding: 0 28px 0 18px; gap: 12px; height: var(--topbar-h); }
+html[data-theme] .topbar .search-wrap { width: 254px; flex: none; }
+html[data-theme] .topbar .search-wrap .search {
+  width: calc(100% - 6px); max-width: none; min-height: 38px;
+  border-radius: 999px; font-size: 14px; padding-left: 16px;
+}
+html[data-theme] .topbar .icon-btn { width: 38px; height: 38px; border-radius: 13px; }
+html[data-theme] .top-clock { border-right: 0; padding-right: 4px; }
+html[data-theme] .top-clock .tc-solar { font-size: 13.5px; font-weight: 550; }
+
+/* 02 · Copy Done：复制按钮图标+文字滚成对勾，并弹提示 */
+.copy-done-btn { position: relative; min-width: 68px; overflow: visible; }
+.copy-done-btn .cd-roll { display: block; position: relative; height: 16px; line-height: 16px; overflow: hidden; }
+.copy-done-btn .cd-face { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 16px; white-space: nowrap; transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .2s ease; }
+.copy-done-btn .cd-face svg { flex: none; }
+.copy-done-btn .cd-done { position: absolute; left: 0; top: 0; width: 100%; transform: translateY(100%); opacity: 0; }
+.copy-done-btn.is-copied .cd-idle { transform: translateY(-100%); opacity: 0; }
+.copy-done-btn.is-copied .cd-done { transform: translateY(0); opacity: 1; }
+.copy-done-btn::after {
+  content: '已复制到剪贴板'; position: absolute; right: 0; bottom: calc(100% + 7px);
+  padding: 4px 8px; border-radius: 6px; background: var(--text); color: var(--card);
+  font-size: 12px; line-height: 1.2; white-space: nowrap; pointer-events: none;
+  opacity: 0; transform: translateY(4px); transition: opacity .18s ease, transform .18s ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .18); z-index: 20;
+}
+.copy-done-btn.is-copied::after { opacity: 1; transform: translateY(0); }
+@media (prefers-reduced-motion: reduce) {
+  .copy-done-btn .cd-face, .copy-done-btn::after { transition: none; }
+}
+
+/* 04 · Sort Header：项目台账表头排序指示 + 次级排序序号 */
+.table-projects th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.table-projects th.sortable:hover { color: var(--primary-dark); }
+.table-projects th.sortable:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
+.table-projects th.sortable::after {
+  content: ''; display: inline-block; width: 0; height: 0; margin-left: 5px; vertical-align: 2px;
+  border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 5px solid currentColor;
+  opacity: .22; transition: opacity .15s ease, transform .15s ease;
+}
+.table-projects th.sortable.sorted::after { opacity: .85; }
+.table-projects th.sortable.sorted.desc::after { transform: rotate(180deg); }
+.table-projects th.sortable .th-rank {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 14px; height: 14px;
+  margin-left: 3px; padding: 0 3px; border-radius: 999px; font-size: 10px; line-height: 1;
+  background: var(--primary-soft); color: var(--primary-dark); vertical-align: 1px;
+}
+
+/* 08 · Snap Stack（磁吸排序）：设置 · 导航顺序拖动手柄 */
+.nav-order-row { transition: transform .22s cubic-bezier(.34, 1.56, .64, 1), background .18s ease, box-shadow .18s ease; }
+.nav-order-row.dragging {
+  position: relative; z-index: 3; background: var(--card); border-radius: 12px;
+  box-shadow: 0 10px 26px rgba(20, 24, 30, .16); transition: none;
+}
+.nav-order-handle {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 28px;
+  color: var(--text-3); cursor: grab; touch-action: none; flex: none; border-radius: 7px;
+}
+.nav-order-handle:hover { color: var(--text); background: var(--secondary); }
+.nav-order-handle:active { cursor: grabbing; }
+.nav-order-handle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .nav-order-row { transition: none; }
+}
+
+/* 04 · Snooze Picker：今日计划「稍后提醒」标尺 */
+.snooze-pop {
+  position: fixed; z-index: 120; width: min(430px, calc(100vw - 24px));
+  padding: 14px 16px 11px; border-radius: 18px;
+  background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow-3);
+  color: var(--text); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+}
+.snooze-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; min-width: 0; }
+.snooze-head b { font-size: 14.5px; font-weight: 650; flex: none; }
+.snooze-sub { font-size: 12.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snooze-ruler { outline: none; padding: 2px 14px 0; cursor: pointer; touch-action: none; border-radius: 12px; }
+.snooze-ruler:focus-visible { box-shadow: 0 0 0 2px var(--primary-soft); }
+.snooze-lane { position: relative; height: 76px; }
+.snooze-track { position: absolute; left: 0; right: 0; top: 26px; height: 4px; border-radius: 999px; background: var(--secondary); }
+.snooze-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 999px; background: var(--primary); transition: width .18s cubic-bezier(.2, .8, .2, 1); }
+.snooze-thumb {
+  position: absolute; top: 10px; left: 0; width: 32px; height: 32px; margin-left: -16px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--primary); color: #fff; box-shadow: 0 5px 14px rgba(232, 93, 61, .32), inset 0 1px 0 rgba(255, 255, 255, .35);
+  cursor: grab; touch-action: none; z-index: 2; transition: left .18s cubic-bezier(.34, 1.56, .64, 1), transform .15s ease;
+}
 html[data-theme="google"] .snooze-thumb { box-shadow: 0 5px 14px rgba(26, 115, 232, .32), inset 0 1px 0 rgba(255, 255, 255, .38); }
 .snooze-thumb.dragging { transition: none; cursor: grabbing; transform: scale(1.08); }
 .snooze-tick {

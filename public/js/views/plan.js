@@ -241,7 +241,7 @@ function itemCard(x, interactive) {
     check = `<button class="tl-check" data-sch-check="${x.id}" aria-label="标记完成">${icon('check', { stroke: 3.2 })}</button>`;
     actions = `<span class="tl-actions">
       <button class="tl-act edit-btn" data-sch-edit="${x.id}" title="编辑该日程" aria-label="编辑该日程">${icon('edit', { stroke: 2 })}</button>
-      ${flowRules.defer_enabled ? `<button class="tl-act mv-btn" data-sch-mvtomorrow="${x.id}" title="稍后提醒" aria-label="稍后提醒">${icon('clock', { stroke: 2 })}</button>` : ''}
+      ${flowRules.defer_enabled ? `<button class="tl-act mv-btn" data-sch-mvtomorrow="${x.id}" title="往后推" aria-label="往后推">${icon('clock', { stroke: 2 })}</button>` : ''}
       <button class="tl-act del-btn" data-sch-deltoday="${x.id}" title="删除该日程" aria-label="删除该日程">${icon('trash', { stroke: 2 })}</button>
     </span>`;
   } else {
@@ -717,7 +717,7 @@ async function saveSchedule(close) {
 
 let _delegatedBound = false;   // 委托事件只绑定一次
 
-/* ---------- 稍后提醒（DawnUI · Snooze Picker 思路；Required Notice: Copyright 2026 清晨方白晓，见 LICENSE-DawnUI.md） ---------- */
+/* ---------- 往后推（DawnUI · Snooze Picker 思路；Required Notice: Copyright 2026 清晨方白晓，见 LICENSE-DawnUI.md） ---------- */
 let snoozeCleanup = null;
 function closeSnooze() {
   if (snoozeCleanup) { snoozeCleanup(); snoozeCleanup = null; }
@@ -726,7 +726,7 @@ function showSnoozeUndo(todo, oldDate, newDate) {
   document.querySelector('.snooze-undo')?.remove();
   const bar = document.createElement('div');
   bar.className = 'snooze-undo';
-  bar.innerHTML = `<span>已顺延到 ${esc(newDate.slice(5))}</span><button type="button" class="snooze-undo-btn">撤销</button><kbd>Z</kbd>`;
+  bar.innerHTML = `<span>已往后推到 ${esc(newDate.slice(5))}</span><button type="button" class="snooze-undo-btn">撤销</button><kbd>Z</kbd>`;
   document.body.appendChild(bar);
   let timer = 0;
   const onKey = (e) => {
@@ -739,7 +739,7 @@ function showSnoozeUndo(todo, oldDate, newDate) {
     try {
       await api(`/api/todos/${todo.id}`, { method: 'PATCH', body: { plan_date: oldDate } });
       await reload();
-      toast('已撤销顺延');
+      toast('已撤销');
     } catch (e) { err(e.message || '撤销失败'); }
   };
   bar.querySelector('.snooze-undo-btn').addEventListener('click', undo);
@@ -759,16 +759,16 @@ function openSnoozePicker(anchor, todo) {
   const pop = document.createElement('div');
   pop.className = 'snooze-pop';
   pop.setAttribute('role', 'dialog');
-  pop.setAttribute('aria-label', '稍后提醒');
-  pop.innerHTML = `<div class="snooze-head"><b>稍后提醒</b><span class="snooze-sub">${esc(todo.title)}</span></div>
-    <div class="snooze-ruler" tabindex="0" role="slider" aria-label="顺延日期" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0">
+  pop.setAttribute('aria-label', '往后推');
+  pop.innerHTML = `<div class="snooze-head"><b>往后推</b><span class="snooze-sub">${esc(todo.title)}</span></div>
+    <div class="snooze-ruler" tabindex="0" role="slider" aria-label="往后推日期" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0">
       <div class="snooze-lane">
         <div class="snooze-track"><i class="snooze-fill"></i></div>
         <div class="snooze-ticks">${ticks}</div>
         <span class="snooze-thumb" aria-hidden="true">${icon('bell', { size: 15, stroke: 1.9 })}</span>
       </div>
     </div>
-    <div class="snooze-foot"><span class="snooze-pick-label"></span><span class="snooze-hint">拖动铃铛松手顺延 · ←→ 选择 · Enter 确认 · Esc 取消</span></div>`;
+    <div class="snooze-foot"><span class="snooze-pick-label"></span><span class="snooze-hint">拖铃铛松手往后推 · Esc 取消</span></div>`;
   document.body.appendChild(pop);
   const ruler = pop.querySelector('.snooze-ruler');
   const lane = pop.querySelector('.snooze-lane');
@@ -801,7 +801,7 @@ function openSnoozePicker(anchor, todo) {
       await api(`/api/todos/${todo.id}`, { method: 'PATCH', body: { plan_date: nd } });
       await reload();
       showSnoozeUndo(todo, old, nd);
-    } catch (e) { err(e.message || '顺延失败'); }
+    } catch (e) { err(e.message || '往后推失败'); }
   };
   const onMove = (e) => { if (dragging) setSel(posToIdx(e.clientX), false); };
   const onUp = (e) => {
@@ -870,7 +870,7 @@ async function handleSchClick(e) {
   // 编辑
   const edit = e.target.closest('[data-sch-edit]');
   if (edit) { openScheduleModal(Number(edit.dataset.schEdit)); return; }
-  // 稍后提醒（DawnUI · Snooze Picker 思路：沿标尺拖铃铛，松手顺延）
+  // 往后推（DawnUI · Snooze Picker 思路：沿标尺拖铃铛，松手往后推）
   const mvT = e.target.closest('[data-sch-mvtomorrow]');
   if (mvT) {
     const id = Number(mvT.dataset.schMvtomorrow);
