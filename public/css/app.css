@@ -1985,7 +1985,9 @@ html[data-mode="dark"] .datepicker-pop .dp-cell.dp-selected { color: #fff; }
 .fam-two .card .card-body { flex: 1; min-height: 0; overflow-y: auto; }
 .fam-dash-body::-webkit-scrollbar { width: 6px; }
 .fam-dash-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
-.fam-alert-row { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--border-hair); }
+.fam-alert-row { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--border-hair); text-decoration: none; color: var(--text); }
+.fam-alert-row:hover { text-decoration: none; }
+.fam-alert-row:hover .fam-alert-main b { color: var(--primary-dark); }
 .fam-alert-row:last-child { border-bottom: none; }
 .fam-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .fam-alert-main { flex: 1; min-width: 0; }
