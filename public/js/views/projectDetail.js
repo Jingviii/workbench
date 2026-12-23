@@ -330,15 +330,15 @@ function renderOverview(el, p, d) {
         ${row('建筑面积', p.area_m2 != null ? p.area_m2 + ' m²' : '—')}
       </div>
     </div>
-    <div class="card dt-col memo-col">
+    <div class="card dt-col dt-remark-col">
+      <div class="card-head"><h2>备注</h2><button class="btn btn-xs dt-remark-edit" data-editremark title="在项目编辑表单中修改">修改</button></div>
+      <div class="dt-note-text">${p.remark ? esc(p.remark) : '<span style="color:var(--text-3)">—</span>'}</div>
+    </div>
+    <div class="card dt-col memo-col dt-memo-card">
       <div class="card-head"><h2>备忘 <span style="font-size:12.5px;color:var(--text-3);font-weight:400">富文本 · 所见即所得</span></h2></div>
       <div class="dt-body">
         <div id="notesEdit"></div>
       </div>
-    </div>
-    <div class="card dt-remark-card">
-      <div class="card-head"><h2>备注</h2><button class="btn btn-xs dt-remark-edit" data-editremark title="在项目编辑表单中修改">修改</button></div>
-      <div class="dt-note-text">${p.remark ? esc(p.remark) : '<span style="color:var(--text-3)">—</span>'}</div>
     </div>
     <div class="card dt-progress">
       <div class="card-head"><h2>进度</h2></div>

@@ -1237,3 +1237,9 @@ html[data-theme] .sidebar-toggle-row .st-ic svg { display: block; width: 18px; h
 .metal-bar > .ds { flex: 1 1 0; min-width: 0 !important; display: flex; }
 .metal-bar > .ds > .ds-btn.metal-sel { flex: 1 1 auto; width: 100%; min-width: 0; }
 .metal-bar > .metal-q { flex: 1 1 0; min-width: 0; width: auto; }
+
+/* 项目详情：备注为一句短句放第三列（与基础信息/造价并排），备忘常用改放到下方通栏并加高 */
+.dt-remark-col { align-self: stretch; min-width: 0; }
+.dt-remark-col .dt-note-text { padding: 10px 12px 12px; }
+.dt-memo-card { grid-column: 1 / -1; }
+.dt-memo-card .dt-body { height: clamp(300px, 38vh, 440px); min-height: 300px; overflow: hidden; padding: 8px 12px 10px; }

@@ -688,3 +688,43 @@ html[data-theme="apple"][data-mode="dark"] .settings-tabs a.active:hover { backg
 /* 深色下进行中 / 主办蓝徽章提高可读性 */
 html[data-theme="apple"][data-mode="dark"] .badge.blue { background: rgba(94, 166, 255, 0.18); color: #82b7ff; }
 html[data-theme="apple"][data-mode="dark"] .badge.purple { background: rgba(167, 139, 250, 0.18); color: #c4b5fd; }
+
+/* Aqua：删除按钮不再被通用浅色按钮渐变盖掉；红字/红底两级都清晰可见 */
+html[data-theme="apple"] .btn.btn-danger:not(.btn-primary):not(.btn-ghost) {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFEDED 60%, #FFE0E0 100%);
+  border-color: rgba(214, 60, 66, 0.42);
+  color: #D63C42;
+  text-shadow: none;
+  box-shadow: var(--shadow-1), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+html[data-theme="apple"] .btn.btn-danger:not(.btn-primary):not(.btn-ghost):hover {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFF3F3 60%, #FFE8E8 100%);
+  border-color: rgba(214, 60, 66, 0.62);
+  color: #C22F35;
+}
+html[data-theme="apple"] .btn.btn-danger-fill:not(.btn-primary):not(.btn-ghost) {
+  background: linear-gradient(180deg, #FF8B8F 0%, #E5484D 52%, #C7353B 100%);
+  border-color: rgba(140, 25, 32, 0.45);
+  color: #FFFFFF;
+  text-shadow: 0 1px 1px rgba(90, 10, 14, 0.28);
+  box-shadow: 0 4px 12px rgba(229, 72, 77, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+html[data-theme="apple"] .btn.btn-danger-fill:not(.btn-primary):not(.btn-ghost):hover {
+  background: linear-gradient(180deg, #FF9DA1 0%, #EE575D 52%, #D23F45 100%);
+  color: #FFFFFF;
+}
+html[data-theme="apple"][data-mode="dark"] .btn.btn-danger:not(.btn-primary):not(.btn-ghost) {
+  background: linear-gradient(180deg, rgba(102, 46, 54, 0.85), rgba(72, 34, 42, 0.9));
+  border-color: rgba(255, 118, 124, 0.5);
+  color: #FF9BA0;
+}
+html[data-theme="apple"][data-mode="dark"] .btn.btn-danger:not(.btn-primary):not(.btn-ghost):hover {
+  background: linear-gradient(180deg, rgba(122, 54, 63, 0.92), rgba(88, 40, 50, 0.95));
+  border-color: rgba(255, 140, 146, 0.7);
+  color: #FFBCC0;
+}
+html[data-theme="apple"][data-mode="dark"] .btn.btn-danger-fill:not(.btn-primary):not(.btn-ghost) {
+  background: linear-gradient(180deg, #FF8F93 0%, #E95056 52%, #C93A40 100%);
+  border-color: rgba(255, 130, 134, 0.4);
+  color: #FFFFFF;
+}
