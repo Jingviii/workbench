@@ -370,24 +370,33 @@ const routes = async (app) => {
       && (!fSource || String(r.source || '') === fSource)
       && (!fRegion || String(r.region || '') === fRegion));
 
+    const isAuditType = (r) => /审核/.test(String(r.project_type || ''));
+    const moneyFacts = (r) => {
+      const audit = isAuditType(r);
+      const b = r.before_cents != null ? Number(r.before_cents) : null;
+      // 编制/非审核类只读编制/审前金额；审核类才读审后并参与审核率
+      const a = audit && r.after_cents != null ? Number(r.after_cents) : null;
+      return { audit, b, a, incomplete: audit && (b == null || a == null) };
+    };
     const rateOf = (before, after) => (before != null && after != null && before > 0
       ? Math.round(((before - after) / before) * 10000) / 100 : null);
     const roll = (rows) => {
       let before = 0, after = 0, filledBefore = 0, filledAfter = 0, filledAny = 0;
-      let paired = 0, pairedBefore = 0, pairedAfter = 0;
+      let paired = 0, pairedBefore = 0, pairedAfter = 0, incomplete = 0;
       for (const r of rows) {
-        const b = r.before_cents != null ? Number(r.before_cents) : null;
-        const a = r.after_cents != null ? Number(r.after_cents) : null;
-        if (b != null) { before += b; filledBefore += 1; }
-        if (a != null) { after += a; filledAfter += 1; }
-        if (b != null || a != null) filledAny += 1;
-        if (b != null && a != null) { paired += 1; pairedBefore += b; pairedAfter += a; }
+        const f = moneyFacts(r);
+        if (f.b != null) { before += f.b; filledBefore += 1; }
+        if (f.a != null) { after += f.a; filledAfter += 1; }
+        if (f.b != null || f.a != null) filledAny += 1;
+        if (f.incomplete) incomplete += 1;
+        if (f.audit && f.b != null && f.a != null) { paired += 1; pairedBefore += f.b; pairedAfter += f.a; }
       }
       return {
         projects: rows.length,
         filled_projects: filledAny,
         filled_before: filledBefore,
         filled_after: filledAfter,
+        incomplete_count: incomplete,
         before_cents: filledBefore ? before : null,
         after_cents: filledAfter ? after : null,
         paired_count: paired,
@@ -402,13 +411,18 @@ const routes = async (app) => {
     const items = filtered
       .slice()
       .sort((a, b) => String(b.completed_on).localeCompare(String(a.completed_on)) || b.id - a.id)
-      .map((r) => ({
-        id: r.id, code: r.code, name: r.name, project_type: r.project_type,
-        source_category: r.source_category, source: r.source, region: r.region,
-        client_unit: r.client_unit, entrust_date: r.entrust_date, completed_on: r.completed_on,
-        before_cents: r.before_cents, after_cents: r.after_cents,
-        audit_rate: rateOf(r.before_cents, r.after_cents),
-      }));
+      .map((r) => {
+        const f = moneyFacts(r);
+        return {
+          id: r.id, code: r.code, name: r.name, project_type: r.project_type,
+          is_audit: f.audit,
+          source_category: r.source_category, source: r.source, region: r.region,
+          client_unit: r.client_unit, entrust_date: r.entrust_date, completed_on: r.completed_on,
+          before_cents: f.b, after_cents: f.a,
+          incomplete: f.incomplete,
+          audit_rate: f.audit ? rateOf(f.b, f.a) : null,
+        };
+      });
 
     const bucket = new Map();
     for (const r of filtered) {

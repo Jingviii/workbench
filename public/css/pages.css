@@ -2258,3 +2258,4 @@ html[data-mode="dark"] .ent-card.tone-teal { --ent-tone: #4fd1c5; --ent-bg: rgba
 html[data-mode="dark"] .ann-tab.on { color: #111315; }
 .ann-total-row td { font-weight: 650; background: var(--secondary); }
 .ann-note { margin: 2px 4px 20px; font-size: 12.5px; color: var(--text-3); line-height: 1.65; }
+.ann-incomplete { margin-left: 6px; vertical-align: middle; font-size: 11.5px; white-space: nowrap; }

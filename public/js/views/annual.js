@@ -76,19 +76,19 @@ export function render(viewEl) {
       valueHtml: `${t.projects}<small> 个</small>`, note: '阶段全部完成且完成日期在本年度',
     })}
     ${statCard({
-      tone: 'orange', ic: 'money', title: '个人审前金额', sub: `已填 ${t.filled_before} 项`,
-      valueHtml: wanHtml(t.before_cents), valueTitle: yuanText(t.before_cents), note: '审前（送审）个人负责部分',
+      tone: 'orange', ic: 'money', title: '个人编制/审前金额', sub: `已填 ${t.filled_before} 项`,
+      valueHtml: wanHtml(t.before_cents), valueTitle: yuanText(t.before_cents), note: '编制/审前个人负责部分',
     })}
     ${statCard({
-      tone: 'green', ic: 'check', title: '个人审后金额', sub: `已填 ${t.filled_after} 项`,
-      valueHtml: wanHtml(t.after_cents), valueTitle: yuanText(t.after_cents), note: '审后（审定）个人负责部分',
+      tone: 'green', ic: 'check', title: '个人审后金额', sub: `仅审核类 · 已填 ${t.filled_after} 项`,
+      valueHtml: wanHtml(t.after_cents), valueTitle: yuanText(t.after_cents), note: '审核类审后个人负责部分（编制类不读取）',
     })}
     ${statCard({
       tone: 'red', ic: 'minus', title: '核减金额', sub: `两端齐全 ${t.paired_count} 项`,
       valueHtml: wanHtml(t.cut_cents), valueTitle: yuanText(t.cut_cents), note: '个人审前 − 个人审后',
     })}
     ${statCard({
-      tone: 'purple', ic: 'shield', title: '审核率', sub: `按 ${t.paired_count} 个两端已填项目`,
+      tone: 'purple', ic: 'shield', title: '审核率', sub: `按 ${t.paired_count} 个两端已填项目 · ${t.incomplete_count} 个未参与`,
       valueHtml: rateHtml(t.audit_rate), valueTitle: t.audit_rate == null ? '暂无数据' : `${t.audit_rate.toFixed(2)}%`,
       note: '(个人审前 − 个人审后) ÷ 个人审前',
     })}
@@ -114,7 +114,7 @@ export function render(viewEl) {
 
   const itemRows = (data.items || []).map((it) => `<tr>
     <td class="nw">${esc(it.completed_on || '—')}</td>
-    <td><a href="#/projects/${it.id}">${esc(it.name)}</a>${it.before_cents == null && it.after_cents == null ? ' <span class="badge gray">未填个人金额</span>' : ''}</td>
+    <td><a href="#/projects/${it.id}">${esc(it.name)}</a>${it.incomplete ? ' <span class="badge orange ann-incomplete" title="本人行的编制/审前、审后金额未同时填写，未参与审核率计算">信息不完整，未参与计算</span>' : ''}</td>
     <td>${esc(it.project_type || '—')}</td>
     <td>${esc(it.source_category || '—')}</td>
     <td>${esc(it.source || '—')}</td>
@@ -145,7 +145,7 @@ export function render(viewEl) {
       <div class="card-body">
         ${(data.groups || []).length
           ? `<div class="table-wrap"><table class="table">
-              <thead><tr><th>分组</th><th class="num">项目数</th><th class="num">个人审前</th><th class="num">个人审后</th><th class="num">核减金额</th><th class="num">审核率</th></tr></thead>
+              <thead><tr><th>分组</th><th class="num">项目数</th><th class="num">个人编制/审前</th><th class="num">个人审后</th><th class="num">核减金额</th><th class="num">审核率</th></tr></thead>
               <tbody>${groupRows}${totalRow}</tbody>
             </table></div>`
           : '<div class="empty">当前筛选下没有完成的个人项目</div>'}
@@ -156,13 +156,13 @@ export function render(viewEl) {
       <div class="card-body">
         ${(data.items || []).length
           ? `<div class="table-wrap"><table class="table">
-              <thead><tr><th>完成日期</th><th>项目</th><th>项目类型</th><th>来源类型</th><th>来源</th><th>区域</th><th class="num">个人审前</th><th class="num">个人审后</th><th class="num">审核率</th></tr></thead>
+              <thead><tr><th>完成日期</th><th>项目</th><th>项目类型</th><th>来源类型</th><th>来源</th><th>区域</th><th class="num">个人编制/审前</th><th class="num">个人审后</th><th class="num">审核率</th></tr></thead>
               <tbody>${itemRows}</tbody>
             </table></div>`
           : '<div class="empty">还没有本年度完成的项目</div>'}
       </div>
     </div>
-    <div class="ann-note">口径：阶段全部完成、最后完成日期在本年度的项目（不限审核类型）；金额取项目「专业经办」中「本人」行的审前/审后拆分金额（不是项目总造价，其他经办行不计），两项均可留空；未填个人金额的完成项目只计项目数；审核率 =（个人审前 − 个人审后）÷ 个人审前，只计算审前、审后均已填且审前大于 0 的项目。</div>`;
+    <div class="ann-note">口径：阶段全部完成、最后完成日期在本年度的所有项目；金额取项目「专业经办」中「本人」行的拆分金额（不是项目总造价，其他经办行不计）。编制/非审核类只读取编制/审前金额；审核类（预算审核/结算审核）读取编制/审前、审后计算审核率 =（个人编制/审前 − 个人审后）÷ 个人编制/审前；审核类本人行未填或只填一项时，明细标「信息不完整，未参与计算」，不参与审核率，已填金额仍计入金额合计。</div>`;
 
   viewEl.querySelectorAll('[data-ann-filter]').forEach((el) => el.addEventListener('change', () => {
     const next = { ...data.query };

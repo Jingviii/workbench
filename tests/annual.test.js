@@ -121,32 +121,43 @@ test('年度总结：按阶段完成日期归年，所有项目类型计入，�
   assert.strictEqual(j.totals.projects, 3, '所有项目类型都计入年度完成项目');
   assert.strictEqual(j.totals.filled_projects, 2);
   assert.strictEqual(j.totals.filled_before, 2);
-  assert.strictEqual(j.totals.filled_after, 2);
+  assert.strictEqual(j.totals.filled_after, 1, '只有审核类读取审后金额');
   assert.strictEqual(j.totals.before_cents, 1500000);
-  assert.strictEqual(j.totals.after_cents, 1300000);
-  assert.strictEqual(j.totals.cut_cents, 200000);
-  assert.strictEqual(j.totals.audit_rate, 13.33);
+  assert.strictEqual(j.totals.after_cents, 900000);
+  assert.strictEqual(j.totals.cut_cents, 100000);
+  assert.strictEqual(j.totals.audit_rate, 10);
+  assert.strictEqual(j.totals.incomplete_count, 0, '编制/非审核类不提示信息不完整');
   assert.deepStrictEqual(j.items.map((x) => x.name), ['投标套价E', '预算编制B', '结算审核A']);
   assert.strictEqual(j.items[0].audit_rate, null);
+  assert.strictEqual(j.items[0].incomplete, false, '投标套价非审核类不提示信息不完整');
   assert.strictEqual(j.items[2].audit_rate, 10);
-  assert.strictEqual(j.items[1].audit_rate, 20);
+  assert.strictEqual(j.items[2].incomplete, false);
+  assert.strictEqual(j.items[1].audit_rate, null, '编制类不参与审核率');
+  assert.strictEqual(j.items[1].after_cents, null, '编制类不读取审后金额');
+  assert.strictEqual(j.items[1].incomplete, false, '编制类只读编制/审前金额，不提示不完整');
 
   const g = j.groups.find((x) => x.key === '结算审核');
   assert.strictEqual(g.projects, 1);
   assert.strictEqual(g.before_cents, 1000000);
   assert.strictEqual(g.audit_rate, 10);
+  const gb = j.groups.find((x) => x.key === '预算编制');
+  assert.strictEqual(gb.before_cents, 500000);
+  assert.strictEqual(gb.after_cents, null);
+  assert.strictEqual(gb.audit_rate, null);
   assert.strictEqual(j.groups.length, 3);
 
   const byType = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2026&type=' + encodeURIComponent('预算编制'), headers: { cookie } });
   const jt = byType.json();
   assert.strictEqual(jt.totals.projects, 1);
   assert.strictEqual(jt.totals.before_cents, 500000);
-  assert.strictEqual(jt.totals.audit_rate, 20);
+  assert.strictEqual(jt.totals.after_cents, null);
+  assert.strictEqual(jt.totals.audit_rate, null);
 
   const byCat = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2026&source_cat=' + encodeURIComponent('个人') + '&group=source_category', headers: { cookie } });
   const jc = byCat.json();
   assert.strictEqual(jc.totals.projects, 1);
-  assert.strictEqual(jc.totals.audit_rate, 20);
+  assert.strictEqual(jc.totals.before_cents, 500000);
+  assert.strictEqual(jc.totals.audit_rate, null);
   assert.deepStrictEqual(jc.groups.map((x) => x.key), ['个人']);
 
   const y25 = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2025', headers: { cookie } });
@@ -162,8 +173,11 @@ test('年度总结：按阶段完成日期归年，所有项目类型计入，�
   await setPersonal(app, cookie, onlyOne, '8000', '');
   const y24 = (await app.inject({ method: 'GET', url: '/api/projects/annual?year=2024', headers: { cookie } })).json();
   assert.strictEqual(y24.totals.projects, 1);
-  assert.strictEqual(y24.totals.before_cents, 800000);
+  assert.strictEqual(y24.totals.before_cents, 800000, '编制/审前只填一项仍计入金额汇总');
   assert.strictEqual(y24.totals.after_cents, null);
-  assert.strictEqual(y24.totals.audit_rate, null);
+  assert.strictEqual(y24.totals.audit_rate, null, '只填一项不参与审核率');
+  assert.strictEqual(y24.totals.incomplete_count, 1);
+  assert.strictEqual(y24.items[0].incomplete, true);
+  assert.strictEqual(y24.items[0].is_audit, true);
   await app.close();
 });
