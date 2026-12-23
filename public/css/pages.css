@@ -1232,3 +1232,8 @@ html[data-theme] .sidebar-scroll > * { flex-shrink: 0; }
 html[data-theme] .sidebar-toggle-row { justify-content: center; }
 html[data-theme] .sidebar-toggle-row .st-ic { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex: none; line-height: 0; }
 html[data-theme] .sidebar-toggle-row .st-ic svg { display: block; width: 18px; height: 18px; }
+
+/* 五金手册顶部工具栏：下拉被 .ds 包裹后要一起吃 flex:1，否则会把搜索框挤成很小一条 */
+.metal-bar > .ds { flex: 1 1 0; min-width: 0 !important; display: flex; }
+.metal-bar > .ds > .ds-btn.metal-sel { flex: 1 1 auto; width: 100%; min-width: 0; }
+.metal-bar > .metal-q { flex: 1 1 0; min-width: 0; width: auto; }

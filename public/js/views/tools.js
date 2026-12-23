@@ -492,10 +492,10 @@ export function render() {
         <div class="card-head"><span>五金手册</span><span class="metal-src">型材理论重量 · 长度换算总重</span></div>
         <div class="card-body metal-body">
           <div class="metal-bar">
-            <select class="input metal-sel" data-metal-type>
+            <select class="input metal-sel" data-metal-type title="选择型材种类" aria-label="型材种类">
               ${Object.keys(METAL.groups).map(g => `<optgroup label="${g}">${METAL.groups[g].map(n => `<option value="${n}" ${metal.t === n ? 'selected' : ''}>${n}</option>`).join('')}</optgroup>`).join('')}
             </select>
-            <input class="input metal-q" placeholder="搜索规格，如 40*4 / HW / DN50 / ∠20（* 为乘号）" value="${esc(metal.q || '')}" data-metal-q>
+            <input class="input metal-q" placeholder="搜索规格，如 40*4 / HW / DN50 / ∠20（* 为乘号）" value="${esc(metal.q || '')}" data-metal-q title="输入规格关键词筛选下方表格" aria-label="搜索五金规格">
           </div>
           ${mt.calc === 'insul' ? `
           <div class="metal-calc-panel">
