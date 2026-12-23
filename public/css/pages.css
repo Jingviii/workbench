@@ -1866,29 +1866,6 @@ html[data-theme] .fc-wrap { position: relative; }
   .cmdk.is-searching .cmdk-scan { animation: none; opacity: 1; background-position: 50% 0; }
 }
 
-/* 左侧导航：固定窄图标轨（只留图标，去掉名称/悬停气泡/展开按钮） */
-html[data-theme] .sidebar,
-html[data-theme] .layout.side-collapsed .sidebar { width: 56px; padding: 0; overflow: hidden; }
-html[data-theme] .sidebar > .sidebar-head { display: none; }
-html[data-theme] .sidebar .sidebar-scroll,
-html[data-theme] .layout.side-collapsed .sidebar .sidebar-scroll { margin: 0; padding: 12px 7px 10px; }
-html[data-theme] .sidebar .nav-group { margin-top: 10px; gap: 4px; }
-html[data-theme] .sidebar .nav-group:first-child { margin-top: 0; }
-html[data-theme] .sidebar .nav-group-title {
-  font-size: 0; height: 0; padding: 0; margin: 7px 4px; overflow: hidden;
-  border-bottom: 1px dashed var(--border-hair);
-}
-html[data-theme] .sidebar .nav-group:first-child .nav-group-title { display: none; }
-html[data-theme] .sidebar .nav-item { justify-content: center; padding: 0; gap: 0; min-height: 40px; border-radius: 12px; }
-html[data-theme] .sidebar .nav-text,
-html[data-theme] .sidebar .nav-tag { display: none !important; }
-html[data-theme] .sidebar .nav-ic { width: 20px; height: 20px; }
-html[data-theme] .sidebar .sidebar-version { justify-content: center; padding: 8px 0 2px; }
-html[data-theme] .sidebar .sidebar-version .ver-label,
-html[data-theme] .sidebar .sidebar-version .ver-num { display: none; }
-html[data-theme] .sidebar .nav-item::after { display: none !important; }
-#navTip { display: none !important; }
-
 /* 项目详情：进度卡（紧凑分段节点）+ 与备忘换位（进度在上、备忘在下） */
 html[data-theme] .dt-progress { grid-column: 1 / -1; }
 html[data-theme] .dt-progress .card-head { padding: 10px 16px; margin-bottom: 0; border-bottom: 1px solid var(--border-soft); }
@@ -1976,3 +1953,10 @@ html[data-theme] .corr-item .btn-sm { height: 25px; min-height: 25px; padding: 0
 /* 项目详情 · 进度卡收紧内边距：高度再收一点（约 110px） */
 html[data-theme] .dt-progress { padding: 0; overflow: hidden; }
 html[data-theme] .dt-progress .dt-body { padding: 9px 18px 11px; }
+
+/* 侧栏折叠按钮去文字只留图标；收起态 56px 窄轨，导航名称/悬停气泡照旧 */
+html[data-theme] .sidebar-toggle-row { width: 40px; height: 38px; padding: 0; justify-content: center; }
+html[data-theme] .layout.side-collapsed .sidebar { width: 56px; }
+html[data-theme] .layout.side-collapsed .sidebar .sidebar-scroll { padding: 12px 8px 10px; }
+html[data-theme] .layout.side-collapsed .sidebar .nav-item { min-height: 40px; }
+html[data-theme] .layout.side-collapsed .sidebar > .sidebar-head .sidebar-toggle-row { width: 36px; height: 36px; }

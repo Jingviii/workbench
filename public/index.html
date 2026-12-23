@@ -123,6 +123,12 @@
   <div class="layout">
     <!-- PC 侧边栏：分组式导航（日常 / 工作 / 生活 / 系统） -->
     <aside class="sidebar" id="sidebar" aria-label="主导航">
+      <!-- 侧栏展开/收起：固定在侧栏顶部，不随导航滚动；按钮只留图标，文字走 title / aria-label -->
+      <div class="sidebar-head">
+        <button id="sidebarToggle" class="sidebar-toggle-row" title="收起侧栏" aria-label="收起侧栏" aria-pressed="false">
+          <span class="st-ic" data-ic="panel" aria-hidden="true"></span>
+        </button>
+      </div>
       <div class="sidebar-scroll" id="sidebarScroll">
       <nav class="sidebar-section sidebar-nav">
         <!-- 日常 -->

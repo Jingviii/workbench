@@ -643,15 +643,70 @@ function pulseViewEnter() {
 }
 
 function initSidebarCollapse() {
-  // 左侧导航固定为窄图标轨：不显示名称、不提供展开/悬停气泡（名称仅留作无障碍标签）
   const layout = qs('.layout');
-  if (!layout) return;
-  layout.classList.add('side-collapsed');
+  const btn = qs('#sidebarToggle');
+  if (!layout || !btn) return;
+  // 侧栏收起/展开（按钮只留图标，名称放 title / aria-label）
+  const apply = (collapsed) => {
+    layout.classList.toggle('side-collapsed', collapsed);
+    btn.setAttribute('aria-pressed', collapsed ? 'true' : 'false');
+    btn.title = collapsed ? '展开侧栏' : '收起侧栏';
+    btn.setAttribute('aria-label', btn.title);
+  };
+  // 默认收起成图标栏，点一下展开完整导航；状态记本机
+  apply(localStorage.getItem('sidebarCollapsed') !== '0');
+  btn.addEventListener('click', () => {
+    const next = !layout.classList.contains('side-collapsed');
+    localStorage.setItem('sidebarCollapsed', next ? '1' : '0');
+    apply(next);
+  });
+  // 收起后的悬停气泡文字 = 导航标题
   qsa('.sidebar .nav-item').forEach((a) => {
     const t = a.querySelector('.nav-title');
-    if (t) a.setAttribute('aria-label', t.textContent.trim());
-    a.removeAttribute('data-tip');
+    if (t) a.dataset.tip = t.textContent.trim();
   });
+  initNavTooltip();
+}
+
+// 收起态导航的浮层名称：用挂在 body 的 fixed 气泡，侧栏可滚动后也不会被 overflow 裁掉
+function initNavTooltip() {
+  let tip = qs('#navTip');
+  if (!tip) {
+    tip = document.createElement('div');
+    tip.id = 'navTip';
+    tip.className = 'nav-tip';
+    tip.setAttribute('role', 'tooltip');
+    document.body.appendChild(tip);
+  }
+  const layout = qs('.layout');
+  if (!layout) return;
+  const hide = () => tip.classList.remove('show');
+  const show = (a) => {
+    if (!layout.classList.contains('side-collapsed')) { hide(); return; }
+    const text = a.dataset.tip;
+    if (!text) { hide(); return; }
+    const r = a.getBoundingClientRect();
+    tip.textContent = text;
+    tip.style.left = (r.right + 12) + 'px';
+    tip.style.top = (r.top + r.height / 2) + 'px';
+    tip.classList.add('show');
+  };
+  document.addEventListener('mouseover', (e) => {
+    const a = e.target && e.target.closest && e.target.closest('.sidebar .nav-item');
+    if (a) show(a);
+    else if (!(e.target && e.target.closest && e.target.closest('#navTip'))) hide();
+  });
+  document.addEventListener('mouseout', (e) => {
+    const a = e.target && e.target.closest && e.target.closest('.sidebar .nav-item');
+    if (a && !(a.contains(e.relatedTarget))) hide();
+  });
+  document.addEventListener('focusin', (e) => {
+    const a = e.target && e.target.closest && e.target.closest('.sidebar .nav-item');
+    if (a) show(a);
+  });
+  document.addEventListener('focusout', hide);
+  document.addEventListener('scroll', hide, true);
+  window.addEventListener('resize', hide);
 }
 
 // ---------- Ctrl+K 快捷指令（页面跳转 + 全局搜索） ----------
