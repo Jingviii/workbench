@@ -437,7 +437,7 @@ const routes = async (app) => {
   // ---------- 分组内子项排序（日常 / 工作 / 工具 / 生活 / 家庭） ----------
   const NAV_ITEM_KEYS = {
     day: ['home', 'plan'],
-    work: ['projects', 'fees'],
+    work: ['projects', 'annual', 'fees'],
     tool: ['pomodoro', 'tools', 'notes', 'passwords', 'links'],
     life: ['super-calendar', 'fitness', 'leisure'],
     family: ['family-dashboard', 'family-home', 'family-spend', 'health'],
@@ -448,7 +448,15 @@ const routes = async (app) => {
     Object.keys(NAV_ITEM_KEYS).forEach((g) => {
       const known = NAV_ITEM_KEYS[g];
       const arr = Array.isArray(saved[g]) ? saved[g].filter((k) => known.includes(k)) : [];
-      known.forEach((k) => { if (!arr.includes(k)) arr.push(k); });
+      known.forEach((k, i) => {
+        if (arr.includes(k)) return;
+        let pos = arr.length;
+        for (let j = i + 1; j < known.length; j++) {
+          const idx = arr.indexOf(known[j]);
+          if (idx >= 0) { pos = idx; break; }
+        }
+        arr.splice(pos, 0, k);
+      });
       out[g] = arr;
     });
     return out;

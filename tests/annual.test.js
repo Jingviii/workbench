@@ -1,0 +1,169 @@
+'use strict';
+
+// 年度总结：阶段全部完成按完成日期归年；个人审前/审后金额存专业经办「本人」行；审核率 = (审前-审后)/审前
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const config = require('../server/config.js');
+const dbm = require('../server/db/index.js');
+const { buildApp } = require('../server/index.js');
+
+const PWD = 'test-pass-123';
+
+function fresh() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zj-annual-'));
+  config.setDataDir(dir);
+  dbm.close();
+  return dir;
+}
+
+async function setup() {
+  fresh();
+  const app = buildApp();
+  await app.ready();
+  await app.inject({ method: 'POST', url: '/api/auth/setup', payload: { password: PWD } });
+  const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: PWD } });
+  const sc = login.headers['set-cookie'];
+  const cookie = (Array.isArray(sc) ? sc[0] : sc).split(';')[0];
+  return { app, cookie };
+}
+
+async function createProject(app, cookie, body) {
+  const res = await app.inject({ method: 'POST', url: '/api/projects', headers: { cookie }, payload: body });
+  assert.strictEqual(res.statusCode, 200, JSON.stringify(res.json()));
+  return res.json().id;
+}
+
+async function finishStages(app, id, actualDate) {
+  app.db.prepare(`UPDATE stages SET status='已完成', actual_date=? WHERE project_id=?`).run(actualDate, id);
+}
+
+async function setPersonal(app, cookie, id, before, after) {
+  const det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
+  const self = det.json().handlers.find((h) => h.handler_name === '本人');
+  assert.ok(self, '每个项目应有本人专业经办行');
+  const r = await app.inject({
+    method: 'PATCH', url: `/api/handlers/${self.id}`, headers: { cookie },
+    payload: { before_amount: before, after_amount: after },
+  });
+  assert.strictEqual(r.statusCode, 200, r.body);
+}
+
+test('专业经办：个人审前/审后金额可空保存、清空与非法值校验', async () => {
+  const { app, cookie } = await setup();
+  const id = await createProject(app, cookie, { name: '经办金额测试', project_type: '结算审核' });
+  let det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
+  let self = det.json().handlers.find((h) => h.handler_name === '本人');
+  assert.strictEqual(self.before_cents, null, '新建自建经办金额默认留空');
+  assert.strictEqual(self.after_cents, null);
+
+  await setPersonal(app, cookie, id, '1234.56', '');
+  det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
+  self = det.json().handlers.find((h) => h.handler_name === '本人');
+  assert.strictEqual(self.before_cents, 123456);
+  assert.strictEqual(self.after_cents, null, '审后可空');
+
+  await setPersonal(app, cookie, id, '', '200.5');
+  det = await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: { cookie } });
+  self = det.json().handlers.find((h) => h.handler_name === '本人');
+  assert.strictEqual(self.before_cents, null);
+  assert.strictEqual(self.after_cents, 20050);
+
+  const bad = await app.inject({
+    method: 'PATCH', url: `/api/handlers/${self.id}`, headers: { cookie },
+    payload: { before_amount: '-1' },
+  });
+  assert.strictEqual(bad.statusCode, 400);
+  await app.close();
+});
+
+test('年度总结：按阶段完成日期归年，所有项目类型计入，个人金额与审核率汇总', async () => {
+  const { app, cookie } = await setup();
+
+  const a = await createProject(app, cookie, {
+    name: '结算审核A', project_type: '结算审核', source_category: '财政', source: '市财政',
+    region: '鼓楼', client_unit: '某局', entrust_date: '2025-12-01', submit_amount: 99999,
+  });
+  await finishStages(app, a, '2026-03-15');
+  await setPersonal(app, cookie, a, '10000', '9000');
+
+  const b = await createProject(app, cookie, {
+    name: '预算编制B', project_type: '预算编制', source_category: '个人', source: '老客户',
+    region: '仓山', client_unit: '某私企', entrust_date: '2026-05-01',
+  });
+  await finishStages(app, b, '2026-07-01');
+  await setPersonal(app, cookie, b, '5000', '4000');
+
+  const e = await createProject(app, cookie, {
+    name: '投标套价E', project_type: '投标套价', source_category: '公司', source: '某公司',
+    region: '台江', client_unit: '某公司',
+  });
+  await finishStages(app, e, '2026-08-01'); // 没有填个人金额，仍计入完成项目数
+
+  const c = await createProject(app, cookie, { name: '去年结算C', project_type: '结算审核', source_category: '财政' });
+  await finishStages(app, c, '2025-12-20');
+  await setPersonal(app, cookie, c, '20000', '10000');
+
+  const d = await createProject(app, cookie, { name: '未完成D', project_type: '结算审核', source_category: '财政' });
+  // 只完成部分阶段：不算完成
+  const st = app.db.prepare(`SELECT id FROM stages WHERE project_id=? ORDER BY seq`).all(d);
+  app.db.prepare(`UPDATE stages SET status='已完成', actual_date='2026-09-01' WHERE id=?`).run(st[0].id);
+  await setPersonal(app, cookie, d, '9999', '9999');
+
+  const r = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2026', headers: { cookie } });
+  assert.strictEqual(r.statusCode, 200, r.body);
+  const j = r.json();
+  assert.strictEqual(j.year, '2026');
+  assert.strictEqual(j.totals.projects, 3, '所有项目类型都计入年度完成项目');
+  assert.strictEqual(j.totals.filled_projects, 2);
+  assert.strictEqual(j.totals.filled_before, 2);
+  assert.strictEqual(j.totals.filled_after, 2);
+  assert.strictEqual(j.totals.before_cents, 1500000);
+  assert.strictEqual(j.totals.after_cents, 1300000);
+  assert.strictEqual(j.totals.cut_cents, 200000);
+  assert.strictEqual(j.totals.audit_rate, 13.33);
+  assert.deepStrictEqual(j.items.map((x) => x.name), ['投标套价E', '预算编制B', '结算审核A']);
+  assert.strictEqual(j.items[0].audit_rate, null);
+  assert.strictEqual(j.items[2].audit_rate, 10);
+  assert.strictEqual(j.items[1].audit_rate, 20);
+
+  const g = j.groups.find((x) => x.key === '结算审核');
+  assert.strictEqual(g.projects, 1);
+  assert.strictEqual(g.before_cents, 1000000);
+  assert.strictEqual(g.audit_rate, 10);
+  assert.strictEqual(j.groups.length, 3);
+
+  const byType = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2026&type=' + encodeURIComponent('预算编制'), headers: { cookie } });
+  const jt = byType.json();
+  assert.strictEqual(jt.totals.projects, 1);
+  assert.strictEqual(jt.totals.before_cents, 500000);
+  assert.strictEqual(jt.totals.audit_rate, 20);
+
+  const byCat = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2026&source_cat=' + encodeURIComponent('个人') + '&group=source_category', headers: { cookie } });
+  const jc = byCat.json();
+  assert.strictEqual(jc.totals.projects, 1);
+  assert.strictEqual(jc.totals.audit_rate, 20);
+  assert.deepStrictEqual(jc.groups.map((x) => x.key), ['个人']);
+
+  const y25 = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2025', headers: { cookie } });
+  const j25 = y25.json();
+  assert.strictEqual(j25.totals.projects, 1);
+  assert.strictEqual(j25.totals.before_cents, 2000000);
+  assert.strictEqual(j25.totals.audit_rate, 50);
+  assert.strictEqual(j25.items[0].name, '去年结算C');
+
+  // 只填一端：计入已填金额，但审核率只按两端齐全项目计算
+  const onlyOne = await createProject(app, cookie, { name: '只填审前F', project_type: '结算审核', source_category: '公司' });
+  await finishStages(app, onlyOne, '2024-06-01');
+  await setPersonal(app, cookie, onlyOne, '8000', '');
+  const y24 = (await app.inject({ method: 'GET', url: '/api/projects/annual?year=2024', headers: { cookie } })).json();
+  assert.strictEqual(y24.totals.projects, 1);
+  assert.strictEqual(y24.totals.before_cents, 800000);
+  assert.strictEqual(y24.totals.after_cents, null);
+  assert.strictEqual(y24.totals.audit_rate, null);
+  await app.close();
+});

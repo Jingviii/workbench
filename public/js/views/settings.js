@@ -798,9 +798,10 @@ const FIXED_RULES = [
   ]},
   // ---- 专业经办 ----
   { cat: '专业经办', items: [
-    ['本人固定行', '每个项目固定一行「本人」经办（专业类别留空，金额默认取编制/送审金额），不可删除但可修改姓名、金额、备注。'],
+    ['本人固定行', '每个项目固定一行「本人」经办（专业类别留空），不可删除但可修改姓名、个人审前/审后金额、备注。'],
     ['概览展示规则', '概览基础信息中的「专业经办」仅展示除「本人」以外的其他经办人。'],
-    ['合计金额', '专业经办表格底部显示合计行，汇总所有经办人的涉及金额。'],
+    ['个人审前/审后金额', '专业经办每行的两个金额均为选填，用于记录个人负责部分；「本人」行是年度总结个人金额的唯一来源。'],
+    ['合计金额', '专业经办表格底部显示合计行，分别汇总所有经办人的个人审前金额、个人审后金额，未填显示—。'],
   ]},
   // ---- 项目状态与台账 ----
   { cat: '项目状态与台账', items: [
@@ -959,7 +960,7 @@ function bindItemMove(el) {
 }
 
 const NAV_GROUP_DEFS = [
-  ['work', '工作', '项目台账 · 费用台账'],
+  ['work', '工作', '项目台账 · 年度总结 · 费用台账'],
   ['tool', '工具', '番茄钟 · 快捷工具 · 知识库 · 密码 · 书签'],
   ['life', '生活', '超级日历 · 健身 · 休闲娱乐'],
   ['family', '家庭', '仪表盘 · 家居 · 支出 · 健康'],
@@ -967,7 +968,7 @@ const NAV_GROUP_DEFS = [
 
 const NAV_ITEM_DEFS = {
   day: [['home', '首页总览'], ['plan', '日程计划']],
-  work: [['projects', '项目台账'], ['fees', '费用台账']],
+  work: [['projects', '项目台账'], ['annual', '年度总结'], ['fees', '费用台账']],
   tool: [['pomodoro', '番茄钟'], ['tools', '快捷工具'], ['notes', '个人知识库'], ['passwords', '密码管理'], ['links', '书签管理']],
   life: [['super-calendar', '超级日历'], ['fitness', '健身计划'], ['leisure', '休闲娱乐']],
   family: [['family-dashboard', '仪表盘'], ['family-home', '家居'], ['family-spend', '支出'], ['health', '健康']],
@@ -977,7 +978,15 @@ function itemOrderOf(g) {
   const known = NAV_ITEM_DEFS[g].map((x) => x[0]);
   const saved = (state.navItems || {})[g];
   const arr = Array.isArray(saved) ? saved.filter((k) => known.includes(k)) : [];
-  known.forEach((k) => { if (!arr.includes(k)) arr.push(k); });
+  known.forEach((k, i) => {
+    if (arr.includes(k)) return;
+    let pos = arr.length;
+    for (let j = i + 1; j < known.length; j++) {
+      const idx = arr.indexOf(known[j]);
+      if (idx >= 0) { pos = idx; break; }
+    }
+    arr.splice(pos, 0, k);
+  });
   return arr;
 }
 

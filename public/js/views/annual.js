@@ -1,0 +1,172 @@
+'use strict';
+
+// 年度总结：按「阶段全部完成 + 完成日期在本年度」统计所有项目，金额取专业经办「本人」行的个人审前/审后金额
+import { api } from '../api.js';
+import { esc } from '../util/dom.js';
+import { icon } from '../icons.js';
+
+const GROUP_LABEL = {
+  project_type: '项目类型',
+  source_category: '来源类型',
+  source: '具体来源',
+  region: '区域',
+  client_unit: '委托单位',
+};
+const QKEYS = ['year', 'type', 'source_cat', 'source', 'region', 'group'];
+
+let data = null;
+
+function qsOf(q) {
+  const p = new URLSearchParams();
+  for (const k of QKEYS) if (q && q[k]) p.set(k, q[k]);
+  const s = p.toString();
+  return s ? `?${s}` : '';
+}
+function hrefOf(q) { return `#/annual${qsOf(q)}`; }
+function yuanText(cents) {
+  if (cents == null) return '—';
+  return '¥' + (cents / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function wanHtml(cents) {
+  if (cents == null) return '—';
+  return '¥' + (cents / 1000000).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '<small> 万</small>';
+}
+function rateHtml(rate) {
+  return rate == null ? '—' : `${Number(rate).toFixed(2)}<small>%</small>`;
+}
+function rateText(rate) { return rate == null ? '—' : `${Number(rate).toFixed(2)}%`; }
+
+export async function load(params = {}) {
+  const q = {};
+  for (const k of QKEYS) q[k] = params[k] || '';
+  data = await api('/api/projects/annual' + qsOf(q));
+}
+
+function statCard({ tone, ic, title, sub, valueHtml, note, valueTitle }) {
+  return `<div class="ent-card spend-card ann-stat tone-${tone}">
+    <div class="ent-top">
+      <span class="ent-ic" aria-hidden="true">${icon(ic, { size: 21, stroke: 1.9 })}</span>
+      <div class="ent-head">
+        <div class="ent-titleline"><div class="ent-name">${esc(title)}</div></div>
+        <div class="ent-sub">${esc(sub)}</div>
+      </div>
+    </div>
+    <div class="spend-num"${valueTitle ? ` title="${esc(valueTitle)}"` : ''}>${valueHtml}</div>
+    <div class="ent-foot"><span class="ent-foot-note">${esc(note)}</span></div>
+  </div>`;
+}
+
+export function render(viewEl) {
+  if (!data) { viewEl.innerHTML = '<div class="empty">暂无年度数据</div>'; return; }
+  const q = data.query;
+  const t = data.totals;
+  const o = data.options;
+
+  const sel = (key, values, cur, ph) => `<select class="filter-sel" data-ann-filter="${key}" title="${esc(ph)}">
+    <option value="">${esc(ph)}</option>
+    ${(values || []).map((v) => `<option value="${esc(v)}"${String(v) === String(cur || '') ? ' selected' : ''}>${esc(v)}</option>`).join('')}
+  </select>`;
+  const yearSel = `<select class="filter-sel" data-ann-filter="year" title="完成年份">
+    ${(data.years || []).map((y) => `<option value="${esc(y)}"${String(y) === String(data.year) ? ' selected' : ''}>${esc(y)} 年</option>`).join('')}
+  </select>`;
+
+  const stats = `<div class="fam-spend-cards ann-stats">
+    ${statCard({
+      tone: 'blue', ic: 'archive', title: '完成项目', sub: `个人金额已填 ${t.filled_projects} 个 · 两端齐全 ${t.paired_count} 个`,
+      valueHtml: `${t.projects}<small> 个</small>`, note: '阶段全部完成且完成日期在本年度',
+    })}
+    ${statCard({
+      tone: 'orange', ic: 'money', title: '个人审前金额', sub: `已填 ${t.filled_before} 项`,
+      valueHtml: wanHtml(t.before_cents), valueTitle: yuanText(t.before_cents), note: '审前（送审）个人负责部分',
+    })}
+    ${statCard({
+      tone: 'green', ic: 'check', title: '个人审后金额', sub: `已填 ${t.filled_after} 项`,
+      valueHtml: wanHtml(t.after_cents), valueTitle: yuanText(t.after_cents), note: '审后（审定）个人负责部分',
+    })}
+    ${statCard({
+      tone: 'red', ic: 'minus', title: '核减金额', sub: `两端齐全 ${t.paired_count} 项`,
+      valueHtml: wanHtml(t.cut_cents), valueTitle: yuanText(t.cut_cents), note: '个人审前 − 个人审后',
+    })}
+    ${statCard({
+      tone: 'purple', ic: 'shield', title: '审核率', sub: `按 ${t.paired_count} 个两端已填项目`,
+      valueHtml: rateHtml(t.audit_rate), valueTitle: t.audit_rate == null ? '暂无数据' : `${t.audit_rate.toFixed(2)}%`,
+      note: '(个人审前 − 个人审后) ÷ 个人审前',
+    })}
+  </div>`;
+
+  const tabs = Object.entries(GROUP_LABEL).map(([k, label]) => `<a class="ann-tab${data.group === k ? ' on' : ''}" href="${esc(hrefOf({ ...q, group: k }))}">${esc(label)}</a>`).join('');
+  const groupRows = (data.groups || []).map((g) => `<tr>
+    <td>${esc(g.key)}</td>
+    <td class="num">${g.projects}</td>
+    <td class="num" title="${esc(yuanText(g.before_cents))}">${g.before_cents != null ? yuanText(g.before_cents) : '—'}</td>
+    <td class="num" title="${esc(yuanText(g.after_cents))}">${g.after_cents != null ? yuanText(g.after_cents) : '—'}</td>
+    <td class="num">${g.cut_cents != null ? yuanText(g.cut_cents) : '—'}</td>
+    <td class="num">${rateText(g.audit_rate)}</td>
+  </tr>`).join('');
+  const totalRow = `<tr class="ann-total-row">
+    <td>合计</td>
+    <td class="num">${t.projects}</td>
+    <td class="num">${t.before_cents != null ? yuanText(t.before_cents) : '—'}</td>
+    <td class="num">${t.after_cents != null ? yuanText(t.after_cents) : '—'}</td>
+    <td class="num">${t.cut_cents != null ? yuanText(t.cut_cents) : '—'}</td>
+    <td class="num">${rateText(t.audit_rate)}</td>
+  </tr>`;
+
+  const itemRows = (data.items || []).map((it) => `<tr>
+    <td class="nw">${esc(it.completed_on || '—')}</td>
+    <td><a href="#/projects/${it.id}">${esc(it.name)}</a>${it.before_cents == null && it.after_cents == null ? ' <span class="badge gray">未填个人金额</span>' : ''}</td>
+    <td>${esc(it.project_type || '—')}</td>
+    <td>${esc(it.source_category || '—')}</td>
+    <td>${esc(it.source || '—')}</td>
+    <td>${esc(it.region || '—')}</td>
+    <td class="num">${it.before_cents != null ? yuanText(it.before_cents) : '—'}</td>
+    <td class="num">${it.after_cents != null ? yuanText(it.after_cents) : '—'}</td>
+    <td class="num">${rateText(it.audit_rate)}</td>
+  </tr>`).join('');
+
+  viewEl.innerHTML = `
+    <div class="wk-pagehead">
+      <div class="wk-ic">${icon('archive', { size: 22 })}</div>
+      <div><div class="wk-tit">年度总结</div><div class="wk-desc">本年度阶段完成项目 · 个人审前/审后金额与审核率 · 可按项目类型、来源等分组</div></div>
+      <div class="wk-ops"><a class="btn btn-sm" href="#/projects">${icon('projects', { size: 15 })}<span>项目台账</span></a></div>
+    </div>
+    <div class="card ann-toolbar">
+      <span class="ann-toolbar-label">筛选</span>
+      ${yearSel}
+      ${sel('type', o.types, q.type, '项目类型：全部')}
+      ${sel('source_cat', o.sourceCats, q.source_cat, '来源类型：全部')}
+      ${sel('source', o.sources, q.source, '具体来源：全部')}
+      ${sel('region', o.regions, q.region, '区域：全部')}
+      <a class="btn btn-sm ann-reset" href="#/annual">重置</a>
+    </div>
+    ${stats}
+    <div class="card ann-groups">
+      <div class="card-head"><h2>分组汇总</h2><div class="ann-gtabs">${tabs}</div></div>
+      <div class="card-body">
+        ${(data.groups || []).length
+          ? `<div class="table-wrap"><table class="table">
+              <thead><tr><th>分组</th><th class="num">项目数</th><th class="num">个人审前</th><th class="num">个人审后</th><th class="num">核减金额</th><th class="num">审核率</th></tr></thead>
+              <tbody>${groupRows}${totalRow}</tbody>
+            </table></div>`
+          : '<div class="empty">当前筛选下没有完成的个人项目</div>'}
+      </div>
+    </div>
+    <div class="card ann-details">
+      <div class="card-head"><h2>完成项目明细（${(data.items || []).length}）</h2></div>
+      <div class="card-body">
+        ${(data.items || []).length
+          ? `<div class="table-wrap"><table class="table">
+              <thead><tr><th>完成日期</th><th>项目</th><th>项目类型</th><th>来源类型</th><th>来源</th><th>区域</th><th class="num">个人审前</th><th class="num">个人审后</th><th class="num">审核率</th></tr></thead>
+              <tbody>${itemRows}</tbody>
+            </table></div>`
+          : '<div class="empty">还没有本年度完成的项目</div>'}
+      </div>
+    </div>
+    <div class="ann-note">口径：阶段全部完成、最后完成日期在本年度的项目（不限审核类型）；金额取项目「专业经办」中「本人」行的个人审前/审后金额，两项均可留空；审核率 =（个人审前 − 个人审后）÷ 个人审前，只计算审前、审后均已填且审前大于 0 的项目。</div>`;
+
+  viewEl.querySelectorAll('[data-ann-filter]').forEach((el) => el.addEventListener('change', () => {
+    const next = { ...data.query };
+    next[el.dataset.annFilter] = el.value;
+    location.hash = hrefOf(next);
+  }));
+}

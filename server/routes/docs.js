@@ -164,15 +164,28 @@ const routes = async (app) => {
   });
 
   // ---------- 其他专业经办（FR-PRJ-11 / DET-07，AC-4.15~4.20） ----------
+  // 个人审前/审后金额放在专业经办行里，均为选填；「本人」行用于年度总结的个人金额统计
+  function parseOptionalYuan(v) {
+    if (v === undefined || v === null || String(v).trim() === '') return null;
+    return m.parseYuan(v);
+  }
+
   app.post('/api/projects/:id/handlers', async (req, reply) => {
     const id = Number(req.params.id);
     if (!hasProject(app, id)) return reply.code(404).send({ error: '项目不存在' });
     const b = req.body || {};
     if (!b.handler_name || !String(b.handler_name).trim()) return reply.code(400).send({ error: '经办人姓名必填' });
+    let beforeCents, afterCents;
+    try {
+      beforeCents = parseOptionalYuan(b.before_amount !== undefined ? b.before_amount : b.amount);
+      afterCents = parseOptionalYuan(b.after_amount);
+    } catch (e) {
+      return reply.code(400).send({ error: e.message });
+    }
     const max = app.db.prepare(`SELECT COALESCE(MAX(sort_order),-1) m FROM other_handlers WHERE project_id=?`).get(id).m;
-    const r = app.db.prepare(`INSERT INTO other_handlers(project_id,major_type,handler_name,amount_cents,remark,sort_order)
-                              VALUES(?,?,?,?,?,?)`).run(id, b.major_type || null, b.handler_name.trim(),
-                              m.parseYuan(b.amount) , b.remark || null, max + 1);
+    const r = app.db.prepare(`INSERT INTO other_handlers(project_id,major_type,handler_name,before_cents,after_cents,remark,sort_order)
+                              VALUES(?,?,?,?,?,?,?)`).run(id, b.major_type || null, b.handler_name.trim(),
+                              beforeCents, afterCents, b.remark || null, max + 1);
     return { id: Number(r.lastInsertRowid) };
   });
 
@@ -181,9 +194,17 @@ const routes = async (app) => {
     const h = app.db.prepare(`SELECT * FROM other_handlers WHERE id=?`).get(id);
     if (!h) return reply.code(404).send({ error: '经办人不存在' });
     const b = req.body || {};
-    app.db.prepare(`UPDATE other_handlers SET major_type=?,handler_name=?,amount_cents=?,remark=? WHERE id=?`)
+    let beforeCents, afterCents;
+    try {
+      beforeCents = b.before_amount !== undefined ? parseOptionalYuan(b.before_amount)
+        : (b.amount !== undefined ? parseOptionalYuan(b.amount) : h.before_cents);
+      afterCents = b.after_amount !== undefined ? parseOptionalYuan(b.after_amount) : h.after_cents;
+    } catch (e) {
+      return reply.code(400).send({ error: e.message });
+    }
+    app.db.prepare(`UPDATE other_handlers SET major_type=?,handler_name=?,before_cents=?,after_cents=?,remark=? WHERE id=?`)
       .run(b.major_type ?? h.major_type, (b.handler_name ?? h.handler_name).trim(),
-        b.amount !== undefined ? m.parseYuan(b.amount) : h.amount_cents, b.remark ?? h.remark, id);
+        beforeCents, afterCents, b.remark ?? h.remark, id);
     return { ok: true };
   });
 

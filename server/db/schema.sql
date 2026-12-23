@@ -138,6 +138,8 @@ CREATE TABLE IF NOT EXISTS other_handlers (
   major_type   TEXT,
   handler_name TEXT NOT NULL,
   amount_cents INTEGER,
+  before_cents INTEGER,
+  after_cents  INTEGER,
   remark       TEXT,
   sort_order   INTEGER NOT NULL DEFAULT 0
 );

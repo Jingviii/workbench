@@ -42,7 +42,7 @@ export const state = {
   // 各分组内部子项顺序
   navItems: {
     day: ['home', 'plan'],
-    work: ['projects', 'fees'],
+    work: ['projects', 'annual', 'fees'],
     tool: ['pomodoro', 'tools', 'notes', 'passwords', 'links'],
     life: ['super-calendar', 'fitness', 'leisure'],
     family: ['family-dashboard', 'family-home', 'family-spend', 'health'],

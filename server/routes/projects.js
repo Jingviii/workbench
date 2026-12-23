@@ -320,6 +320,122 @@ const routes = async (app) => {
   app.get('/api/projects/next-code', async () => ({ code: svc.nextCode(app.db) }));
 
   // ---------- 详情（FR-DET-01~07） ----------
+  // ---------- 年度总结：本年度内阶段全部完成的项目（含所有类型），按个人金额汇总 ----------
+  app.get('/api/projects/annual', async (req) => {
+    const q = req.query || {};
+    const db = app.db;
+    const raw = db.prepare(`
+      SELECT p.id, p.code, p.name, p.project_type, p.source_category, p.source, p.region,
+             p.client_unit, p.entrust_date,
+             (SELECT COUNT(*) FROM stages st WHERE st.project_id=p.id) AS stage_count,
+             (SELECT COUNT(*) FROM stages st WHERE st.project_id=p.id AND st.status <> '已完成') AS unfinished_stages,
+             (SELECT MAX(st.actual_date) FROM stages st WHERE st.project_id=p.id AND st.status='已完成') AS completed_on,
+             (SELECT h.before_cents FROM other_handlers h WHERE h.project_id=p.id AND h.handler_name='本人' ORDER BY h.id LIMIT 1) AS before_cents,
+             (SELECT h.after_cents FROM other_handlers h WHERE h.project_id=p.id AND h.handler_name='本人' ORDER BY h.id LIMIT 1) AS after_cents
+        FROM projects p
+       WHERE p.deleted_at IS NULL
+       ORDER BY p.id
+    `).all();
+    const completed = raw.filter((r) => r.unfinished_stages === 0 && r.completed_on);
+    const curYear = d.today().slice(0, 4);
+    const yearSet = new Set(completed.map((r) => String(r.completed_on).slice(0, 4)));
+    yearSet.add(curYear);
+    const reqYear = String(q.year || '').trim();
+    const year = /^\d{4}$/.test(reqYear) ? reqYear : curYear;
+    if (/^\d{4}$/.test(year)) yearSet.add(year);
+    const years = [...yearSet].sort((a, b) => b.localeCompare(a));
+
+    const uniq = (field) => [...new Set(completed.map((r) => String(r[field] || '').trim()).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, 'zh-CN'));
+    const options = {
+      types: uniq('project_type'),
+      sourceCats: uniq('source_category'),
+      sources: uniq('source'),
+      regions: uniq('region'),
+      clientUnits: uniq('client_unit'),
+    };
+    const keepSel = (arr, v) => (v && !arr.includes(v) ? [v, ...arr] : arr);
+
+    const fType = String(q.type || '').trim();
+    const fCat = String(q.source_cat || '').trim();
+    const fSource = String(q.source || '').trim();
+    const fRegion = String(q.region || '').trim();
+    const groupAllowed = ['project_type', 'source_category', 'source', 'region', 'client_unit'];
+    const group = groupAllowed.includes(q.group) ? q.group : 'project_type';
+
+    const inYear = completed.filter((r) => String(r.completed_on || '').slice(0, 4) === year);
+    const filtered = inYear.filter((r) =>
+      (!fType || String(r.project_type || '') === fType)
+      && (!fCat || String(r.source_category || '') === fCat)
+      && (!fSource || String(r.source || '') === fSource)
+      && (!fRegion || String(r.region || '') === fRegion));
+
+    const rateOf = (before, after) => (before != null && after != null && before > 0
+      ? Math.round(((before - after) / before) * 10000) / 100 : null);
+    const roll = (rows) => {
+      let before = 0, after = 0, filledBefore = 0, filledAfter = 0, filledAny = 0;
+      let paired = 0, pairedBefore = 0, pairedAfter = 0;
+      for (const r of rows) {
+        const b = r.before_cents != null ? Number(r.before_cents) : null;
+        const a = r.after_cents != null ? Number(r.after_cents) : null;
+        if (b != null) { before += b; filledBefore += 1; }
+        if (a != null) { after += a; filledAfter += 1; }
+        if (b != null || a != null) filledAny += 1;
+        if (b != null && a != null) { paired += 1; pairedBefore += b; pairedAfter += a; }
+      }
+      return {
+        projects: rows.length,
+        filled_projects: filledAny,
+        filled_before: filledBefore,
+        filled_after: filledAfter,
+        before_cents: filledBefore ? before : null,
+        after_cents: filledAfter ? after : null,
+        paired_count: paired,
+        paired_before_cents: paired ? pairedBefore : null,
+        paired_after_cents: paired ? pairedAfter : null,
+        cut_cents: paired ? pairedBefore - pairedAfter : null,
+        audit_rate: paired && pairedBefore > 0
+          ? Math.round(((pairedBefore - pairedAfter) / pairedBefore) * 10000) / 100 : null,
+      };
+    };
+
+    const items = filtered
+      .slice()
+      .sort((a, b) => String(b.completed_on).localeCompare(String(a.completed_on)) || b.id - a.id)
+      .map((r) => ({
+        id: r.id, code: r.code, name: r.name, project_type: r.project_type,
+        source_category: r.source_category, source: r.source, region: r.region,
+        client_unit: r.client_unit, entrust_date: r.entrust_date, completed_on: r.completed_on,
+        before_cents: r.before_cents, after_cents: r.after_cents,
+        audit_rate: rateOf(r.before_cents, r.after_cents),
+      }));
+
+    const bucket = new Map();
+    for (const r of filtered) {
+      const key = String(r[group] || '').trim() || '未填';
+      if (!bucket.has(key)) bucket.set(key, []);
+      bucket.get(key).push(r);
+    }
+    const groups = [...bucket.entries()].map(([key, rows]) => ({ key, ...roll(rows) }))
+      .sort((a, b) => ((b.before_cents || 0) - (a.before_cents || 0)) || (b.projects - a.projects) || a.key.localeCompare(b.key, 'zh-CN'));
+
+    return {
+      year, group,
+      query: { year, type: fType, source_cat: fCat, source: fSource, region: fRegion, group },
+      years,
+      options: {
+        types: keepSel(options.types, fType),
+        sourceCats: keepSel(options.sourceCats, fCat),
+        sources: keepSel(options.sources, fSource),
+        regions: keepSel(options.regions, fRegion),
+        clientUnits: options.clientUnits,
+      },
+      totals: roll(filtered),
+      groups,
+      items,
+    };
+  });
+
   app.get('/api/projects/:id', async (req, reply) => {
     const id = Number(req.params.id);
     const p = app.db.prepare(`SELECT * FROM projects WHERE id=?`).get(id);
@@ -391,7 +507,7 @@ const routes = async (app) => {
       }
       // 每个项目固定一条「本人收费」（金额 0，可改）——收费区的常驻行
       svc.ensureSelfFee(app.db, pid);
-      // 每个项目固定一条「本人」专业经办行（专业类别留空，金额 = 编制/送审金额）
+      // 每个项目固定一条「本人」专业经办行（专业类别留空；个人审前/审后金额为选填，默认留空）
       svc.ensureSelfHandler(app.db, pid, m.parseYuan(b.submit_amount));
       // 2h：新建即为已完结/已终止 → 默认完成全部节点（旧数据存档）
       if ((b.status === '已完结' || b.status === '已终止') && stages.length) {

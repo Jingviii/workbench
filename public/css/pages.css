@@ -2234,3 +2234,27 @@ html[data-mode="dark"] .ent-card.tone-teal { --ent-tone: #4fd1c5; --ent-bg: rgba
   .ent-card { transition: none; }
   .ent-card:hover { transform: none; }
 }
+
+/* ==========================================================
+   年度总结：沿用资产/支出卡片的色块语言
+   ========================================================== */
+.ann-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; margin-bottom: 12px; }
+.ann-toolbar-label { font-size: 13px; color: var(--text-3); margin-right: 2px; }
+.ann-reset { margin-left: auto; }
+.ann-stats { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.ann-stat { cursor: default; min-height: 164px; }
+.ann-stat:hover { transform: none; border-color: var(--border-soft); box-shadow: 0 1px 2px rgba(17, 42, 81, 0.04); }
+.ann-stat .spend-num small { font-size: 12.5px; font-weight: 600; color: var(--text-3); margin-left: 2px; }
+.ann-groups { margin-bottom: 12px; }
+.ann-gtabs { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.ann-tab {
+  display: inline-flex; align-items: center; height: 28px; padding: 0 11px;
+  border: 1px solid var(--border-soft); border-radius: 999px;
+  background: var(--card); color: var(--text-2); font-size: 12.5px; font-weight: 550;
+  text-decoration: none; white-space: nowrap;
+}
+.ann-tab:hover { border-color: var(--primary-light); color: var(--primary-dark); text-decoration: none; }
+.ann-tab.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+html[data-mode="dark"] .ann-tab.on { color: #111315; }
+.ann-total-row td { font-weight: 650; background: var(--secondary); }
+.ann-note { margin: 2px 4px 20px; font-size: 12.5px; color: var(--text-3); line-height: 1.65; }

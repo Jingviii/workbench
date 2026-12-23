@@ -114,7 +114,7 @@ function ensureSelfFee(db, projectId) {
 const SELF_HANDLER_NAME = '本人';
 
 /**
- * 保证项目有一条「本人」专业经办行（专业类别留空，金额 = 编制/送审金额）
+ * 保证项目有一条「本人」专业经办行（专业类别留空，个人审前/审后金额默认留空）
  * 新建项目 / 导入 / 打开老项目详情时都调它
  * @param {number} projectId
  * @param {number|null} submitCents 编制类=编制金额 / 审核类=送审金额
@@ -124,8 +124,9 @@ function ensureSelfHandler(db, projectId, submitCents) {
   const row = db.prepare(`SELECT id FROM other_handlers WHERE project_id=? AND handler_name=?`).get(projectId, SELF_HANDLER_NAME);
   if (row) return Number(row.id);
   const max = db.prepare(`SELECT COALESCE(MAX(sort_order),-1) m FROM other_handlers WHERE project_id=?`).get(projectId).m;
-  const r = db.prepare(`INSERT INTO other_handlers(project_id,major_type,handler_name,amount_cents,remark,sort_order)
-                        VALUES(?,?,?,?,?,?)`).run(projectId, null, SELF_HANDLER_NAME, submitCents ?? null, null, max + 1);
+  // 个人审前/审后金额改为专业经办里可空填写，不再自动把项目送审金额当作个人金额
+  const r = db.prepare(`INSERT INTO other_handlers(project_id,major_type,handler_name,before_cents,after_cents,remark,sort_order)
+                        VALUES(?,?,?,?,?,?,?)`).run(projectId, null, SELF_HANDLER_NAME, null, null, null, max + 1);
   return Number(r.lastInsertRowid);
 }
 

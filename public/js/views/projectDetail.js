@@ -850,26 +850,35 @@ function renderContacts(el, p, d) {
 
 function renderHandlers(el, p, d) {
   const list = d.handlers || [];
-  const totalAmount = list.reduce((s, h) => s + (h.amount_cents || 0), 0);
+  const hasBefore = list.some((h) => h.before_cents != null);
+  const hasAfter = list.some((h) => h.after_cents != null);
+  const totalBefore = list.reduce((sum, h) => sum + (h.before_cents || 0), 0);
+  const totalAfter = list.reduce((sum, h) => sum + (h.after_cents || 0), 0);
   const handlers = list.map((h) => {
     const isSelf = h.handler_name === '本人';
     const tip = isSelf ? ' <span style="color:var(--text-3);font-size:13.5px">(固定行，不可删除)</span>' : '';
     return `<tr>
       <td>${esc(h.major_type || '—')}</td><td>${esc(h.handler_name)}${tip}</td>
-      <td class="num">${h.amount_cents != null ? fmt(h.amount_cents) : '—'}</td>
+      <td class="num">${h.before_cents != null ? fmt(h.before_cents) : '—'}</td>
+      <td class="num">${h.after_cents != null ? fmt(h.after_cents) : '—'}</td>
       <td>${esc(h.remark || '—')}</td>
       <td style="text-align:right;white-space:nowrap">
         <button class="btn btn-sm" data-edithan="${h.id}">修改</button>
         ${isSelf ? '' : `<button class="btn btn-sm btn-danger" data-delhan="${h.id}">删除</button>`}
       </td>
     </tr>`;
-  }).join('') || '<tr><td colspan="5"><div class="empty">暂无专业经办</div></td></tr>';
-  const totalRow = list.length ? `<tr style="font-weight:600;background:var(--border-hair, rgba(0,0,0,.03))"><td colspan="2">合计</td><td class="num">${fmt(totalAmount)}</td><td></td><td></td></tr>` : '';
+  }).join('') || '<tr><td colspan="6"><div class="empty">暂无专业经办</div></td></tr>';
+  const totalRow = list.length
+    ? `<tr style="font-weight:600;background:var(--border-hair, rgba(0,0,0,.03))"><td colspan="2">合计</td>
+        <td class="num">${hasBefore ? fmt(totalBefore) : '—'}</td>
+        <td class="num">${hasAfter ? fmt(totalAfter) : '—'}</td>
+        <td></td><td></td></tr>`
+    : '';
 
   el.innerHTML = `<div class="card">
     <div class="card-head"><h2>专业经办</h2><button class="btn btn-sm" data-addhan>+ 经办</button></div>
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>专业类别</th><th>姓名</th><th class="num">涉及金额</th><th>备注</th><th style="text-align:right">操作</th></tr></thead>
+      <thead><tr><th>专业类别</th><th>姓名</th><th class="num">个人审前金额</th><th class="num">个人审后金额</th><th>备注</th><th style="text-align:right">操作</th></tr></thead>
       <tbody>${handlers}${totalRow}</tbody></table></div>
   </div>`;
 
@@ -888,7 +897,8 @@ function renderHandlers(el, p, d) {
       title: h ? '修改专业经办' : '新增专业经办',
       body: `<div class="form-row"><label>专业类别</label><select id="hn_major" class="input">${options('major_type', h ? h.major_type : '', '—')}</select></div>
         <div class="form-row"><label>姓名 <span class="req">*</span></label><input id="hn_name" class="input" value="${esc(h ? h.handler_name : '')}"></div>
-        <div class="form-row"><label>涉及金额（元）</label><input id="hn_amount" class="input" value="${h && h.amount_cents != null ? (h.amount_cents / 100) : ''}" placeholder="该经办涉及的费用金额，可留空"></div>
+        <div class="form-row"><label>个人审前金额（元）</label><input id="hn_before" class="input" value="${h && h.before_cents != null ? (h.before_cents / 100) : ''}" placeholder="个人负责的审前部分，可留空"></div>
+        <div class="form-row"><label>个人审后金额（元）</label><input id="hn_after" class="input" value="${h && h.after_cents != null ? (h.after_cents / 100) : ''}" placeholder="个人负责的审后部分，可留空"></div>
         <div class="form-row"><label>备注</label><input id="hn_remark" class="input" value="${esc(h ? (h.remark || '') : '')}"></div>`,
       footer: [{ text: '取消', class: '' }, { text: h ? '保存' : '添加', class: 'btn-primary', onClick: async (close) => {
         const name = document.getElementById('hn_name').value.trim();
@@ -896,7 +906,8 @@ function renderHandlers(el, p, d) {
         const body = {
           major_type: document.getElementById('hn_major').value || null,
           handler_name: name,
-          amount: document.getElementById('hn_amount').value,
+          before_amount: document.getElementById('hn_before').value,
+          after_amount: document.getElementById('hn_after').value,
           remark: document.getElementById('hn_remark').value.trim(),
         };
         try {

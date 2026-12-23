@@ -405,6 +405,7 @@ export function render(viewEl) {
       <div><div class="wk-tit">${isArchived ? '完结台账' : '项目台账'}</div><div class="wk-desc" id="prjDesc">${headDesc}</div></div>
       <div class="wk-ops">
         <span id="prjCount" class="prj-count">共 ${state.projects.items.length} 个项目</span>
+        <a class="btn btn-sm" href="#/annual">${icon('archive', { size: 15 })}<span>年度总结</span></a>
         <button class="btn btn-sm" data-prj-refresh>${icon('refresh')}<span>刷新</span></button>
         ${isArchived ? '' : `<button class="btn btn-primary btn-sm" data-new>${icon('plus')}<span>新建项目</span></button>`}
       </div>
