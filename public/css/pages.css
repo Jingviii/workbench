@@ -1532,20 +1532,24 @@ html[data-theme] .detail-tabs.fam-subtabs {
 
 /* 全局图标对齐修正
    1) [data-ic] 包裹层默认 inline，svg 落基线，铃铛/侧栏收起图标会偏高 1.5px；统一 flex 居中。
-   2) Aqua 渐变按钮/图标块顶部有 1px 内高光，视觉中心比外框低 0.5px；图标与文字各补 0.5px，
-      让内容落在可见玻璃面中心，同时图标与中文墨迹中心对齐。 */
+   2) Aqua 渐变按钮/图标块原来的 inset 顶部单边高光让边框上厚下薄、视觉中心偏移；统一去掉顶部单边高光，
+      保留外阴影与渐变，边框四周等宽，图标按几何中心居中。 */
 [data-ic] { display: inline-flex; align-items: center; justify-content: center; }
 [data-ic] > svg { display: block; flex: none; }
 
-/* 按钮/图标按钮：中文墨迹中心普遍比行框高约 0.5px，统一往下补 1px 上内边距（视觉中心 +0.5px）；
-   Aqua 顶部高光又把玻璃面中心压低 0.5px，正好一起对齐。 */
-.btn,
-.page-head .btn-cluster .btn { padding-top: 1px; }
-html[data-theme="apple"] .icon-btn { padding-top: 1px; }
-.brand-text { transform: translateY(1px); }
+.brand-text { transform: translateY(0.5px); }
 .sch-view .defer-all svg { transform: translateY(0.5px); }
-html[data-theme="apple"] .brand-mark svg,
-html[data-theme="apple"] .page-ic svg,
-html[data-theme="apple"] .wk-ic svg,
-html[data-theme="apple"] .lif-page-ic svg,
-html[data-theme="apple"] .kb-head-ic svg { transform: translateY(0.5px); }
+
+html[data-theme="apple"] .btn-primary { box-shadow: 0 6px 16px rgba(26, 109, 208, 0.28); }
+html[data-theme="apple"] .btn-primary:active { box-shadow: 0 2px 6px rgba(26, 109, 208, 0.25), inset 0 2px 4px rgba(8, 50, 110, 0.25); }
+html[data-theme="apple"] .btn:not(.btn-primary):not(.btn-ghost) { box-shadow: 0 2px 6px rgba(18, 50, 95, 0.06); }
+html[data-theme="apple"] .brand-mark { box-shadow: 0 6px 14px rgba(26, 109, 208, 0.28); }
+html[data-theme="apple"] .page-ic,
+html[data-theme="apple"] .wk-ic,
+html[data-theme="apple"] .lif-page-ic,
+html[data-theme="apple"] .kb-head-ic { box-shadow: 0 8px 18px rgba(22, 96, 190, 0.28); }
+html[data-theme="apple"] .nav-item.active { box-shadow: 0 6px 16px rgba(26, 109, 208, 0.26); }
+html[data-theme="apple"] .wk-tab.on,
+html[data-theme="apple"] .kb-chip.on,
+html[data-theme="apple"] .lif-yr-tab.on,
+html[data-theme="apple"] .settings-tabs a.active { box-shadow: 0 4px 10px rgba(26, 109, 208, 0.24); }
