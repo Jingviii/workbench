@@ -55,9 +55,10 @@ export async function load(params = {}) {
     else S.data.list = await api('/api/home/equipment');
   } else if (tab === 'records') {
     S.rtab = view || 'records';
+    const at = String(params.type || 'ALL').toUpperCase();
+    S.data.type = ['PROPERTY', 'VEHICLE', 'EQUIPMENT'].includes(at) ? at : 'ALL';
     if (S.rtab === 'maintenance') {
       S.data.rows = await api('/api/home/maintenance');
-      S.data.type = String(params.type || 'ALL').toUpperCase();
     } else if (S.rtab === 'warranties') {
       S.data.rows = await api('/api/home/warranties');
     } else {
@@ -104,7 +105,11 @@ async function onChange(e) {
     location.hash = `#/family/spend?year=${encodeURIComponent(e.target.value)}`;
   } else if (e.target.id === 'mtType') {
     const v = e.target.value;
-    location.hash = '#/family/records?view=maintenance' + (v === 'ALL' ? '' : `&type=${v}`);
+    const rtab = ['maintenance', 'warranties', 'records'].includes(S.rtab) ? S.rtab : 'records';
+    const parts = [];
+    if (rtab !== 'records') parts.push('view=' + rtab);
+    if (v !== 'ALL') parts.push('type=' + encodeURIComponent(v));
+    location.hash = '#/family/records' + (parts.length ? '?' + parts.join('&') : '');
   }
 }
 

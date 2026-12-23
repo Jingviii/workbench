@@ -9,6 +9,16 @@ import {
   relDate, mileageText, money,
 } from './shared.js';
 
+function currentType() {
+  return ['PROPERTY', 'VEHICLE', 'EQUIPMENT'].includes(S.data.type) ? S.data.type : 'ALL';
+}
+
+function typedRows() {
+  const rows = S.data.rows || [];
+  const type = currentType();
+  return type === 'ALL' ? rows : rows.filter((r) => r.asset_type === type);
+}
+
 export function recordsTableHtml(rows, withAsset) {
   if (!rows.length) return '<div class="empty">暂无记录</div>';
   return `<div class="table-wrap"><table class="table">
@@ -28,11 +38,14 @@ export function recordsTableHtml(rows, withAsset) {
 }
 
 export function recordsContentHtml() {
-  const rows = S.data.rows || [];
+  const all = S.data.rows || [];
+  const rows = typedRows();
   const total = rows.reduce((s, r) => s + (r.cost_cents || 0), 0);
+  const body = rows.length ? recordsTableHtml(rows, true)
+    : `<div class="empty">${all.length ? '当前资产类型下没有服务记录' : '暂无记录'}</div>`;
   return `<div class="card">
-      <div class="card-head"><h2>全部记录（${rows.length}）</h2><span class="fam-total">合计 ${money(total)}</span></div>
-      <div class="card-body">${recordsTableHtml(rows, true)}</div>
+      <div class="card-head"><h2>服务记录（${rows.length}）</h2><span class="fam-total">合计 ${money(total)}</span></div>
+      <div class="card-body">${body}</div>
     </div>`;
 }
 
@@ -63,15 +76,18 @@ export function summaryBar(items) {
 }
 
 export function warrantiesContentHtml() {
-  const rows = S.data.rows || [];
+  const all = S.data.rows || [];
+  const rows = typedRows();
   const expired = rows.filter((w) => w.expiration_date && diffDays(today(), w.expiration_date) < 0).length;
   const soon = rows.filter((w) => {
     const n = w.expiration_date ? diffDays(today(), w.expiration_date) : null;
     return n !== null && n >= 0 && n <= 90;
   }).length;
+  const body = rows.length ? warrantyTableHtml(rows, true)
+    : `<div class="empty">${all.length ? '当前资产类型下没有保修' : '暂无保修'}</div>`;
   return `${summaryBar([['全部保修', rows.length], ['已过期', expired, 'var(--red)'], ['90 天内到期', soon, 'var(--orange)']])}
-    <div class="card"><div class="card-head"><h2>全部保修（${rows.length}）</h2></div>
-      <div class="card-body">${warrantyTableHtml(rows, true)}</div></div>`;
+    <div class="card"><div class="card-head"><h2>保修（${rows.length}）</h2></div>
+      <div class="card-body">${body}</div></div>`;
 }
 
 export function maintenanceBlockHtml(rows, assetType, assetId) {
@@ -113,36 +129,41 @@ export function maintenanceTableHtml(rows, withAsset) {
 
 export function maintenanceList() {
   const rows = S.data.rows || [];
-  const type = ['PROPERTY', 'VEHICLE', 'EQUIPMENT'].includes(S.data.type) ? S.data.type : 'ALL';
+  const type = currentType();
   return { rows, type, list: type === 'ALL' ? rows : rows.filter((r) => r.asset_type === type) };
 }
 
 export function maintenanceContentHtml() {
-  const { list } = maintenanceList();
+  const { rows, list } = maintenanceList();
   const expired = list.filter((s) => s.is_active && s.next_due_date && diffDays(today(), s.next_due_date) < 0).length;
   const soon = list.filter((s) => {
     if (!s.is_active || !s.next_due_date) return false;
     const n = diffDays(today(), s.next_due_date);
     return n >= 0 && n <= 30;
   }).length;
+  const body = list.length ? maintenanceTableHtml(list, true)
+    : `<div class="empty">${rows.length ? '当前资产类型下没有保养计划' : '暂无保养计划'}</div>`;
   return `${summaryBar([['计划总数', list.length], ['已过期', expired, 'var(--red)'], ['30 天内到期', soon, 'var(--orange)']])}
     <div class="card"><div class="card-head"><h2>保养计划（${list.length}）</h2></div>
-      <div class="card-body">${maintenanceTableHtml(list, true)}</div></div>`;
+      <div class="card-body">${body}</div></div>`;
 }
 
 // 记录与提醒：保养计划 / 保修 / 服务记录 三合一页，不再和资产类型抢顶层页签
 export function recordsPageHtml() {
   const rtab = ['maintenance', 'warranties', 'records'].includes(S.rtab) ? S.rtab : 'records';
+  const rows = S.data.rows || [];
+  const type = currentType();
+  const count = (k) => (k === 'ALL' ? rows.length : rows.filter((r) => r.asset_type === k).length);
+  const opt = (k, t) => `<option value="${k}"${type === k ? ' selected' : ''}>${t}（${count(k)}）</option>`;
+  const filter = `<select class="input fam-head-select" id="mtType">${opt('ALL', '全部资产')}${opt('PROPERTY', '房屋')}${opt('VEHICLE', '车辆')}${opt('EQUIPMENT', '设备')}</select>`;
+  const typeQS = type === 'ALL' ? '' : `&type=${type}`;
+  const typeOnlyQS = type === 'ALL' ? '' : `?type=${type}`;
   const tabs = [['maintenance', '保养计划'], ['warranties', '保修'], ['records', '服务记录']]
-    .map(([k, t]) => `<a class="fam-filter${rtab === k ? ' on' : ''}" href="#/family/records${k === 'records' ? '' : `?view=${k}`}">${t}</a>`).join('');
-  let iconName = 'file'; let desc = '保养、维修、检查统一在这里查'; let actions = ''; let body = ''; let filter = '';
+    .map(([k, t]) => `<a class="fam-filter${rtab === k ? ' on' : ''}" href="#/family/records${k === 'records' ? typeOnlyQS : `?view=${k}${typeQS}`}">${t}</a>`).join('');
+  let iconName = 'file'; let desc = '保养、维修、检查统一在这里查'; let actions = ''; let body = '';
   if (rtab === 'maintenance') {
     iconName = 'clock';
     desc = '车辆按里程，房屋和设备按天数；可按资产类型筛选';
-    const { rows, type } = maintenanceList();
-    const count = (k) => (k === 'ALL' ? rows.length : rows.filter((r) => r.asset_type === k).length);
-    const opt = (k, t) => `<option value="${k}"${type === k ? ' selected' : ''}>${t}（${count(k)}）</option>`;
-    filter = `<select class="input fam-head-select" id="mtType">${opt('ALL', '全部资产')}${opt('PROPERTY', '房屋')}${opt('VEHICLE', '车辆')}${opt('EQUIPMENT', '设备')}</select>`;
     actions = `<button class="btn btn-primary" data-act="add-maintenance">${icon('plus', { size: 16 })} 新增计划</button>`;
     body = maintenanceContentHtml();
   } else if (rtab === 'warranties') {
@@ -157,7 +178,7 @@ export function recordsPageHtml() {
     ${homeTabs()}
     <div class="fam-subbar">
       <div class="fam-filter-bar">${tabs}</div>
-      ${filter ? `<div class="fam-subbar-filter">${filter}</div>` : ''}
+      <div class="fam-subbar-filter">${filter}</div>
     </div>
     <div class="fam-subtab-body">${body}</div>`;
 }
