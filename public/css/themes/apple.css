@@ -895,3 +895,10 @@ html[data-theme="apple"] .badge.blue { background: rgba(47, 111, 237, 0.12); col
 html[data-theme="apple"] .badge.purple { background: rgba(123, 97, 217, 0.12); color: var(--purple); }
 html[data-theme="apple"][data-mode="dark"] .badge.blue { background: rgba(104, 157, 255, 0.16); color: #8fb5ff; }
 html[data-theme="apple"][data-mode="dark"] .badge.purple { background: rgba(177, 151, 252, 0.16); color: var(--purple); }
+
+/* dark: fam-row surface（浅色主题白色蒙层不能沿用，否则夜间呈灰块且文字失对比） */
+html[data-theme="apple"][data-mode="dark"] .fam-row {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.075);
+  box-shadow: none;
+}

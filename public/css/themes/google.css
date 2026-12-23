@@ -1158,3 +1158,10 @@ html[data-theme="google"] .sch-view .defer-all { color:#1a73e8; }
 html[data-theme="google"] .sch-view .defer-all:hover { color:#fff; }
 html[data-theme="google"] .sch-view .btn-new { background:#1a73e8; color:#fff; }
 html[data-theme="google"] .sch-view .btn-new:hover { background:#1765cc; }
+
+/* dark: fam-row surface（浅色主题白色蒙层不能沿用，否则夜间呈灰块且文字失对比） */
+html[data-theme="google"][data-mode="dark"] .fam-row {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.075);
+  box-shadow: none;
+}

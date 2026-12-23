@@ -2102,6 +2102,14 @@ html[data-mode="dark"] .sup-card.tone-other { --sup-bg: rgba(177, 151, 252, 0.13
   .sup-card:hover { transform: none; }
 }
 
+/* 正文/表格里的默认链接：统一走主题主色，夜间不能露出浏览器蓝/紫 */
+.view a:not([class]), .modal a:not([class]) { color: var(--primary); text-decoration: none; font-weight: 550; }
+.view a:not([class]):visited, .modal a:not([class]):visited { color: var(--primary); }
+.view a:not([class]):hover, .modal a:not([class]):hover { text-decoration: underline; }
+/* 夜间辅助文字：卡片/行里的小字不能太暗 */
+html[data-mode="dark"] .fam-row-meta,
+html[data-mode="dark"] .fam-dim { color: var(--text-2); }
+
 /* ==========================================================
    家居资产卡片统一：房屋 / 车辆 / 设备 / 服务商 / 家庭支出
    与用品卡片同一套分类色块 + 信息胶囊 + 底部信息语言
