@@ -1761,7 +1761,7 @@ html[data-theme] .top-clock .tc-solar { font-size: 13.5px; font-weight: 550; }
   .nav-order-row { transition: none; }
 }
 
-/* 04 · Snooze Picker：今日计划「稍后提醒」标尺 */
+/* 04 · Snooze Picker：今日计划「顺延」标尺 */
 .snooze-pop {
   position: fixed; z-index: 120; width: min(430px, calc(100vw - 24px));
   padding: 14px 16px 11px; border-radius: 18px;
