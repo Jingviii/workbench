@@ -1668,3 +1668,7 @@ html[data-mode="dark"] .theme-swatch.sw-paper::after {
   .pw-eye-ic.blink svg, .att-drop.is-over .att-drop-ic { animation: none; }
   .pw-pw-dots, .pw-pw-plain, .pw-eye-slash, .att-drop { transition: none; }
 }
+
+/* 顶栏提醒条：内容装得下时静态完整显示，不滚动、不裁掉开头 */
+.ticker-track.is-static { animation: none; transform: none; }
+.ticker-track.is-static .ticker-item:last-child { border-right: none; }

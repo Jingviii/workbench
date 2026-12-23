@@ -232,9 +232,25 @@ export async function refreshTicker() {
     </a>`;
   };
   const html = items.map(one).join('');
-  track.innerHTML = html + html;   // 复制一份首尾相接，滚动无缝
-  track.style.animationDuration = Math.max(24, items.length * 5) + 's';
+  // 先只放一份，量一下实际宽度：装得下就静态完整显示，不要原地滚动把开头裁掉；
+  // 装不下才复制一份首尾相接做无缝滚动。
+  track.classList.remove('is-static');
+  track.style.animation = 'none';
+  track.innerHTML = html;
   box.classList.remove('hidden');
+  const viewport = box.querySelector('.ticker-viewport');
+  const vpW = (viewport || box).clientWidth;
+  const oneW = track.scrollWidth;
+  if (!oneW || oneW <= vpW - 12) {
+    track.classList.add('is-static');
+    track.style.animationDuration = '';
+  } else {
+    track.innerHTML = html + html;
+    const dur = Math.max(18, Math.round(oneW / 26));
+    track.style.animationDuration = dur + 's';
+    track.style.animation = '';
+    void track.offsetWidth;   // 重新触发动画，从 0 开始
+  }
 }
 
 // 铃铛：点开看全部提醒（顶部滚动条只是概览，这里能看到每一条）
