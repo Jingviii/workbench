@@ -2277,12 +2277,13 @@ html[data-mode="dark"] .ann-tab.on { color: #111315; }
 .ann-details .table th:nth-child(8),
 .ann-details .table th:nth-child(9) { width: 118px; }
 .ann-details .table th:nth-child(10) { width: 78px; }
-.ann-groups .table th:nth-child(2) { width: 64px; }
+.ann-groups .table th:nth-child(1) { width: 21%; }
+.ann-groups .table th:nth-child(2) { width: 10%; }
 .ann-groups .table th:nth-child(3),
 .ann-groups .table th:nth-child(4),
-.ann-groups .table th:nth-child(5) { width: 116px; }
-.ann-groups .table th:nth-child(6) { width: 110px; }
-.ann-groups .table th:nth-child(7) { width: 66px; }
+.ann-groups .table th:nth-child(5) { width: 17%; }
+.ann-groups .table th:nth-child(6) { width: 10%; }
+.ann-groups .table th:nth-child(7) { width: 8%; }
 .ann-details .table td,
 .ann-groups .table td { overflow: hidden; text-overflow: ellipsis; }
 .ann-details .table td.ann-proj-cell { overflow: visible; white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
