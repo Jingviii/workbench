@@ -6,17 +6,14 @@ FROM node:22-slim AS builder
 
 WORKDIR /app
 
-# 编译工具（better-sqlite3 + 混淆需要）；apt 换国内源加速构建
-RUN sed -i 's|deb.debian.org/debian|mirrors.aliyun.com/debian|g' /etc/apt/sources.list.d/debian.sources \
-    && apt-get update && apt-get install -y --no-install-recommends \
-    python3 make g++ \
-    && rm -rf /var/lib/apt/lists/*
+# builder 阶段只跑 JS 混淆（javascript-obfuscator 是纯 JS），不需要编译原生模块；
+# 不装 python3/make/g++，npm ci 加 --ignore-scripts 跳过 better-sqlite3 安装脚本（生产镜像阶段会正常安装）
 
 # 依赖层只认 package-lock.json：安装前用 lock 根生成临时 package.json，
 # 这样发版只改 package.json 的 version 不会让 npm ci 层缓存失效（真实 package.json 最后再 COPY）
 COPY package-lock.json ./
 RUN node -e "const fs=require('fs'),l=require('./package-lock.json'),r=l.packages[''];fs.writeFileSync('package.json',JSON.stringify({name:r.name||l.name||'app',version:r.version||l.version||'0.0.0',private:true,engines:r.engines||{},dependencies:r.dependencies||{},devDependencies:r.devDependencies||{}},null,2)+'\n')"
-RUN npm ci --include=dev && npm cache clean --force
+RUN npm ci --include=dev --ignore-scripts && npm cache clean --force
 
 COPY server/ ./server/
 COPY scripts/ ./scripts/
