@@ -2716,6 +2716,7 @@ button.dt-sum-link:hover { background: var(--primary-soft); border-color: var(--
 .dt-due { font-size: 12.5px; font-weight: 600; color: var(--text-3); }
 .dt-due.overdue { color: var(--red); font-weight: 750; }
 .dt-due.today, .dt-due.soon { color: var(--orange); font-weight: 700; }
+.dt-due.achieved { color: var(--green); font-weight: 700; }
 .dt-unpaid { color: var(--red); font-weight: 750; }
 .dt-head .detail-tabs { margin-top: 12px; }
 

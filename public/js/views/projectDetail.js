@@ -246,11 +246,14 @@ export function render(viewEl, params) {
   // 口径：应完成时间跟着「初稿」阶段走；初稿已完成即不再提示逾期（与台账 stage_done 一致）
   const draftDone = stages.some((s) => s.name === '初稿' && s.status === '已完成');
   let dueBadge = '';
-  if (deadline && !draftDone && rem != null) {
-    if (rem < 0) dueBadge = `<span class="dt-due overdue">已逾期 ${-rem} 天</span>`;
-    else if (rem === 0) dueBadge = '<span class="dt-due today">今天到期</span>';
-    else if (rem <= 7) dueBadge = `<span class="dt-due soon">剩 ${rem} 天</span>`;
-    else dueBadge = `<span class="dt-due">剩 ${rem} 天</span>`;
+  if (deadline) {
+    if (draftDone) dueBadge = '<span class="dt-due achieved">已达成</span>';
+    else if (rem != null) {
+      if (rem < 0) dueBadge = `<span class="dt-due overdue">已逾期 ${-rem} 天</span>`;
+      else if (rem === 0) dueBadge = '<span class="dt-due today">今天到期</span>';
+      else if (rem <= 7) dueBadge = `<span class="dt-due soon">剩 ${rem} 天</span>`;
+      else dueBadge = `<span class="dt-due">剩 ${rem} 天</span>`;
+    }
   }
   const stCls = String(p.status || '').includes('完成') ? 'green'
     : (String(p.status || '').includes('终止') ? 'gray' : 'blue');
