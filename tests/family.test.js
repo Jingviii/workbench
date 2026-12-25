@@ -1262,3 +1262,43 @@ test('宠物档案：并入成员列表、与人同一套记录、删除清理',
   assert.strictEqual(app.db.prepare(`SELECT COUNT(*) c FROM health_vaccines WHERE person_id=?`).get(petId).c, 0);
   assert.strictEqual(app.db.prepare(`SELECT COUNT(*) c FROM todos WHERE source_type='vaccine' AND done=0`).get().c, 0);
 });
+
+test('房屋租赁信息：租赁字段保存、切换自有后清空、默认自有', async () => {
+  const { app, cookie } = await setup();
+  const cols = app.db.prepare(`PRAGMA table_info(properties)`).all().map((c) => c.name);
+  for (const k of ['ownership', 'rent_cents', 'deposit_cents', 'lease_start', 'lease_end', 'landlord', 'landlord_phone']) {
+    assert.ok(cols.includes(k), `properties 应有 ${k}`);
+  }
+  const pid = await mk(app, cookie, '/api/home/properties', {
+    name: '出租屋', type: 'CONDO', ownership: 'RENT', rent_cents: 350000, deposit_cents: 700000,
+    lease_start: '2026-01-01', lease_end: '2027-01-01', landlord: '王房东', landlord_phone: '13900001111',
+    purchase_date: '2020-01-01', purchase_price_cents: 999,
+  });
+  let p = (await okJson(app, cookie, 'GET', '/api/home/properties')).find((x) => x.id === pid);
+  assert.strictEqual(p.ownership, 'RENT');
+  assert.strictEqual(p.rent_cents, 350000);
+  assert.strictEqual(p.deposit_cents, 700000);
+  assert.strictEqual(p.lease_start, '2026-01-01');
+  assert.strictEqual(p.lease_end, '2027-01-01');
+  assert.strictEqual(p.landlord, '王房东');
+  assert.strictEqual(p.landlord_phone, '13900001111');
+  assert.strictEqual(p.purchase_date, null, '租赁时不保留购买日期');
+  assert.strictEqual(p.purchase_price_cents, null, '租赁时不保留购买价格');
+
+  await okJson(app, cookie, 'PUT', `/api/home/properties/${pid}`, {
+    name: '出租屋', type: 'CONDO', ownership: 'OWN', purchase_date: '2024-05-01', purchase_price_cents: 1200000,
+    rent_cents: 999, lease_start: '2026-01-01', landlord: '残留',
+  });
+  p = (await okJson(app, cookie, 'GET', '/api/home/properties')).find((x) => x.id === pid);
+  assert.strictEqual(p.ownership, 'OWN');
+  assert.strictEqual(p.purchase_price_cents, 1200000);
+  assert.strictEqual(p.purchase_date, '2024-05-01');
+  assert.strictEqual(p.rent_cents, null);
+  assert.strictEqual(p.lease_start, null);
+  assert.strictEqual(p.landlord, null);
+
+  const p2 = await mk(app, cookie, '/api/home/properties', { name: '自住房' });
+  const row = (await okJson(app, cookie, 'GET', '/api/home/properties')).find((x) => x.id === p2);
+  assert.strictEqual(row.ownership, 'OWN', '不填居住方式默认自有');
+  await app.close();
+});

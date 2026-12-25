@@ -696,7 +696,14 @@ CREATE TABLE IF NOT EXISTS properties (
   image_filename      TEXT,
   archived            INTEGER NOT NULL DEFAULT 0,
   created_at          TEXT NOT NULL,
-  updated_at          TEXT NOT NULL
+  updated_at          TEXT NOT NULL,
+  ownership           TEXT NOT NULL DEFAULT 'OWN', -- OWN 自有 / RENT 租赁
+  rent_cents          INTEGER,                     -- 月租（分）
+  deposit_cents       INTEGER,                     -- 押金（分）
+  lease_start         TEXT,
+  lease_end           TEXT,
+  landlord            TEXT,
+  landlord_phone      TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_properties_archived ON properties(archived);
 

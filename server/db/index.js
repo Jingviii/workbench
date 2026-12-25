@@ -12,7 +12,7 @@ let checkpointTimer = null;
 
 // 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
 // 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
-const LATEST_VERSION = 46;
+const LATEST_VERSION = 47;
 // openMemory() 构造"结构完整但版本落后"的库，供测试从该版本一路补迁到最新（D4）。
 // 需始终 < LATEST_VERSION，否则迁移成为空跑而掩盖缺陷。
 const MIGRATE_SEED_VERSION = 7;
@@ -1565,6 +1565,16 @@ const MIGRATIONS = {
     const map = { APPLIANCE: '家电', HVAC: '暖通', WATER: '水暖', ELECTRONICS: '电子', TOOL: '工具', OUTDOOR: '户外', SECURITY: '安防', OTHER: '其他' };
     const upd = db.prepare(`UPDATE equipment SET category=? WHERE category=?`);
     for (const [code, label] of Object.entries(map)) upd.run(label, code);
+  }],
+  // 47：房屋支持租赁（居住方式 / 月租 / 押金 / 租期 / 房东）
+  [47]: [(db) => {
+    addColumnIfMissing(db, 'properties', 'ownership', "ownership TEXT NOT NULL DEFAULT 'OWN'");
+    addColumnIfMissing(db, 'properties', 'rent_cents', 'rent_cents INTEGER');
+    addColumnIfMissing(db, 'properties', 'deposit_cents', 'deposit_cents INTEGER');
+    addColumnIfMissing(db, 'properties', 'lease_start', 'lease_start TEXT');
+    addColumnIfMissing(db, 'properties', 'lease_end', 'lease_end TEXT');
+    addColumnIfMissing(db, 'properties', 'landlord', 'landlord TEXT');
+    addColumnIfMissing(db, 'properties', 'landlord_phone', 'landlord_phone TEXT');
   }],
 };
 

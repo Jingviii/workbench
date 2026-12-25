@@ -229,11 +229,19 @@ const routes = async (app) => {
     const b = req.body || {};
     const name = str(b.name);
     if (!name) return bad(reply, '房屋名称不能为空');
+    const own = normOwnership(b.ownership);
+    const isRent = own === 'RENT';
     const r = db.prepare(
-      `INSERT INTO properties(name,type,address,purchase_date,purchase_price_cents,year_built,area_sqm,notes,created_at,updated_at)
-       VALUES(?,?,?,?,?,?,?,?,?,?)`
-    ).run(name, str(b.type) || 'HOUSE', str(b.address), cleanDate(b.purchase_date), int(b.purchase_price_cents),
-      int(b.year_built), real(b.area_sqm), str(b.notes, 2000), d.nowStr(), d.nowStr());
+      `INSERT INTO properties(name,type,address,purchase_date,purchase_price_cents,year_built,area_sqm,notes,
+        ownership,rent_cents,deposit_cents,lease_start,lease_end,landlord,landlord_phone,created_at,updated_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).run(name, str(b.type) || 'HOUSE', str(b.address),
+      isRent ? null : cleanDate(b.purchase_date), isRent ? null : int(b.purchase_price_cents),
+      int(b.year_built), real(b.area_sqm), str(b.notes, 2000),
+      own, isRent ? int(b.rent_cents) : null, isRent ? int(b.deposit_cents) : null,
+      isRent ? cleanDate(b.lease_start) : null, isRent ? cleanDate(b.lease_end) : null,
+      isRent ? str(b.landlord) : null, isRent ? str(b.landlord_phone) : null,
+      d.nowStr(), d.nowStr());
     return { id: Number(r.lastInsertRowid) };
   });
 
@@ -244,10 +252,18 @@ const routes = async (app) => {
     const b = req.body || {};
     const name = str(b.name);
     if (!name) return bad(reply, '房屋名称不能为空');
+    const own = normOwnership(b.ownership);
+    const isRent = own === 'RENT';
     db.prepare(
-      `UPDATE properties SET name=?,type=?,address=?,purchase_date=?,purchase_price_cents=?,year_built=?,area_sqm=?,notes=?,archived=?,updated_at=? WHERE id=?`
-    ).run(name, str(b.type) || 'HOUSE', str(b.address), cleanDate(b.purchase_date), int(b.purchase_price_cents),
-      int(b.year_built), real(b.area_sqm), str(b.notes, 2000), b.archived ? 1 : 0, d.nowStr(), id);
+      `UPDATE properties SET name=?,type=?,address=?,purchase_date=?,purchase_price_cents=?,year_built=?,area_sqm=?,notes=?,
+        ownership=?,rent_cents=?,deposit_cents=?,lease_start=?,lease_end=?,landlord=?,landlord_phone=?,archived=?,updated_at=? WHERE id=?`
+    ).run(name, str(b.type) || 'HOUSE', str(b.address),
+      isRent ? null : cleanDate(b.purchase_date), isRent ? null : int(b.purchase_price_cents),
+      int(b.year_built), real(b.area_sqm), str(b.notes, 2000),
+      own, isRent ? int(b.rent_cents) : null, isRent ? int(b.deposit_cents) : null,
+      isRent ? cleanDate(b.lease_start) : null, isRent ? cleanDate(b.lease_end) : null,
+      isRent ? str(b.landlord) : null, isRent ? str(b.landlord_phone) : null,
+      b.archived ? 1 : 0, d.nowStr(), id);
     return { ok: true };
   });
 
@@ -969,6 +985,11 @@ const routes = async (app) => {
 };
 
 // ---------- 工具函数 ----------
+
+function normOwnership(v) {
+  const s = String(v || '').trim().toUpperCase();
+  return (s === 'RENT' || s === '租赁' || s === '租') ? 'RENT' : 'OWN';
+}
 
 function normEquipCategory(v) {
   // 设备类别走字典 equipment_category（可自定义）：旧枚举码自动转中文，空值默认「家电」

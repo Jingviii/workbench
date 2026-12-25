@@ -186,35 +186,47 @@ function propertyListHtml() {
   const toneOf = (type) => ({ HOUSE: 'orange', CONDO: 'blue', TOWNHOUSE: 'green', LOT: 'teal' }[type] || 'purple');
   const cards = rows.map((p) => {
     const typeLabel = PROPERTY_TYPES[p.type] || p.type || '房屋';
-    const area = p.area_sqm ? `${esc(p.area_sqm)}<small>㎡</small>` : '—';
+    const isRent = p.ownership === 'RENT';
+    const areaText = p.area_sqm != null ? Number(p.area_sqm).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : '—';
+    const leaseRange = [p.lease_start, p.lease_end].filter(Boolean).join(' ~ ');
+    const rentText = p.rent_cents != null ? money(p.rent_cents) : '';
+    const ownText = p.purchase_price_cents != null ? money(p.purchase_price_cents) : '—';
+    const sideParts = [];
+    if (isRent) {
+      if (p.landlord) sideParts.push(esc(p.landlord));
+      if (p.landlord_phone) sideParts.push(esc(p.landlord_phone));
+      if (p.deposit_cents != null) sideParts.push(`押金 ${money(p.deposit_cents)}`);
+    }
     return `
-    <a class="ent-card tone-${toneOf(p.type)}" href="#/family/properties/${p.id}">
-      <div class="ent-top">
-        <span class="ent-ic" aria-hidden="true">${icon('home', { size: 21, stroke: 1.9 })}</span>
-        <div class="ent-head">
-          <div class="ent-titleline">
-            <div class="ent-name" title="${esc(p.name)}">${esc(p.name)}</div>
-            <span class="ent-tag">${esc(typeLabel)}</span>
-          </div>
-          <div class="ent-sub" title="${esc(p.address || '未填地址')}">${esc(p.address || '未填地址')}</div>
+    <a class="asset-card tone-${toneOf(p.type)}" href="#/family/properties/${p.id}">
+      <div class="asset-head">
+        <span class="asset-avatar" aria-hidden="true">${icon('home', { size: 26, stroke: 1.8 })}</span>
+        <div class="asset-title">
+          <div class="asset-name">${esc(p.name)}<span class="asset-badge">${esc(typeLabel)}</span>${isRent ? '<span class="asset-badge rent">租赁</span>' : ''}</div>
+          <div class="asset-sub" title="${esc(p.address || '未填地址')}">${esc(p.address || '未填地址')}</div>
         </div>
+        <span class="asset-arrow">${icon('chevR', { size: 18 })}</span>
       </div>
-      <div class="ent-strip ent-metrics">
-        <div class="ent-metric"><b>${area}</b><span>面积</span></div>
-        <div class="ent-metric"><b>${p.rooms_count || 0}<small>间</small></b><span>房间</span></div>
-        <div class="ent-metric"><b>${p.equipment_count || 0}<small>台</small></b><span>设备</span></div>
+      <div class="asset-stats">
+        <div class="asset-stat"><b>${areaText}${p.area_sqm != null ? '<small>㎡</small>' : ''}</b><span>面积</span></div>
+        <div class="asset-stat"><b>${p.rooms_count || 0}<small>间</small></b><span>房间</span></div>
+        <div class="asset-stat"><b>${p.equipment_count || 0}<small>台</small></b><span>设备</span></div>
       </div>
-      <div class="ent-foot">
-        <span class="ent-foot-ic" aria-hidden="true">${icon('money', { size: 15 })}</span>
-        <span class="ent-foot-note">${p.purchase_date ? esc(p.purchase_date) + ' 购入' : '购入价'}</span>
-        <span class="ent-price">${money(p.purchase_price_cents)}</span>
+      <div class="asset-info-line">
+        <span class="asset-info-ic" aria-hidden="true">${icon('money', { size: 16 })}</span>
+        <div class="asset-info-main">
+          <b>${isRent ? (rentText ? `月租 ${rentText}` : '月租未填') : `购入价 ${ownText}`}</b>
+          <small>${isRent ? (leaseRange ? `租期 ${leaseRange}` : '租期未填') : (p.purchase_date ? `${p.purchase_date} 购入` : '购入日期未填')}</small>
+        </div>
+        ${sideParts.length ? `<span class="asset-info-side" title="${sideParts.join(' · ')}">${sideParts.join(' · ')}</span>` : ''}
       </div>
+      <div class="asset-foot">查看房屋档案 ${icon('chevR', { size: 14 })}</div>
     </a>`;
   }).join('') || empty('还没有房屋，点右上角新增');
   return `${pageHead('home', '房屋', '房屋信息、房间、墙漆、设备归属与保养记录',
     providersBtn() + '<button class="btn btn-primary" data-act="add-property">' + icon('plus', { size: 16 }) + ' 新增房屋</button>')}
     ${homeTabs()}
-    <div class="fam-grid ent-grid">${cards}</div>`;
+    <div class="asset-grid">${cards}</div>`;
 }
 
 function detailHead(ic, title, desc, backHref, actions) {
@@ -285,13 +297,22 @@ function propertyDetailHtml() {
           <div class="card-body">${attachmentsHtml(d.attachments || [])}</div></div>`;
       default:
         return `${hintBox('概览：这间房屋的基本信息、房间一览、设备数量，以及票据份数。')}
-          <div class="fam-two">
+          <div class="fam-two fam-prop-overview">
           <div class="card"><div class="card-head"><h2>基本信息</h2></div><div class="card-body">
             <div class="fam-info">
               <div><span>类型</span><b>${esc(PROPERTY_TYPES[p.type] || p.type || '—')}</b></div>
+              <div><span>居住方式</span><b>${p.ownership === 'RENT' ? '租赁' : '自有'}</b></div>
               <div><span>地址</span><b>${esc(p.address || '—')}</b></div>
-              <div><span>购买日期</span><b>${esc(p.purchase_date || '—')}</b></div>
-              <div><span>购买价格</span><b>${money(p.purchase_price_cents)}</b></div>
+              ${p.ownership === 'RENT' ? `
+                <div><span>月租</span><b>${p.rent_cents != null ? money(p.rent_cents) : '—'}</b></div>
+                <div><span>押金</span><b>${p.deposit_cents != null ? money(p.deposit_cents) : '—'}</b></div>
+                <div><span>租期</span><b>${esc([p.lease_start, p.lease_end].filter(Boolean).join(' ~ ') || '—')}</b></div>
+                <div><span>房东</span><b>${esc(p.landlord || '—')}</b></div>
+                <div><span>房东电话</span><b>${esc(p.landlord_phone || '—')}</b></div>
+              ` : `
+                <div><span>购买日期</span><b>${esc(p.purchase_date || '—')}</b></div>
+                <div><span>购买价格</span><b>${money(p.purchase_price_cents)}</b></div>
+              `}
               <div><span>建成年份</span><b>${esc(p.year_built || '—')}</b></div>
               <div><span>面积</span><b>${p.area_sqm ? esc(p.area_sqm) + ' ㎡' : '—'}</b></div>
               <div><span>票据</span><b><a href="#/family/properties/${p.id}?sub=attachments">${(d.attachments || []).length} 份</a></b></div>
@@ -340,35 +361,36 @@ function roomsHtml(rooms) {
 function vehicleListHtml() {
   const rows = S.data.list || [];
   const cards = rows.map((v) => {
-    const modelText = [v.make, v.model, v.color].filter(Boolean).join(' · ');
+    const modelText = [v.make, v.model].filter(Boolean).join(' ');
+    const subParts = [modelText, v.color].filter(Boolean);
     const mile = v.current_mileage != null ? Number(v.current_mileage).toLocaleString('zh-CN') : '';
+    const purchaseDate = v.purchase_date ? String(v.purchase_date).slice(0, 10) : '';
     return `
-    <a class="ent-card tone-blue" href="#/family/vehicles/${v.id}">
-      <div class="ent-top">
-        <span class="ent-ic" aria-hidden="true">${icon('car', { size: 21, stroke: 1.9 })}</span>
-        <div class="ent-head">
-          <div class="ent-titleline">
-            <div class="ent-name" title="${esc(v.name)}">${esc(v.name)}</div>
-            ${v.year ? `<span class="ent-tag">${esc(v.year)} 年</span>` : ''}
-          </div>
-          <div class="ent-sub ent-sub-2" title="${esc(modelText || '未填品牌型号')}">${esc(modelText || '未填品牌型号')}</div>
+    <a class="asset-card tone-blue" href="#/family/vehicles/${v.id}">
+      <div class="asset-head">
+        <span class="asset-avatar" aria-hidden="true">${icon('car', { size: 26, stroke: 1.8 })}</span>
+        <div class="asset-title">
+          <div class="asset-name">${esc(v.name)}${v.year ? `<span class="asset-badge">${esc(v.year)} 年款</span>` : ''}</div>
+          <div class="asset-sub" title="${esc(subParts.join(' · ') || '未填品牌型号')}">${esc(subParts.join(' · ') || '未填品牌型号')}</div>
         </div>
+        <span class="asset-arrow">${icon('chevR', { size: 18 })}</span>
       </div>
-      <div class="ent-strip ent-veh-strip">
-        <span class="ent-plate${v.plate ? '' : ' is-empty'}">${esc(v.plate || '未填车牌')}</span>
-        <span class="ent-mile"><span>里程</span>${mile ? `<b>${mile}</b><small>公里</small>` : '<b class="is-empty">未填</b>'}</span>
+      <div class="asset-plate-row">
+        <span class="asset-plate${v.plate ? '' : ' is-empty'}">${esc(v.plate || '未填车牌')}</span>
+        ${v.vin ? `<span class="asset-vin" title="${esc(v.vin)}">VIN ${esc(v.vin)}</span>` : ''}
       </div>
-      <div class="ent-foot">
-        <span class="ent-foot-ic" aria-hidden="true">${icon('money', { size: 15 })}</span>
-        <span class="ent-foot-note">${v.purchase_date ? esc(v.purchase_date) + ' 购入' : '购入价'}</span>
-        <span class="ent-price">${money(v.purchase_price_cents)}</span>
+      <div class="asset-stats">
+        <div class="asset-stat"><b>${mile ? `${mile}<small>公里</small>` : '—'}</b><span>当前里程</span></div>
+        <div class="asset-stat"><b>${v.purchase_price_cents != null ? money(v.purchase_price_cents) : '—'}</b><span>购入价</span></div>
+        <div class="asset-stat"><b class="is-text">${purchaseDate || '—'}</b><span>购入日期</span></div>
       </div>
+      <div class="asset-foot">查看车辆档案 ${icon('chevR', { size: 14 })}</div>
     </a>`;
   }).join('') || empty('还没有车辆，点右上角新增');
   return `${pageHead('car', '车辆', '里程、保养、维修与保修记录',
     providersBtn() + '<button class="btn btn-primary" data-act="add-vehicle">' + icon('plus', { size: 16 }) + ' 新增车辆</button>')}
     ${homeTabs()}
-    <div class="fam-grid ent-grid">${cards}</div>`;
+    <div class="asset-grid">${cards}</div>`;
 }
 
 function vehicleDetailHtml() {
