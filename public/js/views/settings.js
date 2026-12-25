@@ -969,7 +969,7 @@ function bindItemMove(el) {
 const NAV_GROUP_DEFS = [
   ['work', '工作', '项目台账 · 年度总结 · 费用台账 · 工作日志'],
   ['tool', '数据资料库', '个人知识库 · 密码管理 · 书签管理'],
-  ['mini', '小工具', '天数计算器 · 金额大写 · 番茄钟 · 造价小工具'],
+  ['mini', '小工具', '天数计算器 · 金额计算器 · 番茄钟 · 造价小工具'],
   ['life', '生活', '超级日历 · 健身 · 休闲娱乐'],
   ['family', '家庭', '仪表盘 · 家居 · 支出 · 健康'],
 ];
@@ -978,7 +978,7 @@ const NAV_ITEM_DEFS = {
   day: [['home', '首页总览'], ['plan', '日程计划']],
   work: [['projects', '项目台账'], ['annual', '年度总结'], ['fees', '费用台账'], ['worklog', '工作日志']],
   tool: [['notes', '个人知识库'], ['passwords', '密码管理'], ['links', '书签管理']],
-  mini: [['mini-days', '天数计算器'], ['mini-rmb', '金额大写'], ['mini-pomodoro', '番茄钟'], ['mini-cost', '造价小工具']],
+  mini: [['mini-days', '天数计算器'], ['mini-rmb', '金额计算器'], ['mini-pomodoro', '番茄钟'], ['mini-cost', '造价小工具']],
   life: [['super-calendar', '超级日历'], ['fitness', '健身计划'], ['leisure', '休闲娱乐']],
   family: [['family-dashboard', '仪表盘'], ['family-home', '家居'], ['family-spend', '支出'], ['health', '健康']],
 };
@@ -1230,7 +1230,7 @@ function renderToolModules(el) {
 // ---------- 小工具模块开关（总开关 + 5 个小工具） ----------
 const MINI_MODULE_DEFS = [
   ['mini-days',     '天数计算器', '起止日期相隔天数与工作日统计'],
-  ['mini-rmb',      '金额大写',   '人民币金额转中文大写'],
+  ['mini-rmb',      '金额计算器', '金额大写 · 下浮率 · 单方指标 · 折扣满减'],
   ['mini-pomodoro', '番茄钟',     '专注计时与任务统计'],
   ['mini-cost',     '造价小工具', '五金手册 · 造价计算 · 电缆转重量 · 冷媒剂换算'],
 ];
