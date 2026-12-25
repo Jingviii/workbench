@@ -431,7 +431,9 @@ test('费用台账：坏账项目在此呈现且可筛选（需求1/2h）', () =
   const html = el.innerHTML;
   assert.ok(html.includes('合计应收'), '应有合计应收卡');
   assert.ok(html.includes('未收合计'), '应有未收合计卡');
-  assert.ok(html.includes('坏账台账'), '应有坏账台账切换');
+  assert.ok(html.includes('未收清'), '应有未收清页签');
+  assert.ok(html.includes('坏账'), '应有坏账页签');
+  assert.ok(html.includes('已收清'), '应有已收清页签');
   assert.ok(html.includes('某某集团'), '来源列显示');
   assert.ok(html.includes('XM-1'), '未收清含正常项目');
   assert.ok(!html.includes('坏账项目'), '主页面不直接显示坏账项目');

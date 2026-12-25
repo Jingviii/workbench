@@ -158,7 +158,8 @@ export async function load(params) {
 }
 
 // 弹窗式项目详情（2a）：台账点项目名弹开，可查可改，关闭后留在台账
-export function openDetailModal(id) {
+export function openDetailModal(id, initialTab = 'overview') {
+  const startTab = ['overview', 'stages', 'docs', 'ops'].includes(initialTab) ? initialTab : 'overview';
   // 打开前先收起已存在的弹窗，避免堆叠导致要点多次关闭
   closeAllModals();
   openModal({
@@ -171,9 +172,9 @@ export function openDetailModal(id) {
       if (modal) modal.classList.add('detail-modal');
       const wrap = bodyEl.querySelector('#detailModalWrap');
       // 登记宿主：此后改数据只重画这个 wrap，并停在当前页签（不跳回概览、不整页刷新）
-      selfHost = { el: wrap, id, tab: 'overview' };
+      selfHost = { el: wrap, id, tab: startTab };
       load({ id }).then(() => {
-        try { render(wrap, { id, tab: 'overview' }); }
+        try { render(wrap, { id, tab: startTab }); }
         catch (e) { wrap.innerHTML = `<div class="empty">渲染失败：${e.message}</div>`; }
       }).catch((e) => { wrap.innerHTML = `<div class="empty">加载失败：${e.message}</div>`; });
     },

@@ -12,6 +12,7 @@ const path = require('node:path');
 const config = require('../server/config.js');
 const dbm = require('../server/db/index.js');
 const { buildApp } = require('../server/index.js');
+const d = require('../server/lib/date.js');
 
 const PWD = 'test-pass-123';
 
@@ -246,5 +247,35 @@ test('款项未收齐：阶段全完成后可切「待存档」，但禁止「�
   r = await app.inject({ method: 'PATCH', url: `/api/projects/${id}`, headers: H(cookie), payload: { status: '已完结' } });
   assert.strictEqual(r.statusCode, 400, '款项未收齐：禁止切「已完结」');
   assert.ok(String(r.json().error).includes('收费尚未结清'), r.json().error);
+  await app.close();
+});
+
+// ---------- 费用台账：最近未收到期日与到期状态 ----------
+test('费用台账：返回最近未收到期日，已收清费用不参与到期日', async () => {
+  const { app, cookie } = await setup();
+  const id = await mkProject(app, cookie, { name: '到期日项目' });
+  const fr = app.db.prepare(`INSERT INTO fees(project_id,fee_name,calc_mode,fee_cents,due_date) VALUES(?,?,?,?,?)`)
+    .run(id, '咨询费', 'fixed', 100000, d.addDays(d.today(), -10));
+  // 另一笔较晚到期
+  app.db.prepare(`INSERT INTO fees(project_id,fee_name,calc_mode,fee_cents,due_date) VALUES(?,?,?,?,?)`)
+    .run(id, '咨询费', 'fixed', 50000, d.addDays(d.today(), 5));
+  // 最早到期那笔已收清，则不应再作为“最近到期”
+  app.db.prepare(`INSERT INTO payments(fee_id,pay_date,amount_cents) VALUES(?,?,?)`)
+    .run(fr.lastInsertRowid, d.today(), 100000);
+  let led = await app.inject({ method: 'GET', url: '/api/fees/ledger', headers: H(cookie) });
+  let row = led.json().items.find((x) => x.id === id);
+  assert.ok(row, 'ledger 含项目');
+  assert.strictEqual(row.next_due_date, d.addDays(d.today(), 5), '取未收清费用中最早的到期日');
+  assert.strictEqual(row.due_days, 5, '距今天数');
+  assert.strictEqual(row.is_overdue, false);
+  assert.strictEqual(row.due_soon, true);
+
+  // 收清另一笔后项目已收清，不再有最近到期
+  const fr2 = app.db.prepare(`SELECT id FROM fees WHERE project_id=? ORDER BY id DESC LIMIT 1`).get(id);
+  app.db.prepare(`INSERT INTO payments(fee_id,pay_date,amount_cents) VALUES(?,?,?)`).run(fr2.id, d.today(), 50000);
+  led = await app.inject({ method: 'GET', url: '/api/fees/ledger', headers: H(cookie) });
+  row = led.json().items.find((x) => x.id === id);
+  assert.strictEqual(row.next_due_date, null);
+  assert.strictEqual(row.due_days, null);
   await app.close();
 });

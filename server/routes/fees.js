@@ -176,21 +176,30 @@ const routes = async (app) => {
     const projects = app.db.prepare(`
       SELECT id, code, name, project_type, source_category, source, is_bad_debt, status, entrust_date, created_at
       FROM projects WHERE deleted_at IS NULL`).all();
-    const fees = app.db.prepare(`SELECT id, project_id, fee_name, fee_cents FROM fees`).all();
+    const fees = app.db.prepare(`SELECT id, project_id, fee_name, fee_cents, due_date FROM fees`).all();
     const payments = app.db.prepare(`SELECT pm.fee_id, pm.amount_cents, pm.pay_date FROM payments pm JOIN fees f ON f.id=pm.fee_id`).all();
 
     const feeById = new Map();                        // fee_id -> fee
     for (const f of fees) feeById.set(f.id, f);
+    const paidByFee = new Map();                      // fee_id -> 已收合计
+    for (const pm of payments) paidByFee.set(pm.fee_id, (paidByFee.get(pm.fee_id) || 0) + pm.amount_cents);
 
     // 项目聚合（按当前费用名称筛选）
     const byProj = new Map();
-    for (const p of projects) byProj.set(p.id, { ...p, receivable: 0, received: 0, fee_count: 0, last_pay_date: null });
+    for (const p of projects) {
+      byProj.set(p.id, { ...p, receivable: 0, received: 0, fee_count: 0, last_pay_date: null, next_due_date: null });
+    }
     for (const f of fees) {
       if (feeName && f.fee_name !== feeName) continue;
       const pr = byProj.get(f.project_id);
       if (!pr) continue;
       pr.receivable += f.fee_cents;
       pr.fee_count += 1;
+      // 未收清的这笔费用若填了约定收款日期，则取最早到期日作为该项目的催收日期
+      const unpaidFee = f.fee_cents - (paidByFee.get(f.id) || 0);
+      if (unpaidFee > 0 && f.due_date && d.isValidDate(f.due_date)) {
+        if (!pr.next_due_date || f.due_date < pr.next_due_date) pr.next_due_date = f.due_date;
+      }
     }
     for (const pm of payments) {
       const fid = pm.fee_id;
@@ -207,7 +216,18 @@ const routes = async (app) => {
     let items = [...byProj.values()].filter((r) => r.fee_count > 0 && (r.receivable > 0 || r.received > 0));
     if (srcCats.length) items = items.filter((r) => srcCats.includes(r.source_category));
     if (srcNames.length) items = items.filter((r) => srcNames.includes(r.source));
-    items = items.map((r) => ({ ...r, unpaid: r.receivable - r.received, is_bad_debt: r.is_bad_debt === 1 }));
+    const today = d.today();
+    items = items.map((r) => {
+      const dueDays = r.next_due_date ? d.diffDays(today, r.next_due_date) : null;
+      return {
+        ...r,
+        unpaid: r.receivable - r.received,
+        is_bad_debt: r.is_bad_debt === 1,
+        due_days: dueDays,
+        is_overdue: dueDays != null && dueDays < 0,
+        due_soon: dueDays != null && dueDays >= 0 && dueDays <= 7,
+      };
+    });
 
     // 来源/费用名称 选项（源数据全局，不受筛选影响）
     const feeNames = [...new Set(fees.map((f) => f.fee_name).filter(Boolean))].sort();
@@ -232,7 +252,7 @@ const routes = async (app) => {
         count: normal.length, receivable: sum('receivable', normal), unpaid: sum('unpaid', normal),
       },
       bad: {
-        count: bad.length, receivable: sum('receivable', bad), unpaid: sum('unpaid', bad),
+        count: bad.length, receivable: sum('receivable', bad), received: sum('received', bad), unpaid: sum('unpaid', bad),
       },
     };
   });
