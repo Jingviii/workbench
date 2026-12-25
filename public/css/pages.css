@@ -3264,3 +3264,9 @@ html[data-mode="dark"] .asset-card.tone-teal { --ac: #4fd1c5; --ac-soft: rgba(79
 .zj-sync-btn.on { background: var(--primary); border-color: var(--primary); color: #fff; }
 .zj-sync-btn.on:hover { background: var(--primary-dark); color: #fff; }
 .zj-q.is-sync { background: var(--bg-2); color: var(--text-2); cursor: default; opacity: .9; }
+
+/* 造价计算·管道支架/刷漆同规格行对齐：支架类型条移到表格上方，两侧表头等高 */
+.zj-pipe-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.zj-pipe-bar-label { font-size: 13px; color: var(--text-3); font-weight: 600; white-space: nowrap; }
+.zj-pipe-bar .seg-row { flex-wrap: wrap; }
+.zj-t-row { min-height: 28px; }

@@ -181,11 +181,16 @@ function zaojiaCard() {
         </div>
         <div class="card-body zj-body">
           ${z.tab === 0 ? `
+          <div class="zj-pipe-bar">
+            <span class="zj-pipe-bar-label">支架类型</span>
+            <div class="seg-row">
+              ${ZXJ.pipeLabels.map((t, i) => `<button class="seg ${z.pk === i ? 'on' : ''}" data-zj-pk="${i}">${t}</button>`).join('')}
+            </div>
+          </div>
           <div class="zj-grid">
             <div class="zj-item">
-              <div class="zj-t">管道支架 · 全规格重量</div>
-              <div class="seg-row">
-                ${ZXJ.pipeLabels.map((t, i) => `<button class="seg ${z.pk === i ? 'on' : ''}" data-zj-pk="${i}">${t}</button>`).join('')}
+              <div class="zj-t-row">
+                <div class="zj-t">管道支架 · 全规格重量</div>
               </div>
               <div class="zj-note">系数 = 每米支架重量(kg/m)，输入各规格长度自动合计</div>
               <table class="zj-tbl"><thead><tr><th>公称直径</th><th>系数(kg/m)</th><th>长度(m)</th><th>重量(kg)</th></tr></thead><tbody>
@@ -198,7 +203,7 @@ function zaojiaCard() {
                 <div class="zj-t">管道刷漆 · 全规格面积</div>
                 <button type="button" class="zj-sync-btn ${z.paintSync ? 'on' : ''}" data-zj-paint-sync title="开启后，管道刷漆长度自动同步管道支架处填写的工程量">${z.paintSync ? '同步管道支架：开' : '同步管道支架：关'}</button>
               </div>
-              <div class="zj-note">${z.paintSync ? '已同步管道支架长度（标灰的框只读，关闭同步后可单独填写）' : '表面积 = 每米刷漆面积(m²/m)，输入各规格长度自动合计；可点右侧按钮同步管道支架工程量'}</div>
+              <div class="zj-note">${z.paintSync ? '已同步管道支架长度（关闭开关后可单独填写）' : '输入各规格长度自动合计；右上角按钮可同步管道支架工程量'}</div>
               <table class="zj-tbl"><thead><tr><th>管径</th><th>表面积(m²/m)</th><th>长度(m)</th><th>刷漆面积(m²)</th></tr></thead><tbody>
                 ${paintKeys.map(sk => row('x' + sk, 'DN' + sk, ZXJ.paint[sk], null, !!z.paintSync && Object.prototype.hasOwnProperty.call(ZXJ.pipeRows, sk))).join('')}
               </tbody></table>
