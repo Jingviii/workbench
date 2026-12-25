@@ -118,6 +118,14 @@ test('模块开关：工作/工具/生活均有总开关与子开关，默认全
   assert.strictEqual(tp.links, false);
   assert.strictEqual(tp.notes, true, '总开关不影响子开关取值');
 
+  const mm = (await okJson(app, cookie, 'GET', '/api/settings/mini-modules')).modules;
+  assert.deepStrictEqual(mm, { enabled: true, 'mini-days': true, 'mini-rmb': true, 'mini-convert': true, 'mini-mortgage': true, 'mini-calc': true });
+  const mp = (await okJson(app, cookie, 'PUT', '/api/settings/mini-modules', { enabled: false, 'mini-calc': false, bogus: true })).modules;
+  assert.strictEqual(mp.enabled, false);
+  assert.strictEqual(mp['mini-calc'], false);
+  assert.strictEqual(mp['mini-days'], true, '总开关不影响子工具取值');
+  assert.strictEqual(mp.bogus, undefined, '非法键忽略');
+
   const l = (await okJson(app, cookie, 'GET', '/api/settings/life-modules')).modules;
   assert.deepStrictEqual(l, { enabled: true, 'super-calendar': true, fitness: true, leisure: true });
   const lp = (await okJson(app, cookie, 'PUT', '/api/settings/life-modules', { enabled: false, leisure: false })).modules;

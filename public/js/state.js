@@ -38,12 +38,13 @@ export const state = {
   leisureOverview: null,
 
   // 导航分组顺序（工作 / 工具 / 生活 / 家庭，可在设置里调整）
-  navOrder: ['work', 'tool', 'life', 'family'],
+  navOrder: ['work', 'tool', 'mini', 'life', 'family'],
   // 各分组内部子项顺序
   navItems: {
     day: ['home', 'plan'],
     work: ['projects', 'annual', 'fees', 'worklog'],
     tool: ['notes', 'passwords', 'links'],
+    mini: ['mini-days', 'mini-rmb', 'mini-convert', 'mini-mortgage', 'mini-calc'],
     life: ['super-calendar', 'fitness', 'leisure'],
     family: ['family-dashboard', 'family-home', 'family-spend', 'health'],
   },
@@ -71,7 +72,8 @@ export const state = {
   storage: null,
   imports: [],
   workModules: null,    // 工作模块总开关 + 各子模块（null=未加载）
-  toolModules: null,    // 工具分类各模块开关（null=未加载）
+  toolModules: null,    // 数据资料库（原工具）各模块开关（null=未加载）
+  miniModules: null,    // 小工具各模块开关（null=未加载）
   homeModules: null,    // 家庭模块总开关 + 家居/健康子开关（null=未加载）
   notify: { ticker: true },   // 顶部滚动提醒开关
   notices: [],                // 当前临期提醒条目

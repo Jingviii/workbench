@@ -389,6 +389,22 @@ const routes = async (app) => {
     return { modules: toolModulesOf() };
   });
 
+  // ---------- 小工具模块开关（总开关 + 5 个工具，导航栏显隐） ----------
+  const MINI_DEFAULT = { enabled: true, 'mini-days': true, 'mini-rmb': true, 'mini-convert': true, 'mini-mortgage': true, 'mini-calc': true };
+  const MINI_KEYS = ['enabled', 'mini-days', 'mini-rmb', 'mini-convert', 'mini-mortgage', 'mini-calc'];
+  app.get('/api/settings/mini-modules', async () => {
+    return { modules: { ...MINI_DEFAULT, ...(config.load().miniModules || {}) } };
+  });
+
+  app.put('/api/settings/mini-modules', async (req, reply) => {
+    const body = req.body || {};
+    const cur = { ...MINI_DEFAULT, ...(config.load().miniModules || {}) };
+    const patch = {};
+    MINI_KEYS.forEach((k) => { if (typeof body[k] === 'boolean') patch[k] = body[k]; });
+    config.save({ miniModules: { ...cur, ...patch } });
+    return { modules: { ...MINI_DEFAULT, ...(config.load().miniModules || {}) } };
+  });
+
   // ---------- 顶部提醒通知条 ----------
   app.get('/api/settings/notify', async () => {
     return { notify: { ticker: true, ...(config.load().notify || {}) } };
@@ -436,12 +452,12 @@ const routes = async (app) => {
     return { modules: { ...LIFE_DEFAULT, ...(config.load().lifeModules || {}) } };
   });
 
-  // ---------- 左侧导航分组排序（工作 / 工具 / 生活 / 家庭） ----------
-  const NAV_KEYS = ['work', 'tool', 'life', 'family'];
+  // ---------- 左侧导航分组排序（工作 / 数据资料库 / 小工具 / 生活 / 家庭） ----------
+  const NAV_KEYS = ['work', 'tool', 'mini', 'life', 'family'];
   const navOrderOf = () => {
     const saved = config.load().navOrder;
     const order = Array.isArray(saved) ? saved.filter((k) => NAV_KEYS.includes(k)) : [];
-    // 补上缺失的分组并按默认顺序兜底，保证永远返回完整的 4 项
+    // 补上缺失的分组并按默认顺序兜底，保证永远返回完整的 5 项
     NAV_KEYS.forEach((k) => { if (!order.includes(k)) order.push(k); });
     return order;
   };
@@ -453,7 +469,7 @@ const routes = async (app) => {
     const order = input.filter((k) => NAV_KEYS.includes(k));
     // 必须且只能包含 4 个分组，避免排序数据残缺导致导航项丢失
     if (order.length !== NAV_KEYS.length || new Set(order).size !== NAV_KEYS.length) {
-      return reply.code(400).send({ error: '排序需包含工作 / 工具 / 生活 / 家庭各一次' });
+      return reply.code(400).send({ error: '排序需包含工作 / 数据资料库 / 小工具 / 生活 / 家庭各一次' });
     }
     config.save({ navOrder: order });
     return { order };
@@ -464,6 +480,7 @@ const routes = async (app) => {
     day: ['home', 'plan'],
     work: ['projects', 'annual', 'fees', 'worklog'],
     tool: ['notes', 'passwords', 'links'],
+    mini: ['mini-days', 'mini-rmb', 'mini-convert', 'mini-mortgage', 'mini-calc'],
     life: ['super-calendar', 'fitness', 'leisure'],
     family: ['family-dashboard', 'family-home', 'family-spend', 'health'],
   };

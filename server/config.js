@@ -21,10 +21,17 @@ const DEFAULTS = {
   securityLock: true,                            // 登录失败锁定开关（连错 5 次锁 10 分钟）
   backupAuto: { visit: true, hourly: false, daily: false },   // 自动备份时机（可多选）
   backupKeep: 10,                                // 备份文件保留总份数（自动+手动合计）
-  toolModules: {                                 // 工具分类各模块开关（导航栏显隐）
+  toolModules: {                                 // 数据资料库（原工具）各模块开关（导航栏显隐）
     notes: true,
     passwords: true,
     links: true,
+  },
+  miniModules: {                                 // 小工具各模块开关（导航栏显隐）
+    'mini-days': true,
+    'mini-rmb': true,
+    'mini-convert': true,
+    'mini-mortgage': true,
+    'mini-calc': true,
   },
 };
 

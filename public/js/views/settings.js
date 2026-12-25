@@ -41,7 +41,7 @@ export function render(viewEl, params) {
   const nav = [
     ['theme',   '界面主题', '自定义配色 · 明暗偏好'],
     ['dict',    '字典',     '下拉值 · 模板 · 分类 · 单位'],
-    ['modules', '模块',     '工作 / 工具 / 生活 / 家庭开关 · 导航排序'],
+    ['modules', '模块',     '工作 / 数据资料库 / 小工具 / 生活 / 家庭开关 · 导航排序'],
     ['notify',  '提醒通知', '顶部滚动提醒 · 临期条目'],
     ['data',    '数据',     '备份 · 恢复 · 导入 · 示例数据'],
     ['rules',   '运行规则', '状态切换限制 · 固定规则说明'],
@@ -901,15 +901,17 @@ function renderRules(el) {
 function renderModules(el) {
   const htmlWork = captureHTML(renderWorkModules);
   const htmlTools = captureHTML(renderToolModules);
+  const htmlMini = captureHTML(renderMiniModules);
   const htmlLife = captureHTML(renderLifeModules);
   const htmlFamily = captureHTML(renderFamilyModules);
   const htmlNav = captureHTML(renderNavOrder);
   el.innerHTML = `
-    <div class="section-title"><h2>导航排序</h2><span class="subtitle">工作 / 工具 / 生活 / 家庭四个分组的位置</span></div>
+    <div class="section-title"><h2>导航排序</h2><span class="subtitle">工作 / 数据资料库 / 小工具 / 生活 / 家庭五个分组的位置</span></div>
     <section class="__slot" data-slot="nav">${htmlNav}</section>
     <div class="section-title" style="margin-top:24px"><h2>模块开关</h2><span class="subtitle">各模块是否出现在左侧导航，开关行右侧可调整子项顺序</span></div>
     <section class="__slot" data-slot="work">${htmlWork}</section>
     <section class="__slot" data-slot="tools">${htmlTools}</section>
+    <section class="__slot" data-slot="mini">${htmlMini}</section>
     <section class="__slot" data-slot="life">${htmlLife}</section>
     <section class="__slot" data-slot="family">${htmlFamily}</section>
   `;
@@ -920,6 +922,7 @@ function renderModules(el) {
   };
   const sw = slot('work'); if (sw) renderWorkModules(sw);
   const st = slot('tools'); if (st) renderToolModules(st);
+  const sm = slot('mini'); if (sm) renderMiniModules(sm);
   const sl = slot('life'); if (sl) renderLifeModules(sl);
   const sf = slot('family'); if (sf) renderFamilyModules(sf);
   const sn = slot('nav'); if (sn) renderNavOrder(sn);
@@ -965,7 +968,8 @@ function bindItemMove(el) {
 
 const NAV_GROUP_DEFS = [
   ['work', '工作', '项目台账 · 年度总结 · 费用台账 · 工作日志'],
-  ['tool', '工具', '个人知识库 · 密码管理 · 书签管理'],
+  ['tool', '数据资料库', '个人知识库 · 密码管理 · 书签管理'],
+  ['mini', '小工具', '天数计算器 · 金额大写 · 单位换算 · 贷款月供 · 计算器'],
   ['life', '生活', '超级日历 · 健身 · 休闲娱乐'],
   ['family', '家庭', '仪表盘 · 家居 · 支出 · 健康'],
 ];
@@ -974,6 +978,7 @@ const NAV_ITEM_DEFS = {
   day: [['home', '首页总览'], ['plan', '日程计划']],
   work: [['projects', '项目台账'], ['annual', '年度总结'], ['fees', '费用台账'], ['worklog', '工作日志']],
   tool: [['notes', '个人知识库'], ['passwords', '密码管理'], ['links', '书签管理']],
+  mini: [['mini-days', '天数计算器'], ['mini-rmb', '金额大写'], ['mini-convert', '单位换算'], ['mini-mortgage', '贷款月供'], ['mini-calc', '计算器']],
   life: [['super-calendar', '超级日历'], ['fitness', '健身计划'], ['leisure', '休闲娱乐']],
   family: [['family-dashboard', '仪表盘'], ['family-home', '家居'], ['family-spend', '支出'], ['health', '健康']],
 };
@@ -996,12 +1001,12 @@ function itemOrderOf(g) {
 
 function renderNavOrder(el) {
   const order = Array.isArray(state.navOrder) && state.navOrder.length
-    ? state.navOrder.slice() : ['work', 'tool', 'life', 'family'];
+    ? state.navOrder.slice() : ['work', 'tool', 'mini', 'life', 'family'];
   const def = (k) => NAV_GROUP_DEFS.find((x) => x[0] === k) || ['', k, ''];
   el.innerHTML = `
     <div class="card">
       <div style="color:var(--text-2);font-size:var(--fs-sm);margin-bottom:8px">
-        「日常」「系统」固定在上下两端；工作、工具、生活、家庭可用上移 / 下移调整，保存后左侧导航立即生效。
+        「日常」「系统」固定在上下两端；工作、数据资料库、小工具、生活、家庭可用上移 / 下移调整，保存后左侧导航立即生效。
       </div>
       ${order.map((k, i) => `
         <div class="nav-order-row" data-nav-order-row="${k}">
@@ -1173,15 +1178,15 @@ function renderToolModules(el) {
   const def = (k) => TOOL_MODULE_DEFS.find((x) => x[0] === k) || [k, k, ''];
   el.innerHTML = `
     <div class="card">
-      <div class="card-head"><h2>工具分类模块</h2></div>
-      <div class="card-hint">总开关关闭后整个「工具」分组从导航栏移除；子模块可单独开关，全部关闭时分组也会隐藏（仍可通过地址栏直接访问）。右侧箭头调整子项顺序。</div>
+      <div class="card-head"><h2>数据资料库模块</h2></div>
+      <div class="card-hint">总开关关闭后整个「数据资料库」分组从导航栏移除；子模块可单独开关，全部关闭时分组也会隐藏（仍可通过地址栏直接访问）。右侧箭头调整子项顺序。</div>
       <div class="mod-row">
         <label class="switch mod-switch">
           <input type="checkbox" data-tool="enabled" ${tm.enabled !== false ? 'checked' : ''}>
           <span class="slider"></span>
           <span class="mod-main">
             <span class="mod-name">启用工具模块</span>
-            <span class="mod-desc">关闭后「工具」分组整体隐藏</span>
+            <span class="mod-desc">关闭后「数据资料库」分组整体隐藏</span>
           </span>
         </label>
       </div>
@@ -1215,6 +1220,70 @@ function renderToolModules(el) {
   bindOptimisticSwitch(master, (desired) => api('/api/settings/tool-modules', { method: 'PUT', body: { enabled: desired } }), {
     onSuccess: (r) => {
       state.toolModules = r.modules || {};
+      syncDisabled();
+      window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
+    },
+    onRollback: () => syncDisabled(),
+  });
+}
+
+// ---------- 小工具模块开关（总开关 + 5 个小工具） ----------
+const MINI_MODULE_DEFS = [
+  ['mini-days',     '天数计算器', '起止日期相隔天数与工作日统计'],
+  ['mini-rmb',      '金额大写',   '人民币金额转中文大写'],
+  ['mini-convert',  '单位换算',   '长度 / 重量 / 面积 / 体积互换'],
+  ['mini-mortgage', '贷款月供',   '等额本息 / 等额本金月供与总利息'],
+  ['mini-calc',     '计算器',     '四则运算与括号'],
+];
+
+function renderMiniModules(el) {
+  const mm = { enabled: true, 'mini-days': true, 'mini-rmb': true, 'mini-convert': true, 'mini-mortgage': true, 'mini-calc': true, ...(state.miniModules || {}) };
+  const order = itemOrderOf('mini');
+  const def = (k) => MINI_MODULE_DEFS.find((x) => x[0] === k) || [k, k, ''];
+  el.innerHTML = `
+    <div class="card">
+      <div class="card-head"><h2>小工具模块</h2></div>
+      <div class="card-hint">总开关关闭后整个「小工具」分组从导航栏移除；各小工具可单独开关，全部关闭时分组也会隐藏（仍可通过地址栏直接访问）。右侧箭头调整子项顺序。</div>
+      <div class="mod-row">
+        <label class="switch mod-switch">
+          <input type="checkbox" data-mini="enabled" ${mm.enabled !== false ? 'checked' : ''}>
+          <span class="slider"></span>
+          <span class="mod-main">
+            <span class="mod-name">启用小工具模块</span>
+            <span class="mod-desc">关闭后「小工具」分组整体隐藏</span>
+          </span>
+        </label>
+      </div>
+      ${order.map((k, i) => `
+        <div class="mod-row">
+          <label class="switch mod-switch">
+            <input type="checkbox" data-mini="${k}" ${mm[k] !== false ? 'checked' : ''} ${mm.enabled !== false ? '' : 'disabled'}>
+            <span class="slider"></span>
+            <span class="mod-main">
+              <span class="mod-name">${def(k)[1]}</span>
+              <span class="mod-desc">${def(k)[2]}</span>
+            </span>
+          </label>
+          <button class="icon-btn" data-item-up="mini|${k}" title="上移" ${i === 0 ? 'disabled' : ''}>${icon('chevU', { size: 14 })}</button>
+          <button class="icon-btn" data-item-down="mini|${k}" title="下移" ${i === order.length - 1 ? 'disabled' : ''}>${icon('chevD', { size: 14 })}</button>
+        </div>`).join('')}
+    </div>`;
+  if (!isDomNode(el) || !el.querySelector) return;
+  const master = el.querySelector('[data-mini="enabled"]');
+  const subs = [...el.querySelectorAll('[data-mini]')].filter((i) => i.dataset.mini !== 'enabled');
+  const syncDisabled = () => subs.forEach((i) => { i.disabled = !master.checked; });
+  syncDisabled();
+  subs.forEach((inp) => {
+    bindOptimisticSwitch(inp, (desired) => api('/api/settings/mini-modules', { method: 'PUT', body: { [inp.dataset.mini]: desired } }), {
+      onSuccess: (r) => {
+        state.miniModules = r.modules || {};
+        window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
+      },
+    });
+  });
+  bindOptimisticSwitch(master, (desired) => api('/api/settings/mini-modules', { method: 'PUT', body: { enabled: desired } }), {
+    onSuccess: (r) => {
+      state.miniModules = r.modules || {};
       syncDisabled();
       window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
     },

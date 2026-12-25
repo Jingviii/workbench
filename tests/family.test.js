@@ -1154,17 +1154,17 @@ test('顶部提醒开关：默认开启，可关闭再打开', async () => {
 test('导航分组排序：默认顺序、可调整、拒绝残缺数据', async () => {
   const { app, cookie } = await setup();
   const def = await okJson(app, cookie, 'GET', '/api/settings/nav-order');
-  assert.deepStrictEqual(def.order, ['work', 'tool', 'life', 'family']);
+  assert.deepStrictEqual(def.order, ['work', 'tool', 'mini', 'life', 'family']);
 
   const put = await okJson(app, cookie, 'PUT', '/api/settings/nav-order', {
-    order: ['family', 'life', 'tool', 'work'],
+    order: ['family', 'life', 'mini', 'tool', 'work'],
   });
-  assert.deepStrictEqual(put.order, ['family', 'life', 'tool', 'work']);
+  assert.deepStrictEqual(put.order, ['family', 'life', 'mini', 'tool', 'work']);
   assert.deepStrictEqual((await okJson(app, cookie, 'GET', '/api/settings/nav-order')).order,
-    ['family', 'life', 'tool', 'work']);
+    ['family', 'life', 'mini', 'tool', 'work']);
 
   assert.strictEqual((await req(app, cookie, 'PUT', '/api/settings/nav-order', {
-    order: ['work', 'work', 'life', 'family'],
+    order: ['work', 'work', 'mini', 'life', 'family'],
   })).statusCode, 400, '重复分组应拒绝');
   assert.strictEqual((await req(app, cookie, 'PUT', '/api/settings/nav-order', { order: ['work'] })).statusCode, 400,
     '缺分组应拒绝');
@@ -1177,10 +1177,12 @@ test('导航子项排序：默认完整、可调整、拒绝残缺', async () =>
   assert.deepStrictEqual(def.work, ['projects', 'annual', 'fees', 'worklog']);
   assert.deepStrictEqual(def.family, ['family-dashboard', 'family-home', 'family-spend', 'health']);
   assert.strictEqual(def.tool.length, 3);
+  assert.deepStrictEqual(def.mini, ['mini-days', 'mini-rmb', 'mini-convert', 'mini-mortgage', 'mini-calc']);
 
   const items = {
     ...def,
     tool: ['links', 'notes', 'passwords'],
+    mini: ['mini-calc', 'mini-days', 'mini-rmb', 'mini-convert', 'mini-mortgage'],
     family: ['family-dashboard', 'family-spend', 'family-home', 'health'],
   };
   const put = await okJson(app, cookie, 'PUT', '/api/settings/nav-items', { items });
@@ -1189,6 +1191,10 @@ test('导航子项排序：默认完整、可调整、拒绝残缺', async () =>
     '支出子项要能调整顺序');
   assert.deepStrictEqual((await okJson(app, cookie, 'GET', '/api/settings/nav-items')).items.tool,
     ['links', 'notes', 'passwords']);
+  assert.deepStrictEqual(put.items.mini, ['mini-calc', 'mini-days', 'mini-rmb', 'mini-convert', 'mini-mortgage'],
+    '小工具子项要能调整顺序');
+  assert.deepStrictEqual((await okJson(app, cookie, 'GET', '/api/settings/nav-items')).items.mini,
+    ['mini-calc', 'mini-days', 'mini-rmb', 'mini-convert', 'mini-mortgage']);
   assert.deepStrictEqual((await okJson(app, cookie, 'GET', '/api/settings/nav-items')).items.family,
     ['family-dashboard', 'family-spend', 'family-home', 'health']);
 

@@ -33,6 +33,7 @@ import * as healthView from './views/health.js';
 import * as notesView from './views/notes.js';
 import * as passwordsView from './views/passwords.js';
 import * as linksView from './views/links.js';
+import * as miniView from './views/mini.js';
 
 const views = {
   home: homeView,
@@ -51,6 +52,11 @@ const views = {
   notes: notesView,
   passwords: passwordsView,
   links: linksView,
+  'mini-days': miniView,
+  'mini-rmb': miniView,
+  'mini-convert': miniView,
+  'mini-mortgage': miniView,
+  'mini-calc': miniView,
 };
 
 function renderShell() {
@@ -87,6 +93,17 @@ function renderShell() {
     qsa(`[data-nav="${k}"]`).forEach((a) => a.classList.toggle('hidden', !show));
   });
   qsa('[data-nav-group="tool"]').forEach((g) => g.classList.toggle('hidden', !anyToolVisible));
+
+  // 小工具模块开关：总开关 + 5 个工具；全部关闭时隐藏整个小工具分组
+  const mm = state.miniModules || {};
+  const miniOn = mm.enabled !== false;
+  let anyMiniVisible = false;
+  ['mini-days', 'mini-rmb', 'mini-convert', 'mini-mortgage', 'mini-calc'].forEach((k) => {
+    const show = miniOn && mm[k] !== false;
+    if (show) anyMiniVisible = true;
+    qsa(`[data-nav="${k}"]`).forEach((a) => a.classList.toggle('hidden', !show));
+  });
+  qsa('[data-nav-group="mini"]').forEach((g) => g.classList.toggle('hidden', !anyMiniVisible));
 
   // 家庭模块开关：总开关关闭时整组隐藏；子开关分别控制「家居」「支出」「健康」
   const hm = state.homeModules || {};
@@ -129,7 +146,7 @@ function applyNavOrder() {
   const sbTop = sbScroll ? sbScroll.scrollTop : 0;
   const anchor = nav.querySelector('[data-nav-anchor]');
   const order = Array.isArray(state.navOrder) && state.navOrder.length
-    ? state.navOrder : ['work', 'tool', 'life', 'family'];
+    ? state.navOrder : ['work', 'tool', 'mini', 'life', 'family'];
   const groups = order.map((k) => nav.querySelector(`.nav-group[data-nav-group="${k}"]`)).filter((g) => g && g !== anchor);
   const curGroups = [...nav.children].filter((el) => groups.includes(el));
   if (groups.length && (curGroups.length !== groups.length || groups.some((g, i) => curGroups[i] !== g))) {
@@ -624,6 +641,11 @@ async function loadBootstrap() {
     const tm = await api('/api/settings/tool-modules');
     state.toolModules = tm.modules || {};
   } catch { state.toolModules = { enabled: true }; }
+  // 小工具模块开关（导航栏显隐）
+  try {
+    const mm = await api('/api/settings/mini-modules');
+    state.miniModules = mm.modules || {};
+  } catch { state.miniModules = { enabled: true }; }
   // 家庭模块开关（导航栏「家庭」分组显隐）
   try {
     const hm = await api('/api/settings/home-modules');
