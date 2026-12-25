@@ -47,7 +47,7 @@ function tableCounts(db) {
     'projects', 'stages', 'doc_items', 'correspondences', 'correspondence_images',
     'contacts', 'other_handlers', 'fees', 'payments', 'attachments',
     // 日程备忘
-    'todos', 'notes',
+    'todos', 'notes', 'work_logs',
     // 字典
     'dict_items',
     // 个人工具

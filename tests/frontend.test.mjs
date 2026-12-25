@@ -100,6 +100,7 @@ test('所有视图都必须导出 load 与 render（导航切换依赖它们）'
     plan: await import(P('public/js/views/plan.js')),
     projects: await import(P('public/js/views/projects.js')),
     projectDetail: await import(P('public/js/views/projectDetail.js')),
+    worklog: await import(P('public/js/views/worklog.js')),
     settings: await import(P('public/js/views/settings.js')),
     'super-calendar': await import(P('public/js/views/superCalendar.js')),
   };
@@ -135,6 +136,12 @@ test('路由：项目详情 id / tab', () => {
   assert.deepStrictEqual(parseHash('#/projects/5').params, { id: 5, tab: 'overview' });
   assert.deepStrictEqual(parseHash('#/projects/5/fees').params, { id: 5, tab: 'fees' });
   assert.strictEqual(parseHash('#/projects/5').name, 'projectDetail');
+});
+
+test('路由：工作日志与日期参数', () => {
+  const r = parseHash('#/worklog?date=2026-12-25');
+  assert.strictEqual(r.name, 'worklog');
+  assert.strictEqual(r.params.date, '2026-12-25');
 });
 
 test('路由：一级页面与兜底', () => {
@@ -521,4 +528,20 @@ test('设置页分页确实渲染出不同内容（不是都回到默认页）',
   assert.ok(accountHTML.includes('界面主题'),              '账号页应含界面主题（合并）');
   assert.ok(accountHTML.includes('存储用量'),              '账号页应含存储用量（合并）');
   assert.ok(recycleHTML.includes('回收站'),                '回收站应含「回收站」标题');
+});
+
+test('工作日志视图：渲染统计卡、索引与编辑区', async () => {
+  const state = (await import(P('public/js/state.js'))).state;
+  const worklog = await import(P('public/js/views/worklog.js'));
+  state.worklogs = [
+    { id: 1, log_date: '2026-12-25', content: '审核项目控制价', created_at: '2026-12-25T03:00:00.000Z', updated_at: '2026-12-25T03:00:00.000Z' },
+    { id: 2, log_date: '2026-12-24', content: '整理资料', created_at: '2026-12-24T03:00:00.000Z', updated_at: '2026-12-24T03:00:00.000Z' },
+  ];
+  const el = fakeEl();
+  worklog.render(el);
+  const html = el.innerHTML;
+  assert.ok(html.includes('工作日志'), '标题');
+  assert.ok(html.includes('日志总数'), '统计卡');
+  assert.ok(html.includes('保存日志'), '保存按钮');
+  assert.ok(html.includes('审核项目控制价'), '日志列表');
 });

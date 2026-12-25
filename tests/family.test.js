@@ -1173,7 +1173,7 @@ test('导航分组排序：默认顺序、可调整、拒绝残缺数据', async
 test('导航子项排序：默认完整、可调整、拒绝残缺', async () => {
   const { app, cookie } = await setup();
   const def = (await okJson(app, cookie, 'GET', '/api/settings/nav-items')).items;
-  assert.deepStrictEqual(def.work, ['projects', 'annual', 'fees']);
+  assert.deepStrictEqual(def.work, ['projects', 'annual', 'fees', 'worklog']);
   assert.deepStrictEqual(def.family, ['family-dashboard', 'family-home', 'family-spend', 'health']);
   assert.strictEqual(def.tool.length, 5);
 
@@ -1203,7 +1203,7 @@ test('导航子项排序：默认完整、可调整、拒绝残缺', async () =>
 test('生活模块开关：默认全开、可关闭、忽略非法键', async () => {
   const { app, cookie } = await setup();
   const def = (await okJson(app, cookie, 'GET', '/api/settings/life-modules')).modules;
-  assert.deepStrictEqual(def, { 'super-calendar': true, fitness: true, leisure: true });
+  assert.deepStrictEqual(def, { enabled: true, 'super-calendar': true, fitness: true, leisure: true });
 
   const put = await okJson(app, cookie, 'PUT', '/api/settings/life-modules', {
     fitness: false, bogus: false,

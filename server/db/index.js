@@ -12,7 +12,7 @@ let checkpointTimer = null;
 
 // 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
 // 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
-const LATEST_VERSION = 42;
+const LATEST_VERSION = 43;
 // openMemory() 构造"结构完整但版本落后"的库，供测试从该版本一路补迁到最新（D4）。
 // 需始终 < LATEST_VERSION，否则迁移成为空跑而掩盖缺陷。
 const MIGRATE_SEED_VERSION = 7;
@@ -1538,6 +1538,17 @@ const MIGRATIONS = {
         .run(order, new Date().toISOString());
     }
     require('../lib/importedDates.js').fixImportedStageDates(db);
+  }],
+  // 43：工作日志（按日期记录，一天一篇；重复保存同一天为更新）
+  [43]: [(db) => {
+    db.exec(`CREATE TABLE IF NOT EXISTS work_logs (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      log_date   TEXT NOT NULL UNIQUE,
+      content    TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_work_logs_date ON work_logs(log_date DESC)`);
   }],
 };
 

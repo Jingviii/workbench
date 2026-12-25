@@ -1675,7 +1675,7 @@ html[data-mode="dark"] .filter-btn { background: var(--secondary); border-color:
   background: var(--bg); font-size: 14.5px; line-height: 1.75; color: var(--text); outline: none;
 }
 .memo-body:focus { border-color: var(--primary-light); box-shadow: 0 0 0 2px var(--primary-soft); }
-.memo-body:empty::before { content: '还没有备忘，点击这里直接记录要点…'; color: var(--text-3); cursor: text; }
+.memo-body:empty::before { content: '写备忘，或用「☐ 待办」列待办清单…'; color: var(--text-3); cursor: text; }
 .memo-body h5 { font-size: 14.5px; margin: 2px 0 6px; color: var(--primary-dark); }
 .memo-body h5:first-child { margin-top: 0; }
 .memo-body p { margin: 2px 0; }

@@ -42,14 +42,14 @@ export const state = {
   // 各分组内部子项顺序
   navItems: {
     day: ['home', 'plan'],
-    work: ['projects', 'annual', 'fees'],
+    work: ['projects', 'annual', 'fees', 'worklog'],
     tool: ['pomodoro', 'tools', 'notes', 'passwords', 'links'],
     life: ['super-calendar', 'fitness', 'leisure'],
     family: ['family-dashboard', 'family-home', 'family-spend', 'health'],
   },
 
   // 生活模块开关（超级日历 / 健身 / 休闲娱乐）
-  lifeModules: { 'super-calendar': true, fitness: true, leisure: true },
+  lifeModules: { enabled: true, 'super-calendar': true, fitness: true, leisure: true },
 
   // 家庭·家居
   assetOverview: null,
@@ -70,6 +70,7 @@ export const state = {
   backups: [],
   storage: null,
   imports: [],
+  workModules: null,    // 工作模块总开关 + 各子模块（null=未加载）
   toolModules: null,    // 工具分类各模块开关（null=未加载）
   homeModules: null,    // 家庭模块总开关 + 家居/健康子开关（null=未加载）
   notify: { ticker: true },   // 顶部滚动提醒开关

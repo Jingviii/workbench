@@ -112,6 +112,11 @@ const routes = async (app) => {
     for (const r of app.db.prepare(`SELECT * FROM notes WHERE content LIKE ? ORDER BY id DESC LIMIT 10`).all(like)) {
       push('工作', '快速备忘', r.content, '#/home');
     }
+    // 工作日志（按日期记录，可全文搜索追溯）
+    for (const r of app.db.prepare(`SELECT * FROM work_logs WHERE content LIKE ? OR log_date LIKE ? ORDER BY log_date DESC LIMIT 20`).all(like, like)) {
+      const hit = [r.log_date, r.content].find((x) => x && String(x).toLowerCase().includes(q.toLowerCase())) || r.content;
+      push('工作', `工作日志 · ${r.log_date}`, hit, `#/worklog?date=${r.log_date}`);
+    }
 
     // ---------- 生活 ----------
     for (const r of app.db.prepare(`SELECT * FROM life_events WHERE deleted_at IS NULL AND (title LIKE ? OR note LIKE ? OR category LIKE ?) LIMIT 10`).all(like, like, like)) {

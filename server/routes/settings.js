@@ -348,21 +348,38 @@ const routes = async (app) => {
     return { ok: true, cleared: n };
   });
 
-  // ---------- 工具分类模块开关（导航栏显隐） ----------
+  // ---------- 工作模块开关（总开关 + 项目台账 / 年度总结 / 费用台账 / 工作日志） ----------
+  const WORK_DEFAULT = { enabled: true, projects: true, annual: true, fees: true, worklog: true };
+  app.get('/api/settings/work-modules', async () => {
+    return { modules: { ...WORK_DEFAULT, ...(config.load().workModules || {}) } };
+  });
+
+  app.put('/api/settings/work-modules', async (req, reply) => {
+    const body = req.body || {};
+    const cur = { ...WORK_DEFAULT, ...(config.load().workModules || {}) };
+    const patch = {};
+    ['enabled', 'projects', 'annual', 'fees', 'worklog'].forEach((k) => {
+      if (typeof body[k] === 'boolean') patch[k] = body[k];
+    });
+    config.save({ workModules: { ...cur, ...patch } });
+    return { modules: { ...WORK_DEFAULT, ...(config.load().workModules || {}) } };
+  });
+
+  // ---------- 工具分类模块开关（总开关 + 5 个子模块，导航栏显隐） ----------
+  const TOOL_DEFAULT = { enabled: true, pomodoro: true, tools: true, notes: true, passwords: true, links: true };
   app.get('/api/settings/tool-modules', async () => {
-    return { modules: config.load().toolModules || {} };
+    return { modules: { ...TOOL_DEFAULT, ...(config.load().toolModules || {}) } };
   });
 
   app.put('/api/settings/tool-modules', async (req, reply) => {
     const body = req.body || {};
-    const valid = ['pomodoro', 'tools', 'notes', 'passwords', 'links'];
+    const cur = { ...TOOL_DEFAULT, ...(config.load().toolModules || {}) };
     const patch = {};
-    valid.forEach((k) => {
+    ['enabled', 'pomodoro', 'tools', 'notes', 'passwords', 'links'].forEach((k) => {
       if (typeof body[k] === 'boolean') patch[k] = body[k];
     });
-    const cur = config.load().toolModules || {};
     config.save({ toolModules: { ...cur, ...patch } });
-    return { modules: config.load().toolModules };
+    return { modules: { ...TOOL_DEFAULT, ...(config.load().toolModules || {}) } };
   });
 
   // ---------- 顶部提醒通知条 ----------
@@ -395,8 +412,8 @@ const routes = async (app) => {
     return { modules: { ...HOME_DEFAULT, ...(config.load().homeModules || {}) } };
   });
 
-  // ---------- 生活模块开关（超级日历 / 健身 / 休闲娱乐） ----------
-  const LIFE_DEFAULT = { 'super-calendar': true, fitness: true, leisure: true };
+  // ---------- 生活模块开关（总开关 + 超级日历 / 健身 / 休闲娱乐） ----------
+  const LIFE_DEFAULT = { enabled: true, 'super-calendar': true, fitness: true, leisure: true };
   app.get('/api/settings/life-modules', async () => {
     return { modules: { ...LIFE_DEFAULT, ...(config.load().lifeModules || {}) } };
   });
@@ -405,7 +422,7 @@ const routes = async (app) => {
     const body = req.body || {};
     const cur = { ...LIFE_DEFAULT, ...(config.load().lifeModules || {}) };
     const patch = {};
-    ['super-calendar', 'fitness', 'leisure'].forEach((k) => {
+    ['enabled', 'super-calendar', 'fitness', 'leisure'].forEach((k) => {
       if (typeof body[k] === 'boolean') patch[k] = body[k];
     });
     config.save({ lifeModules: { ...cur, ...patch } });
@@ -438,7 +455,7 @@ const routes = async (app) => {
   // ---------- 分组内子项排序（日常 / 工作 / 工具 / 生活 / 家庭） ----------
   const NAV_ITEM_KEYS = {
     day: ['home', 'plan'],
-    work: ['projects', 'annual', 'fees'],
+    work: ['projects', 'annual', 'fees', 'worklog'],
     tool: ['pomodoro', 'tools', 'notes', 'passwords', 'links'],
     life: ['super-calendar', 'fitness', 'leisure'],
     family: ['family-dashboard', 'family-home', 'family-spend', 'health'],

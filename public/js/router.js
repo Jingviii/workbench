@@ -59,7 +59,7 @@ export function parseHash(hash) {
   }
 
   // 一级页面
-  const name = ['home', 'plan', 'projects', 'annual', 'fees', 'settings', 'super-calendar', 'fitness', 'leisure', 'tools', 'pomodoro', 'notes', 'passwords', 'links'].includes(seg[0]) ? seg[0] : 'home';
+  const name = ['home', 'plan', 'projects', 'annual', 'fees', 'worklog', 'settings', 'super-calendar', 'fitness', 'leisure', 'tools', 'pomodoro', 'notes', 'passwords', 'links'].includes(seg[0]) ? seg[0] : 'home';
   // 设置页的二级分页（之前这里漏了 seg[1]，导致子链接点了没反应）
   if (name === 'settings' && seg[1]) params.section = seg[1];
 

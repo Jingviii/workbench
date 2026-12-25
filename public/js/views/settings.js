@@ -41,7 +41,7 @@ export function render(viewEl, params) {
   const nav = [
     ['theme',   '界面主题', '自定义配色 · 明暗偏好'],
     ['dict',    '字典',     '下拉值 · 模板 · 分类 · 单位'],
-    ['modules', '模块',     '工具 / 家庭开关 · 导航排序'],
+    ['modules', '模块',     '工作 / 工具 / 生活 / 家庭开关 · 导航排序'],
     ['notify',  '提醒通知', '顶部滚动提醒 · 临期条目'],
     ['data',    '数据',     '备份 · 恢复 · 导入 · 示例数据'],
     ['rules',   '运行规则', '状态切换限制 · 固定规则说明'],
@@ -896,8 +896,9 @@ function renderRules(el) {
   }).catch(() => { /* 拉取失败时保持默认（全部开启）展示 */ });
 }
 
-// ---------- 模块：工具 / 生活 / 家庭开关合并，外加导航排序 ----------
+// ---------- 模块：工作 / 工具 / 生活 / 家庭开关合并，外加导航排序 ----------
 function renderModules(el) {
+  const htmlWork = captureHTML(renderWorkModules);
   const htmlTools = captureHTML(renderToolModules);
   const htmlLife = captureHTML(renderLifeModules);
   const htmlFamily = captureHTML(renderFamilyModules);
@@ -906,6 +907,7 @@ function renderModules(el) {
     <div class="section-title"><h2>导航排序</h2><span class="subtitle">工作 / 工具 / 生活 / 家庭四个分组的位置</span></div>
     <section class="__slot" data-slot="nav">${htmlNav}</section>
     <div class="section-title" style="margin-top:24px"><h2>模块开关</h2><span class="subtitle">各模块是否出现在左侧导航，开关行右侧可调整子项顺序</span></div>
+    <section class="__slot" data-slot="work">${htmlWork}</section>
     <section class="__slot" data-slot="tools">${htmlTools}</section>
     <section class="__slot" data-slot="life">${htmlLife}</section>
     <section class="__slot" data-slot="family">${htmlFamily}</section>
@@ -915,6 +917,7 @@ function renderModules(el) {
     const n = el.querySelector(`section[data-slot="${name}"]`);
     return n && isDomNode(n) ? n : null;
   };
+  const sw = slot('work'); if (sw) renderWorkModules(sw);
   const st = slot('tools'); if (st) renderToolModules(st);
   const sl = slot('life'); if (sl) renderLifeModules(sl);
   const sf = slot('family'); if (sf) renderFamilyModules(sf);
@@ -960,7 +963,7 @@ function bindItemMove(el) {
 }
 
 const NAV_GROUP_DEFS = [
-  ['work', '工作', '项目台账 · 年度总结 · 费用台账'],
+  ['work', '工作', '项目台账 · 年度总结 · 费用台账 · 工作日志'],
   ['tool', '工具', '番茄钟 · 快捷工具 · 知识库 · 密码 · 书签'],
   ['life', '生活', '超级日历 · 健身 · 休闲娱乐'],
   ['family', '家庭', '仪表盘 · 家居 · 支出 · 健康'],
@@ -968,7 +971,7 @@ const NAV_GROUP_DEFS = [
 
 const NAV_ITEM_DEFS = {
   day: [['home', '首页总览'], ['plan', '日程计划']],
-  work: [['projects', '项目台账'], ['annual', '年度总结'], ['fees', '费用台账']],
+  work: [['projects', '项目台账'], ['annual', '年度总结'], ['fees', '费用台账'], ['worklog', '工作日志']],
   tool: [['pomodoro', '番茄钟'], ['tools', '快捷工具'], ['notes', '个人知识库'], ['passwords', '密码管理'], ['links', '书签管理']],
   life: [['super-calendar', '超级日历'], ['fitness', '健身计划'], ['leisure', '休闲娱乐']],
   family: [['family-dashboard', '仪表盘'], ['family-home', '家居'], ['family-spend', '支出'], ['health', '健康']],
@@ -1093,7 +1096,70 @@ function renderNavOrder(el) {
   });
 }
 
-// ---------- 工具分类模块开关 ----------
+// ---------- 工作模块开关（总开关 + 项目台账 / 年度总结 / 费用台账 / 工作日志） ----------
+const WORK_MODULE_DEFS = [
+  ['projects', '项目台账', '项目列表 · 进度 · 收支 · 资料'],
+  ['annual',   '年度总结', '按委托 / 完成时间汇总年度'],
+  ['fees',     '费用台账', '未收清 · 坏账 · 已收清'],
+  ['worklog',  '工作日志', '按日期记录工作内容，可搜索追溯'],
+];
+
+function renderWorkModules(el) {
+  const wm = { enabled: true, projects: true, annual: true, fees: true, worklog: true, ...(state.workModules || {}) };
+  const order = itemOrderOf('work');
+  const def = (k) => WORK_MODULE_DEFS.find((x) => x[0] === k) || [k, k, ''];
+  el.innerHTML = `
+    <div class="card">
+      <div class="card-head"><h2>工作模块</h2></div>
+      <div class="card-hint">总开关关闭后整个「工作」分组从导航栏移除；子模块可单独开关，全部关闭时分组也会隐藏（仍可通过地址栏直接访问）。右侧箭头调整子项顺序。</div>
+      <div class="mod-row">
+        <label class="switch mod-switch">
+          <input type="checkbox" data-work="enabled" ${wm.enabled !== false ? 'checked' : ''}>
+          <span class="slider"></span>
+          <span class="mod-main">
+            <span class="mod-name">启用工作模块</span>
+            <span class="mod-desc">关闭后「工作」分组整体隐藏</span>
+          </span>
+        </label>
+      </div>
+      ${order.map((k, i) => `
+        <div class="mod-row">
+          <label class="switch mod-switch">
+            <input type="checkbox" data-work="${k}" ${wm[k] !== false ? 'checked' : ''} ${wm.enabled !== false ? '' : 'disabled'}>
+            <span class="slider"></span>
+            <span class="mod-main">
+              <span class="mod-name">${def(k)[1]}</span>
+              <span class="mod-desc">${def(k)[2]}</span>
+            </span>
+          </label>
+          <button class="icon-btn" data-item-up="work|${k}" title="上移" ${i === 0 ? 'disabled' : ''}>${icon('chevU', { size: 14 })}</button>
+          <button class="icon-btn" data-item-down="work|${k}" title="下移" ${i === order.length - 1 ? 'disabled' : ''}>${icon('chevD', { size: 14 })}</button>
+        </div>`).join('')}
+    </div>`;
+  if (!isDomNode(el) || !el.querySelector) return;
+  const master = el.querySelector('[data-work="enabled"]');
+  const subs = [...el.querySelectorAll('[data-work]')].filter((i) => i.dataset.work !== 'enabled');
+  const syncDisabled = () => subs.forEach((i) => { i.disabled = !master.checked; });
+  syncDisabled();
+  subs.forEach((inp) => {
+    bindOptimisticSwitch(inp, (desired) => api('/api/settings/work-modules', { method: 'PUT', body: { [inp.dataset.work]: desired } }), {
+      onSuccess: (r) => {
+        state.workModules = r.modules || {};
+        window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
+      },
+    });
+  });
+  bindOptimisticSwitch(master, (desired) => api('/api/settings/work-modules', { method: 'PUT', body: { enabled: desired } }), {
+    onSuccess: (r) => {
+      state.workModules = r.modules || {};
+      syncDisabled();
+      window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
+    },
+    onRollback: () => syncDisabled(),
+  });
+}
+
+// ---------- 工具分类模块开关（总开关 + 5 个子模块） ----------
 const TOOL_MODULE_DEFS = [
   ['pomodoro',  '番茄钟',     '专注计时与统计'],
   ['tools',     '快捷工具',   '五金手册 · 造价计算 · 单位换算'],
@@ -1103,18 +1169,27 @@ const TOOL_MODULE_DEFS = [
 ];
 
 function renderToolModules(el) {
-  // 用 state.toolModules 渲染初始状态，避免先开后关的闪烁动画
-  const tm = state.toolModules || {};
+  const tm = { enabled: true, pomodoro: true, tools: true, notes: true, passwords: true, links: true, ...(state.toolModules || {}) };
   const order = itemOrderOf('tool');
   const def = (k) => TOOL_MODULE_DEFS.find((x) => x[0] === k) || [k, k, ''];
   el.innerHTML = `
     <div class="card">
       <div class="card-head"><h2>工具分类模块</h2></div>
-      <div class="card-hint">关闭后对应模块从导航栏移除（仍可通过地址栏直接访问）；全部关闭时整个「工具」分组隐藏。右侧箭头调整子项顺序。</div>
+      <div class="card-hint">总开关关闭后整个「工具」分组从导航栏移除；子模块可单独开关，全部关闭时分组也会隐藏（仍可通过地址栏直接访问）。右侧箭头调整子项顺序。</div>
+      <div class="mod-row">
+        <label class="switch mod-switch">
+          <input type="checkbox" data-tool="enabled" ${tm.enabled !== false ? 'checked' : ''}>
+          <span class="slider"></span>
+          <span class="mod-main">
+            <span class="mod-name">启用工具模块</span>
+            <span class="mod-desc">关闭后「工具」分组整体隐藏</span>
+          </span>
+        </label>
+      </div>
       ${order.map((k, i) => `
         <div class="mod-row">
           <label class="switch mod-switch">
-            <input type="checkbox" data-tool="${k}" ${tm[k] !== false ? 'checked' : ''}>
+            <input type="checkbox" data-tool="${k}" ${tm[k] !== false ? 'checked' : ''} ${tm.enabled !== false ? '' : 'disabled'}>
             <span class="slider"></span>
             <span class="mod-main">
               <span class="mod-name">${def(k)[1]}</span>
@@ -1126,29 +1201,29 @@ function renderToolModules(el) {
         </div>`).join('')}
     </div>`;
   if (!isDomNode(el) || !el.querySelector) return;
-  const inputs = el.querySelectorAll('[data-tool]');
-  // 从服务端拉取最新状态同步（仅在与本地不一致时更新，避免闪烁）
-  api('/api/settings/tool-modules').then((r) => {
-    if (!el.querySelector) return;
-    const m = r.modules || {};
-    state.toolModules = m;
-    inputs.forEach((inp) => {
-      const should = m[inp.dataset.tool] !== false;
-      if (inp.checked !== should) inp.checked = should;
+  const master = el.querySelector('[data-tool="enabled"]');
+  const subs = [...el.querySelectorAll('[data-tool]')].filter((i) => i.dataset.tool !== 'enabled');
+  const syncDisabled = () => subs.forEach((i) => { i.disabled = !master.checked; });
+  syncDisabled();
+  subs.forEach((inp) => {
+    bindOptimisticSwitch(inp, (desired) => api('/api/settings/tool-modules', { method: 'PUT', body: { [inp.dataset.tool]: desired } }), {
+      onSuccess: (r) => {
+        state.toolModules = r.modules || {};
+        window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
+      },
     });
-    inputs.forEach((inp) => {
-      bindOptimisticSwitch(inp, (desired) => api('/api/settings/tool-modules', { method: 'PUT', body: { [inp.dataset.tool]: desired } }), {
-        onSuccess: (r) => {
-          state.toolModules = r.modules || {};
-          // 只刷新导航栏，不重新渲染设置页（避免开关闪烁动画）
-          window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
-        },
-      });
-    });
-  }).catch(() => { /* 拉取失败时保持 state 中的值 */ });
+  });
+  bindOptimisticSwitch(master, (desired) => api('/api/settings/tool-modules', { method: 'PUT', body: { enabled: desired } }), {
+    onSuccess: (r) => {
+      state.toolModules = r.modules || {};
+      syncDisabled();
+      window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
+    },
+    onRollback: () => syncDisabled(),
+  });
 }
 
-// ---------- 生活模块开关（超级日历 / 健身 / 休闲娱乐） ----------
+// ---------- 生活模块开关（总开关 + 超级日历 / 健身 / 休闲娱乐） ----------
 const LIFE_MODULE_DEFS = [
   ['super-calendar', '超级日历', '日程 · 分类标记 · 一次性分类'],
   ['fitness',        '健身计划', '训练安排与打卡'],
@@ -1156,17 +1231,27 @@ const LIFE_MODULE_DEFS = [
 ];
 
 function renderLifeModules(el) {
-  const lm = { 'super-calendar': true, fitness: true, leisure: true, ...(state.lifeModules || {}) };
+  const lm = { enabled: true, 'super-calendar': true, fitness: true, leisure: true, ...(state.lifeModules || {}) };
   const order = itemOrderOf('life');
   const def = (k) => LIFE_MODULE_DEFS.find((x) => x[0] === k) || [k, k, ''];
   el.innerHTML = `
     <div class="card">
       <div class="card-head"><h2>生活模块</h2></div>
-      <div class="card-hint">关闭后对应模块从导航栏移除（仍可通过地址栏直接访问）；全部关闭时整个「生活」分组隐藏。右侧箭头调整子项顺序。</div>
+      <div class="card-hint">总开关关闭后整个「生活」分组从导航栏移除；子模块可单独开关，全部关闭时分组也会隐藏（仍可通过地址栏直接访问）。右侧箭头调整子项顺序。</div>
+      <div class="mod-row">
+        <label class="switch mod-switch">
+          <input type="checkbox" data-life="enabled" ${lm.enabled !== false ? 'checked' : ''}>
+          <span class="slider"></span>
+          <span class="mod-main">
+            <span class="mod-name">启用生活模块</span>
+            <span class="mod-desc">关闭后「生活」分组整体隐藏</span>
+          </span>
+        </label>
+      </div>
       ${order.map((k, i) => `
         <div class="mod-row">
           <label class="switch mod-switch">
-            <input type="checkbox" data-life="${k}" ${lm[k] !== false ? 'checked' : ''}>
+            <input type="checkbox" data-life="${k}" ${lm[k] !== false ? 'checked' : ''} ${lm.enabled !== false ? '' : 'disabled'}>
             <span class="slider"></span>
             <span class="mod-main">
               <span class="mod-name">${def(k)[1]}</span>
@@ -1178,13 +1263,25 @@ function renderLifeModules(el) {
         </div>`).join('')}
     </div>`;
   if (!isDomNode(el) || !el.querySelector) return;
-  el.querySelectorAll('[data-life]').forEach((inp) => {
+  const master = el.querySelector('[data-life="enabled"]');
+  const subs = [...el.querySelectorAll('[data-life]')].filter((i) => i.dataset.life !== 'enabled');
+  const syncDisabled = () => subs.forEach((i) => { i.disabled = !master.checked; });
+  syncDisabled();
+  subs.forEach((inp) => {
     bindOptimisticSwitch(inp, (desired) => api('/api/settings/life-modules', { method: 'PUT', body: { [inp.dataset.life]: desired } }), {
       onSuccess: (r) => {
         state.lifeModules = r.modules || {};
         window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
       },
     });
+  });
+  bindOptimisticSwitch(master, (desired) => api('/api/settings/life-modules', { method: 'PUT', body: { enabled: desired } }), {
+    onSuccess: (r) => {
+      state.lifeModules = r.modules || {};
+      syncDisabled();
+      window.__zj && window.__zj.refreshShell && window.__zj.refreshShell();
+    },
+    onRollback: () => syncDisabled(),
   });
 }
 

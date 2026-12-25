@@ -209,6 +209,16 @@ CREATE TABLE IF NOT EXISTS notes (
   created_at TEXT NOT NULL
 );
 
+-- 工作日志：按日期一篇（同一天再次保存为更新）
+CREATE TABLE IF NOT EXISTS work_logs (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  log_date   TEXT NOT NULL UNIQUE,
+  content    TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_work_logs_date ON work_logs(log_date DESC);
+
 CREATE TABLE IF NOT EXISTS activity_logs (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   project_id INTEGER,

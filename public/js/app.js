@@ -22,6 +22,7 @@ import * as planView from './views/plan.js';
 import * as projectsView from './views/projects.js';
 import * as annualView from './views/annual.js';
 import * as feesView from './views/fees.js';
+import * as worklogView from './views/worklog.js';
 import * as projectDetailView from './views/projectDetail.js';
 import * as settingsView from './views/settings.js';
 import * as superCalendarView from './views/superCalendar.js';
@@ -41,6 +42,7 @@ const views = {
   projects: projectsView,
   annual: annualView,
   fees: feesView,
+  worklog: worklogView,
   projectDetail: projectDetailView,
   settings: settingsView,
   'super-calendar': superCalendarView,
@@ -67,16 +69,27 @@ function renderShell() {
     a.classList.toggle('active', on);
   });
 
-  // 工具分类模块开关：根据 state.toolModules 显隐导航项
+  // 工作模块开关：总开关 + 子模块，全部关闭时整个「工作」分组隐藏
+  const wm = state.workModules || {};
+  const workOn = wm.enabled !== false;
+  let anyWorkVisible = false;
+  ['projects', 'annual', 'fees', 'worklog'].forEach((k) => {
+    const show = workOn && wm[k] !== false;
+    if (show) anyWorkVisible = true;
+    qsa(`[data-work-mod="${k}"]`).forEach((a) => a.classList.toggle('hidden', !show));
+  });
+  qsa('[data-nav-group="work"]').forEach((g) => g.classList.toggle('hidden', !anyWorkVisible));
+
+  // 工具分类模块开关：总开关 + 子模块；全部关闭时隐藏整个工具分组
   const tm = state.toolModules || {};
+  const toolOn = tm.enabled !== false;
   const toolKeys = ['pomodoro', 'tools', 'notes', 'passwords', 'links'];
   let anyToolVisible = false;
   toolKeys.forEach((k) => {
-    const show = tm[k] !== false;
+    const show = toolOn && tm[k] !== false;
     if (show) anyToolVisible = true;
     qsa(`[data-nav="${k}"]`).forEach((a) => a.classList.toggle('hidden', !show));
   });
-  // 全部关闭时隐藏整个工具分组
   qsa('[data-nav-group="tool"]').forEach((g) => g.classList.toggle('hidden', !anyToolVisible));
 
   // 家庭模块开关：总开关关闭时整组隐藏；子开关分别控制「家居」「支出」「健康」
@@ -91,11 +104,12 @@ function renderShell() {
   // 仪表板不受子开关影响，整个家庭分组只跟总开关走
   qsa('[data-home-group="family"]').forEach((g) => g.classList.toggle('hidden', !familyOn));
 
-  // 生活模块开关：控制「超级日历 / 健身 / 休闲娱乐」显隐，全部关闭时整个分组隐藏
+  // 生活模块开关：总开关 + 「超级日历 / 健身 / 休闲娱乐」，全部关闭时整个分组隐藏
   const lm = state.lifeModules || {};
+  const lifeOn = lm.enabled !== false;
   let anyLife = false;
   ['super-calendar', 'fitness', 'leisure'].forEach((k) => {
-    const show = lm[k] !== false;
+    const show = lifeOn && lm[k] !== false;
     if (show) anyLife = true;
     qsa(`[data-life-mod="${k}"]`).forEach((a) => a.classList.toggle('hidden', !show));
   });
@@ -602,11 +616,16 @@ async function loadBootstrap() {
   const h = await api('/api/health');
   state.attach = h.attach || { ok: true };
   state.today = today();
+  // 工作模块开关（导航栏显隐）
+  try {
+    const wm = await api('/api/settings/work-modules');
+    state.workModules = wm.modules || {};
+  } catch { state.workModules = { enabled: true, projects: true, annual: true, fees: true, worklog: true }; }
   // 工具分类模块开关（导航栏显隐）
   try {
     const tm = await api('/api/settings/tool-modules');
     state.toolModules = tm.modules || {};
-  } catch { state.toolModules = {}; }
+  } catch { state.toolModules = { enabled: true }; }
   // 家庭模块开关（导航栏「家庭」分组显隐）
   try {
     const hm = await api('/api/settings/home-modules');
@@ -630,8 +649,8 @@ async function loadBootstrap() {
   // 生活模块开关
   try {
     const li = await api('/api/settings/life-modules');
-    state.lifeModules = li.modules || { 'super-calendar': true, fitness: true, leisure: true };
-  } catch { /* 默认全开 */ }
+    state.lifeModules = li.modules || { enabled: true, 'super-calendar': true, fitness: true, leisure: true };
+  } catch { state.lifeModules = { enabled: true, 'super-calendar': true, fitness: true, leisure: true }; }
 }
 
 async function bootstrap() {

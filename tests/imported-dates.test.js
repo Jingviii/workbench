@@ -103,7 +103,7 @@ test('迁移 42：专业类别插入钢筋（其他之前），并执行旧导�
   db.prepare(`UPDATE meta SET value='41' WHERE key='schema_version'`).run();
   const m = dbm.migrate(db);
   assert.strictEqual(m.from, 41);
-  assert.strictEqual(m.to, 42);
+  assert.strictEqual(m.to, dbm.LATEST_VERSION);
   assert.strictEqual(dbm.schemaVersion(db), dbm.LATEST_VERSION);
   assert.deepStrictEqual(stagesOf(db, pid).map((s) => s.actual_date), ['2023-03-01', '2023-04-01']);
 

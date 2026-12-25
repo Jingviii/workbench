@@ -352,7 +352,7 @@ function renderOverview(el, p, d) {
       <div class="dt-body">${progressBar(p, d.stages)}</div>
     </div>
     <div class="card dt-col memo-col dt-memo-card">
-      <div class="card-head"><h2>备忘 <span style="font-size:12.5px;color:var(--text-3);font-weight:400">富文本 · 所见即所得</span></h2></div>
+      <div class="card-head"><h2>备忘 <span class="dt-memo-hint">随手记 · 自动保存 · 待办可勾选</span></h2></div>
       <div class="dt-body">
         <div id="notesEdit"></div>
       </div>
@@ -368,24 +368,49 @@ function renderOverview(el, p, d) {
     });
   }
 
-  // 备忘：富文本即时保存（mountWysiwyg 挂载 + 输入防抖自动保存）
+  // 备忘：富文本自动保存（输入防抖 600ms；失焦立即保存；清空也会保存）
   const notesEdit = el.querySelector('#notesEdit');
   let saveTimer = null;
-  const wys = mountWysiwyg(notesEdit, notesToHtml(p.notes));
+  let hideStatusTimer = null;
+  let saving = false;
+  let lastSaved = notesToHtml(p.notes).trim();
+  const wys = mountWysiwyg(notesEdit, lastSaved);
   if (wys && wys.editor) {
+    const showStatus = (text, holdMs = 0) => {
+      if (hideStatusTimer) { clearTimeout(hideStatusTimer); hideStatusTimer = null; }
+      wys.status.textContent = text;
+      wys.status.classList.add('show');
+      if (holdMs) hideStatusTimer = setTimeout(() => wys.status.classList.remove('show'), holdMs);
+    };
+    const saveNow = async () => {
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+      if (saving) return;
+      const html = wys.getHtml().trim();
+      if (html === lastSaved) return;
+      saving = true;
+      showStatus('正在保存…');
+      try {
+        await api(`/api/projects/${p.id}`, { method: 'PATCH', body: { notes: html } });
+        lastSaved = html;
+        showStatus('已自动保存', 1800);
+      } catch (e) {
+        showStatus('保存失败');
+        err(e.message);
+      } finally {
+        saving = false;
+        // 保存期间又有输入时，补一次保存
+        if (wys.getHtml().trim() !== lastSaved) {
+          if (saveTimer) clearTimeout(saveTimer);
+          saveTimer = setTimeout(saveNow, 500);
+        }
+      }
+    };
     wys.editor.addEventListener('input', () => {
+      showStatus('未保存…');
       if (saveTimer) clearTimeout(saveTimer);
-      saveTimer = setTimeout(async () => {
-        const html = wys.getHtml().trim();
-        try {
-          await api(`/api/projects/${p.id}`, { method: 'PATCH', body: { notes: html } });
-          if (html && html !== '<br>') {
-            wys.status.classList.add('show');
-            setTimeout(() => { wys.status.classList.remove('show'); }, 2000);
-          }
-        } catch (e) { err(e.message); }
-      }, 600);
+      saveTimer = setTimeout(saveNow, 600);
     });
+    wys.editor.addEventListener('blur', () => { if (saveTimer) saveNow(); });
   }
 }
 
