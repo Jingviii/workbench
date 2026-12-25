@@ -338,7 +338,18 @@ const routes = async (app) => {
     `).all();
     const completed = raw.filter((r) => r.unfinished_stages === 0 && r.completed_on);
     const curYear = d.today().slice(0, 4);
-    const yearSet = new Set(completed.map((r) => String(r.completed_on).slice(0, 4)));
+    // 年份口径：entrust=按委托时间（默认）；completed=按进度阶段全部完成的结束时间
+    const yearBasis = String(q.year_basis || '').trim() === 'completed' ? 'completed' : 'entrust';
+    const yearOf = (r) => yearBasis === 'entrust'
+      ? String(r.entrust_date || '').slice(0, 4)
+      : String(r.completed_on || '').slice(0, 4);
+    const yearSet = new Set();
+    for (const r of completed) {
+      const cy = String(r.completed_on || '').slice(0, 4);
+      const ey = String(r.entrust_date || '').slice(0, 4);
+      if (/^\d{4}$/.test(cy)) yearSet.add(cy);
+      if (/^\d{4}$/.test(ey)) yearSet.add(ey);
+    }
     yearSet.add(curYear);
     const reqYear = String(q.year || '').trim();
     const year = /^\d{4}$/.test(reqYear) ? reqYear : curYear;
@@ -363,7 +374,7 @@ const routes = async (app) => {
     const groupAllowed = ['project_type', 'source_category', 'source', 'region', 'client_unit'];
     const group = groupAllowed.includes(q.group) ? q.group : 'project_type';
 
-    const inYear = completed.filter((r) => String(r.completed_on || '').slice(0, 4) === year);
+    const inYear = completed.filter((r) => yearOf(r) === year);
     const filtered = inYear.filter((r) =>
       (!fType || String(r.project_type || '') === fType)
       && (!fCat || String(r.source_category || '') === fCat)
@@ -414,9 +425,10 @@ const routes = async (app) => {
       };
     };
 
+    const sortField = yearBasis === 'entrust' ? 'entrust_date' : 'completed_on';
     const items = filtered
       .slice()
-      .sort((a, b) => String(b.completed_on).localeCompare(String(a.completed_on)) || b.id - a.id)
+      .sort((a, b) => String(b[sortField] || '').localeCompare(String(a[sortField] || '')) || b.id - a.id)
       .map((r) => {
         const f = moneyFacts(r);
         return {
@@ -443,7 +455,7 @@ const routes = async (app) => {
 
     return {
       year, group,
-      query: { year, type: fType, source_cat: fCat, source: fSource, region: fRegion, group },
+      query: { year, year_basis: yearBasis, type: fType, source_cat: fCat, source: fSource, region: fRegion, group },
       years,
       options: {
         types: keepSel(options.types, fType),

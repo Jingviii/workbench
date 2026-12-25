@@ -12,7 +12,7 @@ const GROUP_LABEL = {
   region: '区域',
   client_unit: '委托单位',
 };
-const QKEYS = ['year', 'type', 'source_cat', 'source', 'region', 'group'];
+const QKEYS = ['year', 'year_basis', 'type', 'source_cat', 'source', 'region', 'group'];
 
 let data = null;
 
@@ -66,14 +66,23 @@ export function render(viewEl) {
     <option value="">${esc(ph)}</option>
     ${(values || []).map((v) => `<option value="${esc(v)}"${String(v) === String(cur || '') ? ' selected' : ''}>${esc(v)}</option>`).join('')}
   </select>`;
-  const yearSel = `<select class="filter-sel" data-ann-filter="year" title="完成年份">
+  const basis = q.year_basis === 'completed' ? 'completed' : 'entrust';
+  const basisSel = `<select class="filter-sel" data-ann-filter="year_basis" title="年份口径">
+    <option value="entrust"${basis === 'entrust' ? ' selected' : ''}>按委托时间</option>
+    <option value="completed"${basis === 'completed' ? ' selected' : ''}>按阶段全部完成时间</option>
+  </select>`;
+  const yearSel = `<select class="filter-sel" data-ann-filter="year" title="${basis === 'entrust' ? '委托年份' : '完成年份'}">
     ${(data.years || []).map((y) => `<option value="${esc(y)}"${String(y) === String(data.year) ? ' selected' : ''}>${esc(y)} 年</option>`).join('')}
   </select>`;
+  const dateCol = basis === 'entrust'
+    ? { label: '委托日期', field: 'entrust_date' }
+    : { label: '完成日期', field: 'completed_on' };
 
   const stats = `<div class="fam-spend-cards ann-stats">
     ${statCard({
       tone: 'blue', ic: 'archive', title: '完成项目', sub: `个人金额已填 ${t.filled_projects} 个 · 两端齐全 ${t.paired_count} 个`,
-      valueHtml: `${t.projects}<small> 个</small>`, note: '阶段全部完成且完成日期在本年度',
+      valueHtml: `${t.projects}<small> 个</small>`,
+      note: basis === 'entrust' ? '阶段全部完成且委托时间在本年度' : '阶段全部完成且完成时间在本年度',
     })}
     ${statCard({
       tone: 'orange', ic: 'file', title: '个人编制金额', sub: `编制/非审核类 · 已填 ${t.filled_compile} 项`,
@@ -123,7 +132,7 @@ export function render(viewEl) {
     const b = it.before_cents != null ? yuanText(it.before_cents) : '—';
     const a = it.after_cents != null ? yuanText(it.after_cents) : '—';
     return `<tr>
-    <td class="nw">${esc(it.completed_on || '—')}</td>
+    <td class="nw">${esc(it[dateCol.field] || '—')}</td>
     <td class="ann-proj-cell"><a class="ann-proj-name" href="#/projects/${it.id}">${esc(it.name)}</a>${it.incomplete ? '<span class="badge orange ann-incomplete" title="本人行的编制/审前、审后金额未同时填写，未参与审核率计算">信息不完整，未参与计算</span>' : ''}</td>
     <td class="ann-cell-ell" title="${esc(it.project_type || '—')}">${esc(it.project_type || '—')}</td>
     <td class="ann-cell-ell" title="${esc(it.source_category || '—')}">${esc(it.source_category || '—')}</td>
@@ -139,11 +148,12 @@ export function render(viewEl) {
   viewEl.innerHTML = `
     <div class="wk-pagehead">
       <div class="wk-ic">${icon('archive', { size: 22 })}</div>
-      <div><div class="wk-tit">年度总结</div><div class="wk-desc">本年度阶段完成项目 · 个人编制金额、审前/审后金额与审核率 · 可按项目类型、来源等分组</div></div>
+      <div><div class="wk-tit">年度总结</div><div class="wk-desc">阶段完成项目 · 默认按委托时间归年，可切换按阶段全部完成时间 · 个人编制金额、审前/审后金额与审核率 · 可按项目类型、来源等分组</div></div>
       <div class="wk-ops"><a class="btn btn-sm" href="#/projects">${icon('projects', { size: 15 })}<span>项目台账</span></a></div>
     </div>
     <div class="card ann-toolbar">
       <span class="ann-toolbar-label">筛选</span>
+      ${basisSel}
       ${yearSel}
       ${sel('type', o.types, q.type, '项目类型：全部')}
       ${sel('source_cat', o.sourceCats, q.source_cat, '来源类型：全部')}
@@ -168,13 +178,13 @@ export function render(viewEl) {
       <div class="card-body">
         ${(data.items || []).length
           ? `<div class="table-wrap"><table class="table">
-              <thead><tr><th>完成日期</th><th>项目</th><th>项目类型</th><th>来源类型</th><th>来源</th><th>区域</th><th class="num">个人编制金额</th><th class="num">个人审前金额</th><th class="num">个人审后金额</th><th class="num">审核率</th></tr></thead>
+              <thead><tr><th>${dateCol.label}</th><th>项目</th><th>项目类型</th><th>来源类型</th><th>来源</th><th>区域</th><th class="num">个人编制金额</th><th class="num">个人审前金额</th><th class="num">个人审后金额</th><th class="num">审核率</th></tr></thead>
               <tbody>${itemRows}</tbody>
             </table></div>`
           : '<div class="empty">还没有本年度完成的项目</div>'}
       </div>
     </div>
-    <div class="ann-note">口径：阶段全部完成、最后完成日期在本年度的所有项目；金额取项目「专业经办」中「本人」行的拆分金额（不是项目总造价，其他经办行不计）。编制/非审核类只读取编制/审前金额，计入「个人编制金额」；审核类（预算审核/结算审核）读取审前、审后金额，分别计入「个人审前金额」「个人审后金额」，审核率 =（个人审前 − 个人审后）÷ 个人审前，两类金额不混在一起。审核类本人行未填或只填一项时，明细标「信息不完整，未参与计算」，不参与审核率，已填金额仍计入对应金额合计。</div>`;
+    <div class="ann-note">口径：只统计进度阶段全部完成的项目；当前年份口径为「${basis === 'entrust' ? '委托时间' : '阶段全部完成时间'}」，筛选年份内的项目（可在上方切换口径）。金额取项目「专业经办」中「本人」行的拆分金额（不是项目总造价，其他经办行不计）。编制/非审核类只读取编制/审前金额，计入「个人编制金额」；审核类（预算审核/结算审核）读取审前、审后金额，分别计入「个人审前金额」「个人审后金额」，审核率 =（个人审前 − 个人审后）÷ 个人审前，两类金额不混在一起。审核类本人行未填或只填一项时，明细标「信息不完整，未参与计算」，不参与审核率，已填金额仍计入对应金额合计。</div>`;
 
   viewEl.querySelectorAll('[data-ann-filter]').forEach((el) => el.addEventListener('change', () => {
     const next = { ...data.query };

@@ -25,6 +25,7 @@ const DEFAULT_DICT = [
   ['major_type', '园林'],
   ['major_type', '装饰'],
   ['major_type', '智能化'],
+  ['major_type', '钢筋'],
   ['major_type', '其他'],
   // 来源类别（编辑项目内的来源类别，可自定义增减）
   ['source_category', '公司'],

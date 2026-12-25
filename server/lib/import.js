@@ -394,8 +394,9 @@ function doImport(db, { rows, subSheets, duplicateStrategy = 'skip', addNewDicts
       }
 
       // 2h：已完结/已终止项目默认完成全部节点（旧数据存档，省去逐节点填写）
+      // 实际完成日期优先用该阶段计划日期；没有计划日期就留空，不再写导入当天
       if (b.status === '已完结' || b.status === '已终止') {
-        db.prepare(`UPDATE stages SET status='已完成', actual_date=COALESCE(actual_date,?) WHERE project_id=?`).run(d.today(), pid);
+        db.prepare(`UPDATE stages SET status='已完成', actual_date=COALESCE(actual_date, plan_date) WHERE project_id=?`).run(pid);
         const last = db.prepare(`SELECT id FROM stages WHERE project_id=? ORDER BY seq DESC LIMIT 1`).get(pid);
         if (last) db.prepare(`UPDATE projects SET current_stage_id=? WHERE id=?`).run(last.id, pid);
       }

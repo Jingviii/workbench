@@ -12,7 +12,7 @@ let checkpointTimer = null;
 
 // 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
 // 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
-const LATEST_VERSION = 41;
+const LATEST_VERSION = 42;
 // openMemory() 构造"结构完整但版本落后"的库，供测试从该版本一路补迁到最新（D4）。
 // 需始终 < LATEST_VERSION，否则迁移成为空跑而掩盖缺陷。
 const MIGRATE_SEED_VERSION = 7;
@@ -1521,6 +1521,23 @@ const MIGRATIONS = {
   [41]: [(db) => {
     addColumnIfMissing(db, 'other_handlers', 'before_cents', 'before_cents INTEGER');
     addColumnIfMissing(db, 'other_handlers', 'after_cents', 'after_cents INTEGER');
+  }],
+  // 42：专业类别增加「钢筋」（放在「其他」前）；修正 2026 年前导入项目的自动完成日期（导入日 → 阶段计划日期，手动改过整项目跳过）
+  [42]: [(db) => {
+    const has = db.prepare(`SELECT 1 FROM dict_items WHERE category='major_type' AND value='钢筋'`).get();
+    if (!has) {
+      const other = db.prepare(`SELECT id, sort_order FROM dict_items WHERE category='major_type' AND value='其他'`).get();
+      let order;
+      if (other) {
+        order = other.sort_order;
+        db.prepare(`UPDATE dict_items SET sort_order=sort_order+1 WHERE category='major_type' AND sort_order>=?`).run(order);
+      } else {
+        order = db.prepare(`SELECT COALESCE(MAX(sort_order),-1)+1 m FROM dict_items WHERE category='major_type'`).get().m;
+      }
+      db.prepare(`INSERT INTO dict_items(category,value,parent,weight,sort_order,created_at) VALUES('major_type','钢筋',NULL,NULL,?,?)`)
+        .run(order, new Date().toISOString());
+    }
+    require('../lib/importedDates.js').fixImportedStageDates(db);
   }],
 };
 

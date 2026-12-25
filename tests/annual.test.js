@@ -1,6 +1,6 @@
 'use strict';
 
-// 年度总结：阶段全部完成按完成日期归年；个人审前/审后金额存专业经办「本人」行；审核率 = (审前-审后)/审前
+// 年度总结：阶段全部完成；年份口径默认按委托时间，可切换按完成日期归年；个人审前/审后金额存专业经办「本人」行；审核率 = (审前-审后)/审前
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -114,10 +114,11 @@ test('年度总结：按阶段完成日期归年，所有项目类型计入，�
   app.db.prepare(`UPDATE stages SET status='已完成', actual_date='2026-09-01' WHERE id=?`).run(st[0].id);
   await setPersonal(app, cookie, d, '9999', '9999');
 
-  const r = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2026', headers: { cookie } });
+  const r = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2026&year_basis=completed', headers: { cookie } });
   assert.strictEqual(r.statusCode, 200, r.body);
   const j = r.json();
   assert.strictEqual(j.year, '2026');
+  assert.strictEqual(j.query.year_basis, 'completed');
   assert.strictEqual(j.totals.projects, 3, '所有项目类型都计入年度完成项目');
   assert.strictEqual(j.totals.filled_projects, 2);
   assert.strictEqual(j.totals.filled_compile, 1);
@@ -155,7 +156,7 @@ test('年度总结：按阶段完成日期归年，所有项目类型计入，�
   assert.strictEqual(gb.audit_rate, null);
   assert.strictEqual(j.groups.length, 3);
 
-  const byType = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2026&type=' + encodeURIComponent('预算编制'), headers: { cookie } });
+  const byType = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2026&year_basis=completed&type=' + encodeURIComponent('预算编制'), headers: { cookie } });
   const jt = byType.json();
   assert.strictEqual(jt.totals.projects, 1);
   assert.strictEqual(jt.totals.compile_cents, 500000);
@@ -163,7 +164,7 @@ test('年度总结：按阶段完成日期归年，所有项目类型计入，�
   assert.strictEqual(jt.totals.after_cents, null);
   assert.strictEqual(jt.totals.audit_rate, null);
 
-  const byCat = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2026&source_cat=' + encodeURIComponent('个人') + '&group=source_category', headers: { cookie } });
+  const byCat = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2026&year_basis=completed&source_cat=' + encodeURIComponent('个人') + '&group=source_category', headers: { cookie } });
   const jc = byCat.json();
   assert.strictEqual(jc.totals.projects, 1);
   assert.strictEqual(jc.totals.compile_cents, 500000);
@@ -171,7 +172,7 @@ test('年度总结：按阶段完成日期归年，所有项目类型计入，�
   assert.strictEqual(jc.totals.audit_rate, null);
   assert.deepStrictEqual(jc.groups.map((x) => x.key), ['个人']);
 
-  const y25 = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2025', headers: { cookie } });
+  const y25 = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2025&year_basis=completed', headers: { cookie } });
   const j25 = y25.json();
   assert.strictEqual(j25.totals.projects, 1);
   assert.strictEqual(j25.totals.compile_cents, null);
@@ -183,7 +184,7 @@ test('年度总结：按阶段完成日期归年，所有项目类型计入，�
   const onlyOne = await createProject(app, cookie, { name: '只填审前F', project_type: '结算审核', source_category: '公司' });
   await finishStages(app, onlyOne, '2024-06-01');
   await setPersonal(app, cookie, onlyOne, '8000', '');
-  const y24 = (await app.inject({ method: 'GET', url: '/api/projects/annual?year=2024', headers: { cookie } })).json();
+  const y24 = (await app.inject({ method: 'GET', url: '/api/projects/annual?year=2024&year_basis=completed', headers: { cookie } })).json();
   assert.strictEqual(y24.totals.projects, 1);
   assert.strictEqual(y24.totals.before_cents, 800000, '编制/审前只填一项仍计入金额汇总');
   assert.strictEqual(y24.totals.after_cents, null);
@@ -191,5 +192,49 @@ test('年度总结：按阶段完成日期归年，所有项目类型计入，�
   assert.strictEqual(y24.totals.incomplete_count, 1);
   assert.strictEqual(y24.items[0].incomplete, true);
   assert.strictEqual(y24.items[0].is_audit, true);
+  await app.close();
+});
+
+
+test('年度总结：年份口径默认按委托时间，可切换按阶段完成时间', async () => {
+  const { app, cookie } = await setup();
+
+  // 2026 委托、2027 才完成 → 默认按委托时间应进 2026；按完成时间进 2027
+  const a = await createProject(app, cookie, {
+    name: '委托2026完成2027', project_type: '预算编制', entrust_date: '2026-01-10',
+  });
+  await finishStages(app, a, '2027-02-01');
+  // 2025 委托、2026 完成 → 默认按委托时间进 2025；按完成时间进 2026
+  const b = await createProject(app, cookie, {
+    name: '委托2025完成2026', project_type: '结算审核', entrust_date: '2025-12-01',
+  });
+  await finishStages(app, b, '2026-03-15');
+  // 2026 委托但还有阶段未完成 → 两种口径都不进（年度总结仍只统计阶段全部完成）
+  const c = await createProject(app, cookie, {
+    name: '2026未完成', project_type: '预算编制', entrust_date: '2026-04-01',
+  });
+  const st = app.db.prepare(`SELECT id FROM stages WHERE project_id=? ORDER BY seq`).all(c);
+  app.db.prepare(`UPDATE stages SET status='已完成', actual_date='2026-05-01' WHERE id=?`).run(st[0].id);
+
+  const rDefault = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2026', headers: { cookie } });
+  const jd = rDefault.json();
+  assert.strictEqual(jd.query.year_basis, 'entrust', '默认委托时间口径');
+  assert.strictEqual(jd.totals.projects, 1, '2026 委托且已完成只有 A');
+  assert.deepStrictEqual(jd.items.map((x) => x.name), ['委托2026完成2027']);
+  assert.ok(jd.years.includes('2025') && jd.years.includes('2026') && jd.years.includes('2027'), '年份选项包含两种口径的年份');
+
+  const rComp = await app.inject({ method: 'GET', url: '/api/projects/annual?year=2026&year_basis=completed', headers: { cookie } });
+  const jc = rComp.json();
+  assert.strictEqual(jc.query.year_basis, 'completed');
+  assert.strictEqual(jc.totals.projects, 1, '2026 完成且已完成只有 B');
+  assert.deepStrictEqual(jc.items.map((x) => x.name), ['委托2025完成2026']);
+
+  const r25 = (await app.inject({ method: 'GET', url: '/api/projects/annual?year=2025', headers: { cookie } })).json();
+  assert.strictEqual(r25.query.year_basis, 'entrust');
+  assert.deepStrictEqual(r25.items.map((x) => x.name), ['委托2025完成2026'], '2025 委托的按委托时间归 2025');
+
+  const r27 = (await app.inject({ method: 'GET', url: '/api/projects/annual?year=2027', headers: { cookie } })).json();
+  assert.strictEqual(r27.totals.projects, 0, '默认委托口径 2027 没有项目');
+
   await app.close();
 });
