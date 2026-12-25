@@ -1769,7 +1769,7 @@ html[data-mode="dark"] .filter-btn { background: var(--secondary); border-color:
 .datepicker-pop {
   /* 必须高于 .modal-mask(150)/.toast(200)，否则弹窗内的日期选择被遮罩挡住点不了 */
   position: fixed; z-index: 260;
-  background: var(--surface-solid, var(--card));
+  background: var(--surface-solid, var(--bg)); /* 实底；即使旧主题缓存缺 --surface-solid 也落到不透明 --bg，不再回退透明 --card */
   -webkit-backdrop-filter: none; backdrop-filter: none;
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-lg);
