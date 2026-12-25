@@ -309,7 +309,11 @@ export function render(viewEl) {
   if (!viewBound) {
     viewBound = true;
     viewEl.addEventListener('click', (e) => {
-      const a = e.target.closest && e.target.closest('[data-opendetail]');
+      // #view 是跨页面复用的，委托监听必须限定在费用台账页面与自己的根节点内，
+      // 否则离开费用页后仍会拦 `[data-opendetail]`（如项目台账点状态也会被它打开详情）。
+      if (!state.route || state.route.name !== 'fees') return;
+      if (!e.target.closest || !e.target.closest('.fees-view')) return;
+      const a = e.target.closest('[data-opendetail]');
       if (a) { e.preventDefault(); openDetailModal(a.dataset.opendetail, a.dataset.opdetailTab || 'overview'); }
     });
   }

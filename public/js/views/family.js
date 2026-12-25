@@ -107,6 +107,7 @@ export function render(viewEl, params) {
 }
 
 async function onChange(e) {
+  if (!state.route || state.route.name !== 'family') return;
   if (!e.target) return;
   if (e.target.id === 'spendYear') {
     location.hash = `#/family/spend?year=${encodeURIComponent(e.target.value)}`;
@@ -121,6 +122,7 @@ async function onChange(e) {
 }
 
 async function onClick(e) {
+  if (!state.route || state.route.name !== 'family') return;
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   const act = btn.dataset.act;

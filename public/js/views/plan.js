@@ -1016,6 +1016,10 @@ function bindEvents(viewEl) {
   // 委托：今日 / 未来 / 往期的所有按钮（只绑定一次，避免重复弹窗）
   if (!_delegatedBound) {
     _delegatedBound = true;
-    viewEl.addEventListener('click', (e) => { handleSchClick(e).catch((err) => console.error(err)); });
+    viewEl.addEventListener('click', (e) => {
+      // #view 跨页面复用：只处理当前计划页自己的 .sch-view 内点击
+      if (!e.target.closest || !e.target.closest('.sch-view')) return;
+      handleSchClick(e).catch((err) => console.error(err));
+    });
   }
 }

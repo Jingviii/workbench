@@ -480,6 +480,9 @@ export function render(viewEl) {
   if (!viewBound) {
     viewBound = true;
     viewEl.addEventListener('click', (e) => {
+      // #view 跨页面复用：只处理项目台账页且点击在台账根节点内的事件
+      if (!state.route || state.route.name !== 'projects') return;
+      if (!e.target.closest || !e.target.closest('.wk-view')) return;
       const ce = e.target.closest && e.target.closest('[data-clear-empty]');
       if (ce) { resetProjectFilters(state.projectQuery); reload(); return; }
       const chip = e.target.closest && e.target.closest('[data-chip-remove]');
