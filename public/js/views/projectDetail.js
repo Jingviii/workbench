@@ -58,6 +58,7 @@ async function openActivityHistory(id, name) {
 // 弹窗内容压根不在路由里 → 表现为"改了不刷新，要关掉重开"。
 // 所以这里记住自己的宿主容器和当前页签，改完数据优先只重画自己那一块。
 let selfHost = null;   // { el, id, tab }
+let selfDirty = false; // 弹窗内是否改过数据（改过才在关闭后刷新台账/归档，避免无谓重绘跳顶部）
 let dtDocsPane = 'att';  // 窄屏「资料与往来」当前子卡：附件/联系人/资料清单/往来
 
 // 整页详情（非浮层）时，项目编辑表单保存后收到通知 → 重新拉取当前项目并重画
@@ -81,6 +82,7 @@ function renderSelf() {
 
 /** 数据变更后统一走这里：优先局部重画自己，失败/非浮层才整页刷新 */
 async function reload(id) {
+  if (selfHost) selfDirty = true;
   await load({ id });
   if (!renderSelf()) refresh();
 }
@@ -193,6 +195,7 @@ export function openDetailModal(id, initialTab = 'overview') {
   const startTab = ['overview', 'stages', 'docs', 'ops'].includes(initialTab) ? initialTab : 'overview';
   // 打开前先收起已存在的弹窗，避免堆叠导致要点多次关闭
   closeAllModals();
+  selfDirty = false;
   openModal({
     title: '项目详情',
     width: '1180px',
@@ -211,7 +214,12 @@ export function openDetailModal(id, initialTab = 'overview') {
     },
     // 宿主标记统一在 onClose 清：不管点「关闭」、✕、遮罩，还是被 closeAllModals 收掉，
     // 都不会留下指向已消失浮层的 selfHost（否则下次改数据会画到空气里）
-    onClose: () => { selfHost = null; reloadAndRefresh(); },
+    onClose: () => {
+      const dirty = selfDirty;
+      selfHost = null;
+      selfDirty = false;
+      if (dirty) reloadAndRefresh();   // 只是查看没改动 → 不刷新，留在原位不跳顶
+    },
     footer: [{ text: '关闭', class: 'btn-primary', onClick: (close) => close() }],
   });
 }
@@ -235,7 +243,10 @@ export function render(viewEl, params) {
   const feeUnpaid = Math.max(0, feeReceivable - feeReceived);
   const deadline = p.deadline_date ? String(p.deadline_date).slice(0, 10) : '';
   const rem = p.remaining_days;
-  const doneLike = ['已完成', '已终止', '已归档'].includes(String(p.status || ''));
+  const allStagesDone = stages.length > 0 && stages.every((s) => s.status === '已完成');
+  const draftDone = stages.some((s) => s.name === '初稿' && s.status === '已完成');
+  const doneLike = ['已完成', '已完结', '待存档', '待结算', '已归档', '已终止'].includes(String(p.status || ''))
+    || allStagesDone || draftDone;
   let dueBadge = '';
   if (deadline && !doneLike && rem != null) {
     if (rem < 0) dueBadge = `<span class="dt-due overdue">已逾期 ${-rem} 天</span>`;

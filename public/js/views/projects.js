@@ -503,9 +503,11 @@ export function render(viewEl) {
         if (!e.target.closest('.ds-btn')) stCell.querySelector('.ds-btn')?.click();
         return;
       }
-      if (e.target.closest && e.target.closest('select, option, button, a, input, label, .ds, .ds-pop, .btn, th')) return;
+      if (e.target.closest && e.target.closest('select, option, button, input, label, .ds, .ds-pop, .btn, th')) return;
+      // 带 data-opendetail 的链接（完结台账/看板）也走浮层，避免整页跳转后返回丢滚动位置
       const a = e.target.closest && e.target.closest('[data-opendetail]');
-      if (a) { e.preventDefault(); openDetailModal(a.dataset.opendetail); }
+      if (a) { e.preventDefault(); openDetailModal(a.dataset.opendetail); return; }
+      if (e.target.closest && e.target.closest('a')) return;
     });
     viewEl.addEventListener('keydown', (e) => {
       const st = e.target.closest && e.target.closest('[data-stat-action]');
@@ -619,6 +621,34 @@ function renderList(container) {
   });
 }
 
+// 阶段看板：同一看板分组内全部卡片按最高那张统一高度（视觉整齐；窗口变窄换行后自动重算）
+let boardRO = null;
+function equalizeBoardCards(container) {
+  if (!container) return;
+  const cats = container.querySelectorAll('.board-cat');
+  cats.forEach((cat) => {
+    const cards = [...cat.querySelectorAll('.board-card')];
+    if (!cards.length) return;
+    cat.style.removeProperty('--board-card-h');
+    let max = 0;
+    cards.forEach((c) => { max = Math.max(max, c.getBoundingClientRect().height); });
+    if (max > 0) cat.style.setProperty('--board-card-h', `${Math.ceil(max)}px`);
+  });
+  if (typeof ResizeObserver !== 'undefined' && cats.length) {
+    if (boardRO) boardRO.disconnect();
+    const widths = new WeakMap();
+    boardRO = new ResizeObserver((entries) => {
+      let need = false;
+      entries.forEach((en) => {
+        const w = Math.round(en.contentRect.width);
+        if (widths.get(en.target) !== w) { widths.set(en.target, w); need = true; }
+      });
+      if (need) equalizeBoardCards(container);
+    });
+    cats.forEach((cat) => { widths.set(cat, Math.round(cat.getBoundingClientRect().width)); boardRO.observe(cat); });
+  }
+}
+
 // 看板类别：对应6个阶段模板字典
 const BOARD_CATS = [
   ['compile_lead',     '编制（主办）'],
@@ -631,46 +661,36 @@ const BOARD_CATS = [
 
 // 已完结台账：按接收(委托)年份归档，月份分组
 function renderArchived(container) {
-  container.innerHTML = `<div class="empty">加载中…</div>`;
-  const q = state.projectQuery;
-  const usp = new URLSearchParams();
-  usp.set('archived', '1');
-  if (q.year) usp.set('year', q.year);
-  if (q.type) usp.set('type', q.type);
-  (q.sourceCats || []).forEach((c) => usp.append('source_cats', c));
-  (q.sourceNames || []).forEach((s) => usp.append('source_names', s));
-  api(`/api/projects?${usp}`).then((b) => {
-    const items = b.items || [];
-    if (!items.length) { container.innerHTML = `<div class="empty">暂无已完结项目</div>`; return; }
-    const yearOf = (p) => String(p.entrust_date || '').slice(0, 4) || String(p.created_at || '').slice(0, 4) || '?';
-    const byYear = {};
-    items.forEach((p) => { const y = yearOf(p); (byYear[y] = byYear[y] || []).push(p); });
-    const years = Object.keys(byYear).sort((a, b) => +b - +a);
-    const monthBlock = (recs) => {
-      const byM = {};
-      recs.forEach((p) => { const ym = String(p.entrust_date || '').slice(0, 7) || String(p.created_at || '').slice(0, 7); (byM[ym] = byM[ym] || []).push(p); });
-      return Object.keys(byM).sort((a, b) => b.localeCompare(a)).map((ym) => `<div class="hist-month"><div class="hm-title">${ym}</div>${byM[ym].map((p) => `
-        <div class="hist-item">
-          <span><a class="link" href="#/projects/${p.id}" data-opendetail="${p.id}">${esc(p.name)}</a>${p.audit_cents != null ? ` · 审定 ${fmt(p.audit_cents)}` : ''}</span>
-          <span style="display:flex;align-items:center;gap:8px">
-            <span style="color:var(--text-3);font-size:13.5px">${esc(dash(p.code))}</span>
-            <select class="status-inline" data-status="${p.id}" title="移出归档请改为进行中">${options('project_status', p.status, '')}</select>
-          </span>
-        </div>`).join('')}</div>`).join('');
-    };
-    // 时间下拉统一在顶部筛选栏；此处按年份分组，默认收缩，可单组点开或「全部展开」
-    const exp = !!state.yearsExpanded;
-    container.innerHTML = years.map((y) => `
-      <div class="past-month">
-        <div class="past-month-head ${exp ? 'open' : ''}" data-bmy="${y}"><span>${y} 年</span><span class="past-month-count">${byYear[y].length} 个</span><span class="past-month-caret">${icon('chevD', { size: 16, stroke: 2 })}</span></div>
-        <div class="past-month-body ${exp ? '' : 'hidden'}">${monthBlock(byYear[y])}</div>
-      </div>`).join('');
-    container.querySelectorAll('.past-month-head').forEach((h) => h.addEventListener('click', () => {
-      const body = h.nextElementSibling; const o = body.classList.contains('hidden');
-      body.classList.toggle('hidden', !o); h.classList.toggle('open', o);
-    }));
-    // 归档项也可改状态（改回非终态即移出归档）；监听在 #view 委托上，避免重复绑定
-  }).catch((e) => { container.innerHTML = `<div class="empty">已完结加载失败：${e.message}</div>`; });
+  const items = (state.projects && state.projects.items) || [];
+  if (!items.length) { container.innerHTML = `<div class="empty">暂无已完结项目</div>`; return; }
+  const yearOf = (p) => String(p.entrust_date || '').slice(0, 4) || String(p.created_at || '').slice(0, 4) || '?';
+  const byYear = {};
+  items.forEach((p) => { const y = yearOf(p); (byYear[y] = byYear[y] || []).push(p); });
+  const years = Object.keys(byYear).sort((a, b) => +b - +a);
+  const monthBlock = (recs) => {
+    const byM = {};
+    recs.forEach((p) => { const ym = String(p.entrust_date || '').slice(0, 7) || String(p.created_at || '').slice(0, 7); (byM[ym] = byM[ym] || []).push(p); });
+    return Object.keys(byM).sort((a, b) => b.localeCompare(a)).map((ym) => `<div class="hist-month"><div class="hm-title">${ym}</div>${byM[ym].map((p) => `
+      <div class="hist-item">
+        <span><a class="link" href="#/projects/${p.id}" data-opendetail="${p.id}">${esc(p.name)}</a>${p.audit_cents != null ? ` · 审定 ${fmt(p.audit_cents)}` : ''}</span>
+        <span style="display:flex;align-items:center;gap:8px">
+          <span style="color:var(--text-3);font-size:13.5px">${esc(dash(p.code))}</span>
+          <select class="status-inline" data-status="${p.id}" title="移出归档请改为进行中">${options('project_status', p.status, '')}</select>
+        </span>
+      </div>`).join('')}</div>`).join('');
+  };
+  // 时间下拉统一在顶部筛选栏；此处按年份分组，默认收缩，可单组点开或「全部展开」
+  const exp = !!state.yearsExpanded;
+  container.innerHTML = years.map((y) => `
+    <div class="past-month">
+      <div class="past-month-head ${exp ? 'open' : ''}" data-bmy="${y}"><span>${y} 年</span><span class="past-month-count">${byYear[y].length} 个</span><span class="past-month-caret">${icon('chevD', { size: 16, stroke: 2 })}</span></div>
+      <div class="past-month-body ${exp ? '' : 'hidden'}">${monthBlock(byYear[y])}</div>
+    </div>`).join('');
+  container.querySelectorAll('.past-month-head').forEach((h) => h.addEventListener('click', () => {
+    const body = h.nextElementSibling; const o = body.classList.contains('hidden');
+    body.classList.toggle('hidden', !o); h.classList.toggle('open', o);
+  }));
+  // 归档项也可改状态（改回非终态即移出归档）；监听在 #view 委托上，避免重复绑定
 }
 
 function renderBoard(container) {
@@ -727,6 +747,8 @@ function renderBoard(container) {
             </div>`).join('')}
           </div>
         </div>`).join('');
+      equalizeBoardCards(container);
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => equalizeBoardCards(container));
       playFormation(container);
 
       // 拖拽推进阶段：指针事件自管，不依赖 HTML5 原生拖放（链接/嵌套节点下也能从卡片任意位置拖起）

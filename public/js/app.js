@@ -192,6 +192,7 @@ export function refreshAll() {
   renderShell();
   const view = views[state.route.name];
   const viewEl = qs('#view');
+  const viewTop = viewEl ? viewEl.scrollTop : 0;   // 数据刷新也保留主区滚动位置
   viewEl.innerHTML = '';
   try {
     view.render(viewEl, state.route.params);
@@ -200,6 +201,7 @@ export function refreshAll() {
     console.error(e);
   }
   if (sbScroll && sbScroll.scrollTop !== sbTop) sbScroll.scrollTop = sbTop;
+  if (viewEl) viewEl.scrollTop = viewTop;
   syncDetailTabs(viewEl);
   // 注意：这里不再 scrollTo(0,0)。数据变更后的刷新要保持滚动位置
   // （否则删一条记录页面就弹回顶部）；回到顶部的动作统一放在 navigate()（切换页面时）。
