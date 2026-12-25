@@ -381,7 +381,7 @@ function renderOverview(el, p, d) {
     upload: '上传附件', correspondence: '新增往来', delete: '删除项目', restore: '还原项目',
     bad_debt: '标记坏账', unbad: '取消坏账',
   };
-  const acts = (d.activity || []).slice(0, 12);
+  const acts = (d.activity || []);
   const stageTotal = (d.stages || []).length;
   const shownStages = stageTotal > 12 ? d.stages.slice(0, 10) : d.stages;
   const hiddenStages = stageTotal > 12 ? stageTotal - 10 : 0;
@@ -431,15 +431,17 @@ function renderOverview(el, p, d) {
         </div>
       </div>
     </div>
-    <div class="card dt-col memo-col dt-memo-card">
-      <div class="card-head"><h2>备忘 <span class="dt-memo-hint">随手记 · 自动保存 · 待办可勾选</span></h2></div>
-      <div class="dt-body">
-        <div id="notesEdit"></div>
+    <div class="dt-bottom-row">
+      <div class="card dt-col memo-col dt-memo-card">
+        <div class="card-head"><h2>备忘 <span class="dt-memo-hint">随手记 · 自动保存 · 待办可勾选</span></h2></div>
+        <div class="dt-body">
+          <div id="notesEdit"></div>
+        </div>
       </div>
-    </div>
-    <div class="card dt-col dt-activity-card">
-      <div class="card-head"><h2>最近动态</h2><span class="dt-act-count">${(d.activity || []).length} 条</span></div>
-      <div class="dt-body dt-act-body">${actHtml}</div>
+      <div class="card dt-col dt-activity-card">
+        <div class="card-head"><h2>最近动态</h2><span class="dt-act-count">${acts.length} 条</span></div>
+        <div class="dt-body dt-act-body">${actHtml}</div>
+      </div>
     </div>
   </div>`;
 

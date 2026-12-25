@@ -1241,7 +1241,7 @@ html[data-theme] .sidebar-toggle-row .st-ic svg { display: block; width: 18px; h
 /* 项目详情：备注为一句短句放第三列（与基础信息/造价并排），备忘常用改放到下方通栏并加高 */
 .dt-remark-col { align-self: stretch; min-width: 0; }
 .dt-remark-col .dt-note-text { padding: 10px 12px 12px; }
-.dt-memo-card { grid-column: 1 / -1; }
+.dt-memo-card { grid-column: auto; }
 .dt-memo-card .dt-body { height: clamp(300px, 38vh, 440px); min-height: 300px; overflow: hidden; padding: 8px 12px 10px; }
 
 /* 家庭·车辆卡片：车型不再挤在名称旁边，名称独占一行；年份短徽标右上，车型单独小字行最多两行 */
@@ -2722,11 +2722,11 @@ button.dt-sum-link:hover { background: var(--primary-soft); border-color: var(--
 .stage-act-list { display: flex; flex-direction: column; gap: 8px; }
 .stage-act-list .btn { width: 100%; justify-content: flex-start; display: inline-flex; align-items: center; gap: 8px; min-height: 38px; }
 
-.dt-activity-card { grid-column: 1 / -1; padding: 0; overflow: hidden; }
+.dt-activity-card { grid-column: auto; padding: 0; overflow: hidden; }
 .dt-activity-card .card-head { padding: 10px 14px; margin: 0; border-bottom: 1px solid var(--border-soft); align-items: center; }
 .dt-activity-card .card-head h2 { font-size: 15.5px; font-weight: 800; }
 .dt-act-count { font-size: 12.5px; color: var(--text-3); }
-.dt-act-body { height: auto; max-height: 230px; overflow-y: auto; padding: 6px 14px 8px; }
+.dt-act-body { height: clamp(300px, 38vh, 440px); max-height: none; overflow-y: auto; padding: 6px 14px 8px; }
 .dt-act-item { display: flex; align-items: flex-start; gap: 9px; padding: 7px 0; border-bottom: 1px dashed var(--border-hair); }
 .dt-act-item:last-child { border-bottom: 0; }
 .dt-act-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--primary); margin-top: 6px; flex: none; }
@@ -2906,3 +2906,12 @@ button.dt-sum-link:hover { background: var(--primary-soft); border-color: var(--
 html[data-theme] .dt-grid { align-items: stretch; }
 html[data-theme] .dt-third-col > .card { margin-bottom: 0; }
 html[data-theme] .dt-grid > .card { margin-bottom: 0; }
+
+/* 项目详情：备忘 + 最近动态并排各占一半、等高 */
+.dt-bottom-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; min-width: 0; }
+html[data-theme] .dt-bottom-row > .card { margin-bottom: 0; }
+.dt-bottom-row .dt-memo-card, .dt-bottom-row .dt-activity-card { display: flex; flex-direction: column; min-width: 0; }
+.dt-bottom-row .dt-memo-card .dt-body { height: clamp(300px, 38vh, 440px); }
+@media (max-width: 680px) {
+  .dt-bottom-row { grid-template-columns: 1fr; }
+}
