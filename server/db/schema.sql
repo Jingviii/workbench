@@ -703,7 +703,13 @@ CREATE TABLE IF NOT EXISTS properties (
   lease_start         TEXT,
   lease_end           TEXT,
   landlord            TEXT,
-  landlord_phone      TEXT
+  landlord_phone      TEXT,
+  loan_bank           TEXT,                         -- 贷款银行/机构
+  loan_total_cents    INTEGER,                      -- 贷款总额（分）
+  loan_balance_cents  INTEGER,                      -- 贷款余额（分）
+  mortgage_monthly_cents INTEGER,                   -- 月供（分）
+  loan_rate           REAL,                         -- 年利率（%）
+  loan_end_date       TEXT                          -- 还款截止日期
 );
 CREATE INDEX IF NOT EXISTS idx_properties_archived ON properties(archived);
 

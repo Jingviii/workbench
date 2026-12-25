@@ -35,28 +35,55 @@ export function propertyForm(p) {
   const own = p?.ownership === 'RENT' ? 'RENT' : 'OWN';
   openModal({
     title: p ? '编辑房屋' : '新增房屋',
-    width: '680px',
-    body: `<div class="form-grid">
-      <div class="form-row"><label>房屋名称<span class="req">*</span></label><input class="input" name="name" value="${esc(p?.name || '')}"></div>
-      <div class="form-row"><label>类型</label><select class="input" name="type">${opts(PROPERTY_TYPES, p?.type || 'HOUSE')}</select></div>
-      <div class="form-row"><label>居住方式</label><select class="input" name="ownership" id="propOwnership">
-        <option value="OWN"${own === 'OWN' ? ' selected' : ''}>自有（购买）</option>
-        <option value="RENT"${own === 'RENT' ? ' selected' : ''}>租赁（租住）</option>
-      </select></div>
-      <div class="form-row"><label>建成年份</label><input class="input" name="year_built" type="number" value="${esc(p?.year_built || '')}"></div>
-      <div class="form-row"><label>面积（㎡）</label><input class="input" name="area_sqm" type="number" step="0.01" value="${esc(p?.area_sqm || '')}"></div>
-      <div class="form-row" data-own-only><label>购买日期</label>${dateInput('purchase_date', p?.purchase_date)}</div>
-      <div class="form-row" data-own-only><label>购买价格（元）</label><input class="input" name="purchase_price" type="number" step="0.01" value="${esc(centsToYuan(p?.purchase_price_cents))}"></div>
-      <div class="form-row" data-rent-only><label>月租（元/月）</label><input class="input" name="rent" type="number" step="0.01" value="${esc(centsToYuan(p?.rent_cents))}" placeholder="如 3500"></div>
-      <div class="form-row" data-rent-only><label>押金（元）</label><input class="input" name="deposit" type="number" step="0.01" value="${esc(centsToYuan(p?.deposit_cents))}"></div>
-      <div class="form-row" data-rent-only><label>租期开始</label>${dateInput('lease_start', p?.lease_start)}</div>
-      <div class="form-row" data-rent-only><label>租期结束</label>${dateInput('lease_end', p?.lease_end)}</div>
-      <div class="form-row" data-rent-only><label>房东/出租方</label><input class="input" name="landlord" value="${esc(p?.landlord || '')}" placeholder="房东姓名或中介"></div>
-      <div class="form-row" data-rent-only><label>房东电话</label><input class="input" name="landlord_phone" value="${esc(p?.landlord_phone || '')}"></div>
+    width: '760px',
+    body: `<div class="prop-form-section">
+      <div class="prop-form-title">基本信息</div>
+      <div class="form-grid">
+        <div class="form-row"><label>房屋名称<span class="req">*</span></label><input class="input" name="name" value="${esc(p?.name || '')}"></div>
+        <div class="form-row"><label>类型</label><select class="input" name="type">${opts(PROPERTY_TYPES, p?.type || 'HOUSE')}</select></div>
+        <div class="form-row"><label>居住方式</label><select class="input" name="ownership" id="propOwnership">
+          <option value="OWN"${own === 'OWN' ? ' selected' : ''}>自有（购买）</option>
+          <option value="RENT"${own === 'RENT' ? ' selected' : ''}>租赁（租住）</option>
+        </select></div>
+        <div class="form-row"><label>建成年份</label><input class="input" name="year_built" type="number" value="${esc(p?.year_built || '')}" placeholder="如 2018"></div>
+        <div class="form-row"><label>面积（㎡）</label><input class="input" name="area_sqm" type="number" step="0.01" value="${esc(p?.area_sqm || '')}"></div>
+      </div>
+      <div class="form-hint" id="propOwnHint" style="margin:-4px 0 12px"></div>
+      <div class="form-row"><label>地址</label><input class="input" name="address" value="${esc(p?.address || '')}"></div>
     </div>
-    <div class="form-row"><label>地址</label><input class="input" name="address" value="${esc(p?.address || '')}"></div>
-    <div class="form-hint" id="propOwnHint" style="margin:8px 0 2px"></div>
-    <div class="form-row"><label>备注</label><textarea class="input" name="notes" rows="3">${esc(p?.notes || '')}</textarea></div>`,
+    <div class="prop-form-section" data-own-only>
+      <div class="prop-form-title">购买信息 <small>自有房屋填写</small></div>
+      <div class="form-grid">
+        <div class="form-row"><label>购买日期</label>${dateInput('purchase_date', p?.purchase_date)}</div>
+        <div class="form-row"><label>购买价格（元）</label><input class="input" name="purchase_price" type="number" step="0.01" value="${esc(centsToYuan(p?.purchase_price_cents))}"></div>
+      </div>
+    </div>
+    <div class="prop-form-section" data-own-only>
+      <div class="prop-form-title">贷款情况 <small>选填，没有贷款可不填</small></div>
+      <div class="form-grid">
+        <div class="form-row"><label>贷款银行/机构</label><input class="input" name="loan_bank" value="${esc(p?.loan_bank || '')}" placeholder="如 建设银行"></div>
+        <div class="form-row"><label>贷款总额（元）</label><input class="input" name="loan_total" type="number" step="0.01" value="${esc(centsToYuan(p?.loan_total_cents))}"></div>
+        <div class="form-row"><label>贷款余额（元）</label><input class="input" name="loan_balance" type="number" step="0.01" value="${esc(centsToYuan(p?.loan_balance_cents))}"></div>
+        <div class="form-row"><label>月供（元/月）</label><input class="input" name="mortgage_monthly" type="number" step="0.01" value="${esc(centsToYuan(p?.mortgage_monthly_cents))}"></div>
+        <div class="form-row"><label>年利率（%）</label><input class="input" name="loan_rate" type="number" step="0.01" value="${esc(p?.loan_rate ?? '')}" placeholder="如 3.1"></div>
+        <div class="form-row"><label>还款截止日期</label>${dateInput('loan_end_date', p?.loan_end_date)}</div>
+      </div>
+    </div>
+    <div class="prop-form-section" data-rent-only>
+      <div class="prop-form-title">租赁信息 <small>租住的房子填写</small></div>
+      <div class="form-grid">
+        <div class="form-row"><label>月租（元/月）</label><input class="input" name="rent" type="number" step="0.01" value="${esc(centsToYuan(p?.rent_cents))}" placeholder="如 3500"></div>
+        <div class="form-row"><label>押金（元）</label><input class="input" name="deposit" type="number" step="0.01" value="${esc(centsToYuan(p?.deposit_cents))}"></div>
+        <div class="form-row"><label>租期开始</label>${dateInput('lease_start', p?.lease_start)}</div>
+        <div class="form-row"><label>租期结束</label>${dateInput('lease_end', p?.lease_end)}</div>
+        <div class="form-row"><label>房东/出租方</label><input class="input" name="landlord" value="${esc(p?.landlord || '')}" placeholder="房东姓名或中介"></div>
+        <div class="form-row"><label>房东电话</label><input class="input" name="landlord_phone" value="${esc(p?.landlord_phone || '')}"></div>
+      </div>
+    </div>
+    <div class="prop-form-section">
+      <div class="prop-form-title">备注</div>
+      <div class="form-row"><textarea class="input" name="notes" rows="3">${esc(p?.notes || '')}</textarea></div>
+    </div>`,
     onMount(el) {
       bindDates(el);
       const sel = el.querySelector('#propOwnership');
@@ -65,7 +92,7 @@ export function propertyForm(p) {
         const rent = sel.value === 'RENT';
         el.querySelectorAll('[data-own-only]').forEach((x) => { x.style.display = rent ? 'none' : ''; });
         el.querySelectorAll('[data-rent-only]').forEach((x) => { x.style.display = rent ? '' : 'none'; });
-        hint.textContent = rent ? '租赁房屋只记月租、押金、租期和房东信息，不填购买日期/价格。' : '自有房屋填购买日期和购买价格；租的房子切到「租赁」。';
+        hint.textContent = rent ? '租赁房屋只记月租、押金、租期和房东信息，不填购买与贷款。' : '自有房屋可填购买日期/价格，贷款情况选填。';
       };
       sel.addEventListener('change', toggle);
       toggle();
@@ -75,6 +102,9 @@ export function propertyForm(p) {
       const body = {
         name: val(el, 'name'), type: val(el, 'type'), address: val(el, 'address'), ownership: val(el, 'ownership'),
         purchase_date: val(el, 'purchase_date'), purchase_price_cents: yuanToCents(val(el, 'purchase_price')),
+        loan_bank: val(el, 'loan_bank'), loan_total_cents: yuanToCents(val(el, 'loan_total')),
+        loan_balance_cents: yuanToCents(val(el, 'loan_balance')), mortgage_monthly_cents: yuanToCents(val(el, 'mortgage_monthly')),
+        loan_rate: val(el, 'loan_rate'), loan_end_date: val(el, 'loan_end_date'),
         rent_cents: yuanToCents(val(el, 'rent')), deposit_cents: yuanToCents(val(el, 'deposit')),
         lease_start: val(el, 'lease_start'), lease_end: val(el, 'lease_end'),
         landlord: val(el, 'landlord'), landlord_phone: val(el, 'landlord_phone'),

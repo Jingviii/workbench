@@ -12,7 +12,7 @@ let checkpointTimer = null;
 
 // 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
 // 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
-const LATEST_VERSION = 47;
+const LATEST_VERSION = 48;
 // openMemory() 构造"结构完整但版本落后"的库，供测试从该版本一路补迁到最新（D4）。
 // 需始终 < LATEST_VERSION，否则迁移成为空跑而掩盖缺陷。
 const MIGRATE_SEED_VERSION = 7;
@@ -1575,6 +1575,15 @@ const MIGRATIONS = {
     addColumnIfMissing(db, 'properties', 'lease_end', 'lease_end TEXT');
     addColumnIfMissing(db, 'properties', 'landlord', 'landlord TEXT');
     addColumnIfMissing(db, 'properties', 'landlord_phone', 'landlord_phone TEXT');
+  }],
+  // 48：自有房屋贷款信息（贷款银行 / 贷款总额 / 贷款余额 / 月供 / 年利率 / 还款截止）
+  [48]: [(db) => {
+    addColumnIfMissing(db, 'properties', 'loan_bank', 'loan_bank TEXT');
+    addColumnIfMissing(db, 'properties', 'loan_total_cents', 'loan_total_cents INTEGER');
+    addColumnIfMissing(db, 'properties', 'loan_balance_cents', 'loan_balance_cents INTEGER');
+    addColumnIfMissing(db, 'properties', 'mortgage_monthly_cents', 'mortgage_monthly_cents INTEGER');
+    addColumnIfMissing(db, 'properties', 'loan_rate', 'loan_rate REAL');
+    addColumnIfMissing(db, 'properties', 'loan_end_date', 'loan_end_date TEXT');
   }],
 };
 

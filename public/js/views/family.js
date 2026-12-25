@@ -187,16 +187,35 @@ function propertyListHtml() {
   const cards = rows.map((p) => {
     const typeLabel = PROPERTY_TYPES[p.type] || p.type || '房屋';
     const isRent = p.ownership === 'RENT';
-    const areaText = p.area_sqm != null ? Number(p.area_sqm).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : '—';
-    const leaseRange = [p.lease_start, p.lease_end].filter(Boolean).join(' ~ ');
-    const rentText = p.rent_cents != null ? money(p.rent_cents) : '';
-    const ownText = p.purchase_price_cents != null ? money(p.purchase_price_cents) : '—';
-    const sideParts = [];
-    if (isRent) {
-      if (p.landlord) sideParts.push(esc(p.landlord));
-      if (p.landlord_phone) sideParts.push(esc(p.landlord_phone));
-      if (p.deposit_cents != null) sideParts.push(`押金 ${money(p.deposit_cents)}`);
-    }
+    const areaText = p.area_sqm != null ? `${Number(p.area_sqm).toLocaleString('zh-CN', { maximumFractionDigits: 2 })} ㎡` : '—';
+    const yearText = p.year_built ? `${p.year_built} 年` : '—';
+    const leaseRange = [p.lease_start, p.lease_end].filter(Boolean).join(' ~ ') || '—';
+    const hasLoan = !isRent && [p.loan_bank, p.loan_total_cents, p.loan_balance_cents, p.mortgage_monthly_cents, p.loan_rate, p.loan_end_date]
+      .some((x) => x !== null && x !== undefined && x !== '');
+    const loanRows = [];
+    if (p.mortgage_monthly_cents != null) loanRows.push(`<div><span>月供</span><b>${money(p.mortgage_monthly_cents)}/月</b></div>`);
+    if (p.loan_balance_cents != null) loanRows.push(`<div><span>贷款余额</span><b>${money(p.loan_balance_cents)}</b></div>`);
+    if (p.loan_total_cents != null) loanRows.push(`<div><span>贷款总额</span><b>${money(p.loan_total_cents)}</b></div>`);
+    if (p.loan_rate != null && p.loan_rate !== '') loanRows.push(`<div><span>年利率</span><b>${esc(p.loan_rate)}%</b></div>`);
+    if (p.loan_end_date) loanRows.push(`<div><span>还款截止</span><b>${esc(p.loan_end_date)}</b></div>`);
+    if (p.loan_bank) loanRows.push(`<div><span>贷款银行</span><b>${esc(p.loan_bank)}</b></div>`);
+    const moneyHtml = isRent ? `
+      <div class="asset-money is-rent">
+        <div class="asset-money-main"><span>月租</span><b>${p.rent_cents != null ? `${money(p.rent_cents)}/月` : '—'}</b></div>
+        <div class="asset-money-sub">
+          <span>押金 ${p.deposit_cents != null ? money(p.deposit_cents) : '—'}</span>
+          <span>租期 ${esc(leaseRange)}</span>
+        </div>
+        ${(p.landlord || p.landlord_phone) ? `<div class="asset-money-line">${icon('user', { size: 15 })} <b>${esc(p.landlord || '房东未填')}</b>${p.landlord_phone ? ` · ${esc(p.landlord_phone)}` : ''}</div>` : ''}
+      </div>` : `
+      <div class="asset-money">
+        <div class="asset-money-main"><span>购入价</span><b>${p.purchase_price_cents != null ? money(p.purchase_price_cents) : '—'}</b></div>
+        <div class="asset-money-sub"><span>购入日期 ${p.purchase_date || '—'}</span></div>
+        ${hasLoan ? `<div class="asset-loan">
+          <div class="asset-loan-title">贷款情况</div>
+          <div class="asset-loan-grid">${loanRows.join('')}</div>
+        </div>` : ''}
+      </div>`;
     return `
     <a class="asset-card tone-${toneOf(p.type)}" href="#/family/properties/${p.id}">
       <div class="asset-head">
@@ -207,20 +226,18 @@ function propertyListHtml() {
         </div>
         <span class="asset-arrow">${icon('chevR', { size: 18 })}</span>
       </div>
-      <div class="asset-stats">
-        <div class="asset-stat"><b>${areaText}${p.area_sqm != null ? '<small>㎡</small>' : ''}</b><span>面积</span></div>
-        <div class="asset-stat"><b>${p.rooms_count || 0}<small>间</small></b><span>房间</span></div>
-        <div class="asset-stat"><b>${p.equipment_count || 0}<small>台</small></b><span>设备</span></div>
+      <div class="asset-kv-grid">
+        <div class="asset-kv"><span>建成年份</span><b>${esc(yearText)}</b></div>
+        <div class="asset-kv"><span>面积</span><b>${esc(areaText)}</b></div>
+        <div class="asset-kv"><span>房间 / 设备</span><b>${p.rooms_count || 0} 间 · ${p.equipment_count || 0} 台</b></div>
+        <div class="asset-kv"><span>用品 / 服务记录</span><b>${p.supplies_count || 0} 件 · ${p.records_count || 0} 条</b></div>
       </div>
-      <div class="asset-info-line">
-        <span class="asset-info-ic" aria-hidden="true">${icon('money', { size: 16 })}</span>
-        <div class="asset-info-main">
-          <b>${isRent ? (rentText ? `月租 ${rentText}` : '月租未填') : `购入价 ${ownText}`}</b>
-          <small>${isRent ? (leaseRange ? `租期 ${leaseRange}` : '租期未填') : (p.purchase_date ? `${p.purchase_date} 购入` : '购入日期未填')}</small>
-        </div>
-        ${sideParts.length ? `<span class="asset-info-side" title="${sideParts.join(' · ')}">${sideParts.join(' · ')}</span>` : ''}
+      ${moneyHtml}
+      ${p.notes ? `<div class="asset-note">${icon('notes', { size: 15 })}<span>${esc(p.notes)}</span></div>` : ''}
+      <div class="asset-foot">
+        <span class="asset-foot-left">保养计划 ${p.maintenance_count || 0} 项</span>
+        <span class="asset-foot-right">查看房屋档案 ${icon('chevR', { size: 14 })}</span>
       </div>
-      <div class="asset-foot">查看房屋档案 ${icon('chevR', { size: 14 })}</div>
     </a>`;
   }).join('') || empty('还没有房屋，点右上角新增');
   return `${pageHead('home', '房屋', '房屋信息、房间、墙漆、设备归属与保养记录',
@@ -312,6 +329,12 @@ function propertyDetailHtml() {
               ` : `
                 <div><span>购买日期</span><b>${esc(p.purchase_date || '—')}</b></div>
                 <div><span>购买价格</span><b>${money(p.purchase_price_cents)}</b></div>
+                ${p.loan_bank ? `<div><span>贷款银行</span><b>${esc(p.loan_bank)}</b></div>` : ''}
+                ${p.loan_total_cents != null ? `<div><span>贷款总额</span><b>${money(p.loan_total_cents)}</b></div>` : ''}
+                ${p.loan_balance_cents != null ? `<div><span>贷款余额</span><b>${money(p.loan_balance_cents)}</b></div>` : ''}
+                ${p.mortgage_monthly_cents != null ? `<div><span>月供</span><b>${money(p.mortgage_monthly_cents)}</b></div>` : ''}
+                ${p.loan_rate != null && p.loan_rate !== '' ? `<div><span>年利率</span><b>${esc(p.loan_rate)}%</b></div>` : ''}
+                ${p.loan_end_date ? `<div><span>还款截止</span><b>${esc(p.loan_end_date)}</b></div>` : ''}
               `}
               <div><span>建成年份</span><b>${esc(p.year_built || '—')}</b></div>
               <div><span>面积</span><b>${p.area_sqm ? esc(p.area_sqm) + ' ㎡' : '—'}</b></div>
@@ -363,8 +386,8 @@ function vehicleListHtml() {
   const cards = rows.map((v) => {
     const modelText = [v.make, v.model].filter(Boolean).join(' ');
     const subParts = [modelText, v.color].filter(Boolean);
-    const mile = v.current_mileage != null ? Number(v.current_mileage).toLocaleString('zh-CN') : '';
-    const purchaseDate = v.purchase_date ? String(v.purchase_date).slice(0, 10) : '';
+    const mile = v.current_mileage != null ? `${Number(v.current_mileage).toLocaleString('zh-CN')} 公里` : '—';
+    const purchaseDate = v.purchase_date ? String(v.purchase_date).slice(0, 10) : '—';
     return `
     <a class="asset-card tone-blue" href="#/family/vehicles/${v.id}">
       <div class="asset-head">
@@ -379,12 +402,17 @@ function vehicleListHtml() {
         <span class="asset-plate${v.plate ? '' : ' is-empty'}">${esc(v.plate || '未填车牌')}</span>
         ${v.vin ? `<span class="asset-vin" title="${esc(v.vin)}">VIN ${esc(v.vin)}</span>` : ''}
       </div>
-      <div class="asset-stats">
-        <div class="asset-stat"><b>${mile ? `${mile}<small>公里</small>` : '—'}</b><span>当前里程</span></div>
-        <div class="asset-stat"><b>${v.purchase_price_cents != null ? money(v.purchase_price_cents) : '—'}</b><span>购入价</span></div>
-        <div class="asset-stat"><b class="is-text">${purchaseDate || '—'}</b><span>购入日期</span></div>
+      <div class="asset-kv-grid">
+        <div class="asset-kv"><span>购入价</span><b>${v.purchase_price_cents != null ? money(v.purchase_price_cents) : '—'}</b></div>
+        <div class="asset-kv"><span>购入日期</span><b>${esc(purchaseDate)}</b></div>
+        <div class="asset-kv"><span>当前里程</span><b>${esc(mile)}</b></div>
+        <div class="asset-kv"><span>车身颜色</span><b>${esc(v.color || '—')}</b></div>
       </div>
-      <div class="asset-foot">查看车辆档案 ${icon('chevR', { size: 14 })}</div>
+      ${v.notes ? `<div class="asset-note">${icon('notes', { size: 15 })}<span>${esc(v.notes)}</span></div>` : ''}
+      <div class="asset-foot">
+        <span class="asset-foot-left">保养 ${v.maintenance_count || 0} 项 · 保修 ${v.warranties_count || 0} 份 · 记录 ${v.records_count || 0} 条</span>
+        <span class="asset-foot-right">查看车辆档案 ${icon('chevR', { size: 14 })}</span>
+      </div>
     </a>`;
   }).join('') || empty('还没有车辆，点右上角新增');
   return `${pageHead('car', '车辆', '里程、保养、维修与保修记录',

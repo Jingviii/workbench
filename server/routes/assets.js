@@ -189,9 +189,16 @@ const routes = async (app) => {
     ).all(archived);
     const roomCount = db.prepare(`SELECT property_id, COUNT(*) c FROM rooms GROUP BY property_id`).all();
     const equipCount = db.prepare(`SELECT property_id, COUNT(*) c FROM equipment WHERE property_id IS NOT NULL GROUP BY property_id`).all();
-    const rc = new Map(roomCount.map((r) => [r.property_id, r.c]));
-    const ec = new Map(equipCount.map((r) => [r.property_id, r.c]));
-    return rows.map((p) => ({ ...p, rooms_count: rc.get(p.id) || 0, equipment_count: ec.get(p.id) || 0 }));
+    const supplyCount = db.prepare(`SELECT property_id, COUNT(*) c FROM supplies WHERE property_id IS NOT NULL GROUP BY property_id`).all();
+    const recCount = db.prepare(`SELECT asset_id, COUNT(*) c FROM service_records WHERE asset_type='PROPERTY' GROUP BY asset_id`).all();
+    const mtCount = db.prepare(`SELECT asset_id, COUNT(*) c FROM maintenance_schedules WHERE asset_type='PROPERTY' AND is_active=1 GROUP BY asset_id`).all();
+    const toMap = (arr) => new Map(arr.map((r) => [r.property_id ?? r.asset_id, r.c]));
+    const rc = toMap(roomCount); const ec = toMap(equipCount); const sc = toMap(supplyCount);
+    const rcc = toMap(recCount); const mcc = toMap(mtCount);
+    return rows.map((p) => ({
+      ...p, rooms_count: rc.get(p.id) || 0, equipment_count: ec.get(p.id) || 0, supplies_count: sc.get(p.id) || 0,
+      records_count: rcc.get(p.id) || 0, maintenance_count: mcc.get(p.id) || 0,
+    }));
   });
 
   app.get('/api/home/properties/:id', async (req, reply) => {
@@ -231,16 +238,20 @@ const routes = async (app) => {
     if (!name) return bad(reply, '房屋名称不能为空');
     const own = normOwnership(b.ownership);
     const isRent = own === 'RENT';
+    const loanRate = !isRent && b.loan_rate !== undefined && b.loan_rate !== null && b.loan_rate !== '' ? real(b.loan_rate) : null;
     const r = db.prepare(
       `INSERT INTO properties(name,type,address,purchase_date,purchase_price_cents,year_built,area_sqm,notes,
-        ownership,rent_cents,deposit_cents,lease_start,lease_end,landlord,landlord_phone,created_at,updated_at)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+        ownership,rent_cents,deposit_cents,lease_start,lease_end,landlord,landlord_phone,
+        loan_bank,loan_total_cents,loan_balance_cents,mortgage_monthly_cents,loan_rate,loan_end_date,created_at,updated_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
     ).run(name, str(b.type) || 'HOUSE', str(b.address),
       isRent ? null : cleanDate(b.purchase_date), isRent ? null : int(b.purchase_price_cents),
       int(b.year_built), real(b.area_sqm), str(b.notes, 2000),
       own, isRent ? int(b.rent_cents) : null, isRent ? int(b.deposit_cents) : null,
       isRent ? cleanDate(b.lease_start) : null, isRent ? cleanDate(b.lease_end) : null,
       isRent ? str(b.landlord) : null, isRent ? str(b.landlord_phone) : null,
+      isRent ? null : str(b.loan_bank), isRent ? null : int(b.loan_total_cents), isRent ? null : int(b.loan_balance_cents),
+      isRent ? null : int(b.mortgage_monthly_cents), loanRate, isRent ? null : cleanDate(b.loan_end_date),
       d.nowStr(), d.nowStr());
     return { id: Number(r.lastInsertRowid) };
   });
@@ -254,15 +265,19 @@ const routes = async (app) => {
     if (!name) return bad(reply, '房屋名称不能为空');
     const own = normOwnership(b.ownership);
     const isRent = own === 'RENT';
+    const loanRate = !isRent && b.loan_rate !== undefined && b.loan_rate !== null && b.loan_rate !== '' ? real(b.loan_rate) : null;
     db.prepare(
       `UPDATE properties SET name=?,type=?,address=?,purchase_date=?,purchase_price_cents=?,year_built=?,area_sqm=?,notes=?,
-        ownership=?,rent_cents=?,deposit_cents=?,lease_start=?,lease_end=?,landlord=?,landlord_phone=?,archived=?,updated_at=? WHERE id=?`
+        ownership=?,rent_cents=?,deposit_cents=?,lease_start=?,lease_end=?,landlord=?,landlord_phone=?,
+        loan_bank=?,loan_total_cents=?,loan_balance_cents=?,mortgage_monthly_cents=?,loan_rate=?,loan_end_date=?,archived=?,updated_at=? WHERE id=?`
     ).run(name, str(b.type) || 'HOUSE', str(b.address),
       isRent ? null : cleanDate(b.purchase_date), isRent ? null : int(b.purchase_price_cents),
       int(b.year_built), real(b.area_sqm), str(b.notes, 2000),
       own, isRent ? int(b.rent_cents) : null, isRent ? int(b.deposit_cents) : null,
       isRent ? cleanDate(b.lease_start) : null, isRent ? cleanDate(b.lease_end) : null,
       isRent ? str(b.landlord) : null, isRent ? str(b.landlord_phone) : null,
+      isRent ? null : str(b.loan_bank), isRent ? null : int(b.loan_total_cents), isRent ? null : int(b.loan_balance_cents),
+      isRent ? null : int(b.mortgage_monthly_cents), loanRate, isRent ? null : cleanDate(b.loan_end_date),
       b.archived ? 1 : 0, d.nowStr(), id);
     return { ok: true };
   });
@@ -330,7 +345,12 @@ const routes = async (app) => {
   app.get('/api/home/vehicles', async (req) => {
     const db = app.db;
     const archived = (req.query || {}).archived === '1' ? 1 : 0;
-    return db.prepare(`SELECT * FROM vehicles WHERE archived=? ORDER BY name COLLATE NOCASE, id`).all(archived);
+    const today = d.today();
+    return db.prepare(`SELECT v.*,
+        (SELECT COUNT(*) FROM service_records r WHERE r.asset_type='VEHICLE' AND r.asset_id=v.id) AS records_count,
+        (SELECT COUNT(*) FROM maintenance_schedules m WHERE m.asset_type='VEHICLE' AND m.asset_id=v.id AND m.is_active=1) AS maintenance_count,
+        (SELECT COUNT(*) FROM warranties w WHERE w.asset_type='VEHICLE' AND w.asset_id=v.id AND (w.expiration_date IS NULL OR w.expiration_date>=?)) AS warranties_count
+      FROM vehicles v WHERE v.archived=? ORDER BY v.name COLLATE NOCASE, v.id`).all(today, archived);
   });
 
   app.get('/api/home/vehicles/:id', async (req, reply) => {

@@ -1266,7 +1266,7 @@ test('宠物档案：并入成员列表、与人同一套记录、删除清理',
 test('房屋租赁信息：租赁字段保存、切换自有后清空、默认自有', async () => {
   const { app, cookie } = await setup();
   const cols = app.db.prepare(`PRAGMA table_info(properties)`).all().map((c) => c.name);
-  for (const k of ['ownership', 'rent_cents', 'deposit_cents', 'lease_start', 'lease_end', 'landlord', 'landlord_phone']) {
+  for (const k of ['ownership', 'rent_cents', 'deposit_cents', 'lease_start', 'lease_end', 'landlord', 'landlord_phone', 'loan_bank', 'loan_total_cents', 'loan_balance_cents', 'mortgage_monthly_cents', 'loan_rate', 'loan_end_date']) {
     assert.ok(cols.includes(k), `properties 应有 ${k}`);
   }
   const pid = await mk(app, cookie, '/api/home/properties', {
@@ -1288,6 +1288,8 @@ test('房屋租赁信息：租赁字段保存、切换自有后清空、默认�
   await okJson(app, cookie, 'PUT', `/api/home/properties/${pid}`, {
     name: '出租屋', type: 'CONDO', ownership: 'OWN', purchase_date: '2024-05-01', purchase_price_cents: 1200000,
     rent_cents: 999, lease_start: '2026-01-01', landlord: '残留',
+    loan_bank: '建设银行', loan_total_cents: 80000000, loan_balance_cents: 60000000,
+    mortgage_monthly_cents: 350000, loan_rate: 3.1, loan_end_date: '2044-05-01',
   });
   p = (await okJson(app, cookie, 'GET', '/api/home/properties')).find((x) => x.id === pid);
   assert.strictEqual(p.ownership, 'OWN');
@@ -1296,6 +1298,26 @@ test('房屋租赁信息：租赁字段保存、切换自有后清空、默认�
   assert.strictEqual(p.rent_cents, null);
   assert.strictEqual(p.lease_start, null);
   assert.strictEqual(p.landlord, null);
+  assert.strictEqual(p.loan_bank, '建设银行');
+  assert.strictEqual(p.loan_total_cents, 80000000);
+  assert.strictEqual(p.loan_balance_cents, 60000000);
+  assert.strictEqual(p.mortgage_monthly_cents, 350000);
+  assert.strictEqual(p.loan_rate, 3.1);
+  assert.strictEqual(p.loan_end_date, '2044-05-01');
+
+  // 切回租赁：购买与贷款字段一起清空
+  await okJson(app, cookie, 'PUT', `/api/home/properties/${pid}`, {
+    name: '出租屋', type: 'CONDO', ownership: 'RENT', rent_cents: 300000, purchase_date: '2024-05-01',
+    purchase_price_cents: 1200000, loan_total_cents: 80000000, loan_balance_cents: 60000000, mortgage_monthly_cents: 350000,
+  });
+  p = (await okJson(app, cookie, 'GET', '/api/home/properties')).find((x) => x.id === pid);
+  assert.strictEqual(p.ownership, 'RENT');
+  assert.strictEqual(p.rent_cents, 300000);
+  assert.strictEqual(p.purchase_date, null);
+  assert.strictEqual(p.purchase_price_cents, null);
+  assert.strictEqual(p.loan_total_cents, null);
+  assert.strictEqual(p.loan_balance_cents, null);
+  assert.strictEqual(p.mortgage_monthly_cents, null);
 
   const p2 = await mk(app, cookie, '/api/home/properties', { name: '自住房' });
   const row = (await okJson(app, cookie, 'GET', '/api/home/properties')).find((x) => x.id === p2);
