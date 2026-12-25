@@ -34,6 +34,8 @@ import * as notesView from './views/notes.js';
 import * as passwordsView from './views/passwords.js';
 import * as linksView from './views/links.js';
 import * as miniView from './views/mini.js';
+import * as costToolsView from './views/costTools.js';
+import * as pomodoroView from './views/pomodoro.js';
 
 const views = {
   home: homeView,
@@ -54,9 +56,10 @@ const views = {
   links: linksView,
   'mini-days': miniView,
   'mini-rmb': miniView,
-  'mini-convert': miniView,
-  'mini-mortgage': miniView,
-  'mini-calc': miniView,
+  'mini-date': miniView,
+  'mini-percent': miniView,
+  'mini-pomodoro': pomodoroView,
+  'mini-cost': costToolsView,
 };
 
 function renderShell() {
@@ -98,7 +101,7 @@ function renderShell() {
   const mm = state.miniModules || {};
   const miniOn = mm.enabled !== false;
   let anyMiniVisible = false;
-  ['mini-days', 'mini-rmb', 'mini-convert', 'mini-mortgage', 'mini-calc'].forEach((k) => {
+  ['mini-days', 'mini-rmb', 'mini-pomodoro', 'mini-cost', 'mini-date', 'mini-percent'].forEach((k) => {
     const show = miniOn && mm[k] !== false;
     if (show) anyMiniVisible = true;
     qsa(`[data-nav="${k}"]`).forEach((a) => a.classList.toggle('hidden', !show));

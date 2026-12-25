@@ -1,6 +1,6 @@
 'use strict';
 
-// 小工具：天数计算器 / 金额大写 / 单位换算 / 贷款月供 / 计算器
+// 小工具：天数计算器 / 金额大写 / 日期推算 / 百分比计算（番茄钟、造价小工具各自独立模块）
 // 每个小工具是一条独立路由（mini-days 等），共用本模块，状态存 localStorage
 import { state } from '../state.js';
 import { esc } from '../util/dom.js';
@@ -24,9 +24,8 @@ export async function load() { loadState(); }
 const TOOLS = {
   'mini-days': { title: '天数计算器', desc: '计算两个日期相隔天数，附带工作日 / 周末统计', ic: 'cal' },
   'mini-rmb': { title: '金额大写', desc: '人民币金额转中文大写，适合填写单据、合同', ic: 'money' },
-  'mini-convert': { title: '单位换算', desc: '长度 / 重量 / 面积 / 体积常用单位互换', ic: 'refresh' },
-  'mini-mortgage': { title: '贷款月供', desc: '等额本息 / 等额本金：月供、总利息、还款总额测算', ic: 'home' },
-  'mini-calc': { title: '计算器', desc: '四则运算与括号，支持键盘输入', ic: 'calculator' },
+  'mini-date': { title: '日期推算', desc: '从指定日期往后 / 往前推 N 天，算出对应日期与星期', ic: 'calendarHeart' },
+  'mini-percent': { title: '百分比计算', desc: '占比、涨跌幅、求部分三类常用百分比计算', ic: 'percent' },
 };
 
 function pageHead(meta) {
@@ -42,9 +41,8 @@ export function render(viewEl) {
   viewEl.innerHTML = `<div class="mini-page">${pageHead(meta)}<div id="miniBody"></div></div>`;
   const body = viewEl.querySelector('#miniBody');
   if (name === 'mini-rmb') renderRmb(body);
-  else if (name === 'mini-convert') renderConvert(body);
-  else if (name === 'mini-mortgage') renderMortgage(body);
-  else if (name === 'mini-calc') renderCalc(body);
+  else if (name === 'mini-date') renderDateAdd(body);
+  else if (name === 'mini-percent') renderPercent(body);
   else renderDays(body);
 }
 
@@ -57,6 +55,7 @@ function parseDate(s) {
   if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
   return dt;
 }
+const fmtNum = (v) => { const n = Number(v); if (!Number.isFinite(n)) return ''; return String(Number(n.toPrecision(10))); };
 const p2 = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 
@@ -178,211 +177,115 @@ function renderRmb(body) {
   refresh();
 }
 
-/* ---------------- 单位换算 ---------------- */
-const UNITS = {
-  '长度': { u: ['米', '千米', '厘米', '毫米'], f: [1, 0.001, 100, 1000] },
-  '重量': { u: ['千克', '克', '吨', '斤'], f: [1, 1000, 0.001, 2] },
-  '面积': { u: ['平方米', '平方千米', '亩', '公顷'], f: [1, 0.000001, 0.0015, 0.0001] },
-  '体积': { u: ['立方米', '升', '毫升', '立方厘米'], f: [1, 1000, 1000000, 1000000] },
-};
-const fmtNum = (v) => {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return '';
-  return String(Number(n.toPrecision(10)));
-};
-
-function renderConvert(body) {
-  const cv = S.conv || (S.conv = { g: '长度', i: 0, j: 1, v: '1' });
-  if (!UNITS[cv.g]) cv.g = '长度';
-  const grp = UNITS[cv.g];
-  if (cv.i >= grp.u.length) cv.i = 0;
-  if (cv.j >= grp.u.length) cv.j = 1;
-  if (cv.i === cv.j) cv.j = (cv.i + 1) % grp.u.length;
+/* ---------------- 日期推算 ---------------- */
+function renderDateAdd(body) {
+  const st = S.dateAdd || (S.dateAdd = { start: _today(), n: '30', dir: 'after' });
   const calc = () => {
-    const val = parseFloat(cv.v);
-    if (!Number.isFinite(val)) return '';
-    return fmtNum(val * (grp.f[cv.j] / grp.f[cv.i]));
+    const d = parseDate(st.start);
+    const n = Math.floor(Number(st.n));
+    if (!d) return { err: '请选择起始日期' };
+    if (!Number.isFinite(n)) return { err: '请输入整数天数' };
+    const out = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    out.setDate(out.getDate() + (st.dir === 'before' ? -n : n));
+    const wd = ['日', '一', '二', '三', '四', '五', '六'][out.getDay()];
+    return { out: ymd(out), wd, raw: out };
   };
   body.innerHTML = `
     <div class="card mini-card">
-      <div class="seg-row mini-seg">
-        ${Object.keys(UNITS).map((g) => `<button class="seg ${cv.g === g ? 'on' : ''}" data-conv-g="${g}">${g}</button>`).join('')}
-      </div>
-      <div class="mini-conv-grid">
-        <div class="mini-field">
-          <label>从</label>
-          <div class="mini-conv-row">
-            <input class="input" id="cvInput" inputmode="decimal" value="${esc(cv.v)}">
-            <select class="input" id="cvFrom">${grp.u.map((u, i) => `<option value="${i}" ${i === cv.i ? 'selected' : ''}>${u}</option>`).join('')}</select>
-          </div>
-        </div>
-        <button type="button" class="btn btn-sm mini-swap" id="cvSwap" title="互换单位">${icon('refresh', { size: 15 })}</button>
-        <div class="mini-field">
-          <label>到</label>
-          <div class="mini-conv-row">
-            <input class="input mini-conv-res" id="cvResult" readonly value="${esc(calc())}">
-            <select class="input" id="cvTo">${grp.u.map((u, i) => `<option value="${i}" ${i === cv.j ? 'selected' : ''}>${u}</option>`).join('')}</select>
-          </div>
-        </div>
-      </div>
-      <div class="mini-note" id="cvFormula"></div>
-    </div>`;
-  const inp = body.querySelector('#cvInput'), fromSel = body.querySelector('#cvFrom'), toSel = body.querySelector('#cvTo');
-  const resEl = body.querySelector('#cvResult'), formula = body.querySelector('#cvFormula');
-  const refresh = () => {
-    const out = calc();
-    resEl.value = out;
-    const val = parseFloat(cv.v);
-    formula.textContent = Number.isFinite(val) && out
-      ? `${val} ${grp.u[cv.i]} = ${out} ${grp.u[cv.j]}`
-      : '输入数值后自动换算';
-  };
-  inp.addEventListener('input', () => { cv.v = inp.value; saveState(); refresh(); });
-  fromSel.addEventListener('change', () => { cv.i = Number(fromSel.value); if (cv.i === cv.j) cv.j = (cv.i + 1) % grp.u.length; saveState(); renderConvert(body); });
-  toSel.addEventListener('change', () => { cv.j = Number(toSel.value); if (cv.i === cv.j) cv.i = (cv.j + 1) % grp.u.length; saveState(); renderConvert(body); });
-  body.querySelector('#cvSwap').addEventListener('click', () => { const t = cv.i; cv.i = cv.j; cv.j = t; saveState(); renderConvert(body); });
-  body.querySelectorAll('[data-conv-g]').forEach((b) => b.addEventListener('click', () => { cv.g = b.dataset.convG; cv.i = 0; cv.j = 1; saveState(); renderConvert(body); }));
-  refresh();
-}
-
-/* ---------------- 贷款月供 ---------------- */
-const fmtMoney = (n) => (Number.isFinite(n) ? '¥' + Number(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
-
-function loanCalc(st) {
-  const amount = parseFloat(st.amount), rate = parseFloat(st.rate), years = parseFloat(st.years);
-  if (!Number.isFinite(amount) || amount <= 0) return { err: '请输入大于 0 的贷款总额' };
-  if (!Number.isFinite(rate) || rate < 0 || rate > 50) return { err: '年利率需在 0–50% 之间' };
-  if (!Number.isFinite(years) || years <= 0 || years > 50) return { err: '贷款年限需在 0–50 年之间' };
-  const n = Math.round(years * 12);
-  const r = rate / 100 / 12;
-  if (st.mode === 'principal') {
-    const principal = amount / n;
-    const first = principal + amount * r;
-    const decrease = principal * r;
-    const interest = amount * r * (n + 1) / 2;
-    return { principal, first, decrease, last: principal + principal * r, interest, total: amount + interest, months: n };
-  }
-  const monthly = r === 0 ? amount / n : amount * r * Math.pow(1 + r, n) / (Math.pow(1 + r, n) - 1);
-  const total = monthly * n;
-  return { monthly, interest: total - amount, total, months: n };
-}
-
-function renderMortgage(body) {
-  const st = S.loan || (S.loan = { amount: '1000000', rate: '3.1', years: '30', mode: 'equal' });
-  body.innerHTML = `
-    <div class="card mini-card">
-      <div class="seg-row mini-seg">
-        <button class="seg ${st.mode !== 'principal' ? 'on' : ''}" data-loan-mode="equal">等额本息</button>
-        <button class="seg ${st.mode === 'principal' ? 'on' : ''}" data-loan-mode="principal">等额本金</button>
-      </div>
       <div class="mini-grid mini-grid-3">
-        <div class="mini-field"><label>贷款总额（元）</label><input class="input" id="mlAmount" inputmode="decimal" value="${esc(st.amount)}"></div>
-        <div class="mini-field"><label>年利率（%）</label><input class="input" id="mlRate" inputmode="decimal" value="${esc(st.rate)}"></div>
-        <div class="mini-field"><label>贷款年限（年）</label><input class="input" id="mlYears" inputmode="decimal" value="${esc(st.years)}"></div>
+        <div class="mini-field"><label>起始日期</label><input class="input datepicker" id="daStart" readonly value="${esc(st.start)}"></div>
+        <div class="mini-field"><label>天数</label><input class="input" id="daN" inputmode="numeric" value="${esc(st.n)}" placeholder="如 30"></div>
+        <div class="mini-field"><label>方向</label>
+          <div class="seg-row">
+            <button type="button" class="seg ${st.dir !== 'before' ? 'on' : ''}" data-date-dir="after">往后推</button>
+            <button type="button" class="seg ${st.dir === 'before' ? 'on' : ''}" data-date-dir="before">往前推</button>
+          </div>
+        </div>
       </div>
-      <div id="mlResult"></div>
-      <div class="mini-note">等额本息每月还款额相同；等额本金每月归还相同本金、利息逐月减少。结果仅供参考，实际以银行还款计划为准。</div>
+      <div class="mini-result" id="daResult"></div>
+      <div class="mini-note">常用于倒排计划、算到期日 / 开工前日期；只按自然日计算，自动处理月长与闰年。</div>
     </div>`;
-  const amountEl = body.querySelector('#mlAmount'), rateEl = body.querySelector('#mlRate'), yearsEl = body.querySelector('#mlYears');
-  const out = body.querySelector('#mlResult');
+  const startEl = body.querySelector('#daStart'), nEl = body.querySelector('#daN'), res = body.querySelector('#daResult');
+  toPicker(startEl);
   const refresh = () => {
-    const r = loanCalc(st);
-    if (r.err) { out.innerHTML = `<div class="mini-result is-err">${esc(r.err)}</div>`; return; }
-    const cards = st.mode === 'principal'
-      ? [['首月月供', fmtMoney(r.first)], ['每月递减', fmtMoney(r.decrease)], ['总利息', fmtMoney(r.interest)], ['还款总额', fmtMoney(r.total)]]
-      : [['每月月供', fmtMoney(r.monthly)], ['总利息', fmtMoney(r.interest)], ['还款总额', fmtMoney(r.total)], ['贷款本金', fmtMoney(parseFloat(st.amount))]];
-    out.innerHTML = `<div class="mini-metrics">${cards.map(([k, v]) => `<div class="mini-metric"><span>${k}</span><b>${v}</b></div>`).join('')}</div>`;
+    const r = calc();
+    if (r.err) { res.textContent = r.err; res.classList.add('is-err'); return; }
+    res.classList.remove('is-err');
+    res.innerHTML = `${r.out} <small>星期${r.wd}</small>`;
   };
-  amountEl.addEventListener('input', () => { st.amount = amountEl.value; saveState(); refresh(); });
-  rateEl.addEventListener('input', () => { st.rate = rateEl.value; saveState(); refresh(); });
-  yearsEl.addEventListener('input', () => { st.years = yearsEl.value; saveState(); refresh(); });
-  body.querySelectorAll('[data-loan-mode]').forEach((b) => b.addEventListener('click', () => {
-    st.mode = b.dataset.loanMode; saveState();
-    body.querySelectorAll('[data-loan-mode]').forEach((x) => x.classList.toggle('on', x === b));
+  startEl.addEventListener('change', () => { st.start = startEl.value; saveState(); refresh(); });
+  nEl.addEventListener('input', () => { st.n = nEl.value; saveState(); refresh(); });
+  body.querySelectorAll('[data-date-dir]').forEach((b) => b.addEventListener('click', () => {
+    st.dir = b.dataset.dateDir; saveState();
+    body.querySelectorAll('[data-date-dir]').forEach((x) => x.classList.toggle('on', x === b));
     refresh();
   }));
   refresh();
 }
 
-/* ---------------- 计算器 ---------------- */
-function evalExpr(expr) {
-  let s = String(expr || '').trim();
-  if (!s) return null;
-  s = s.replace(/[（]/g, '(').replace(/[）]/g, ')')
-    .replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xFEE0))
-    .replace(/＋/g, '+').replace(/－/g, '-').replace(/＊|×/g, '*').replace(/／|÷/g, '/').replace(/．/g, '.');
-  if (!/^[\d+\-*/().%\s]+$/.test(s)) throw new Error('表达式只能包含数字和 + - × ÷ ( ) %');
-  const v = Function(`"use strict"; return (${s});`)();
-  if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error('无法计算');
-  return v;
-}
-function fmtCalcResult(v) {
-  if (v === null) return '';
-  const rounded = Math.round(v * 1e10) / 1e10;
-  return String(rounded);
-}
-
-function renderCalc(body) {
-  const st = S.calc || (S.calc = { expr: '' });
-  const keys = [
-    ['C', 'cls-alt'], ['⌫', 'cls-alt'], ['(', 'cls-alt'], [')', 'cls-alt'],
-    ['7', ''], ['8', ''], ['9', ''], ['÷', 'cls-op'],
-    ['4', ''], ['5', ''], ['6', ''], ['×', 'cls-op'],
-    ['1', ''], ['2', ''], ['3', ''], ['−', 'cls-op'],
-    ['0', ''], ['.', ''], ['%', ''], ['+', 'cls-op'],
-  ];
+/* ---------------- 百分比计算 ---------------- */
+function renderPercent(body) {
+  const st = S.percent || (S.percent = { mode: 'share', a: '30', b: '200', p: '15' });
   body.innerHTML = `
     <div class="card mini-card">
-      <div class="mini-calc-display">
-        <input class="input mini-calc-expr" id="mcExpr" placeholder="输入算式，如 (1200+300)×0.9" value="${esc(st.expr)}" autocomplete="off">
-        <div class="mini-calc-res" id="mcRes"></div>
+      <div class="seg-row mini-seg">
+        <button class="seg ${st.mode === 'share' ? 'on' : ''}" data-pct-mode="share">A 占 B 的比例</button>
+        <button class="seg ${st.mode === 'change' ? 'on' : ''}" data-pct-mode="change">从 A 到 B 涨跌幅</button>
+        <button class="seg ${st.mode === 'part' ? 'on' : ''}" data-pct-mode="part">求 B 的 P%</button>
       </div>
-      <div class="mini-calc-keys">
-        ${keys.map(([k, cls]) => `<button type="button" class="mini-key ${cls}" data-calc-key="${k}">${k}</button>`).join('')}
-      </div>
-      <button type="button" class="mini-key cls-eq mini-key-eq" data-calc-key="=">=</button>
-      <div class="mini-note">支持 + − × ÷ 与括号；结果实时预览，按回车或「=」把结果填回输入框。% 为取余运算。</div>
+      <div id="pctFields"></div>
+      <div class="mini-result" id="pctResult"></div>
+      <div class="mini-note" id="pctNote"></div>
     </div>`;
-  const inp = body.querySelector('#mcExpr'), res = body.querySelector('#mcRes');
-  const preview = () => {
-    try {
-      const v = evalExpr(inp.value);
-      if (v === null) { res.textContent = ''; res.classList.remove('is-err'); return null; }
-      const txt = fmtCalcResult(v);
-      res.textContent = '= ' + txt;
+  const fields = body.querySelector('#pctFields'), res = body.querySelector('#pctResult'), note = body.querySelector('#pctNote');
+  const sub = (s) => '<small>%</small>';
+  const fieldsHtml = () => {
+    if (st.mode === 'share') return `<div class="mini-grid mini-grid-2">
+      <div class="mini-field"><label>A（部分）</label><input class="input" data-pct="a" inputmode="decimal" value="${esc(st.a)}"></div>
+      <div class="mini-field"><label>B（总量）</label><input class="input" data-pct="b" inputmode="decimal" value="${esc(st.b)}"></div>
+    </div>`;
+    if (st.mode === 'change') return `<div class="mini-grid mini-grid-2">
+      <div class="mini-field"><label>A（原值）</label><input class="input" data-pct="a" inputmode="decimal" value="${esc(st.a)}"></div>
+      <div class="mini-field"><label>B（新值）</label><input class="input" data-pct="b" inputmode="decimal" value="${esc(st.b)}"></div>
+    </div>`;
+    return `<div class="mini-grid mini-grid-2">
+      <div class="mini-field"><label>B（基数）</label><input class="input" data-pct="b" inputmode="decimal" value="${esc(st.b)}"></div>
+      <div class="mini-field"><label>P（百分比）</label><input class="input" data-pct="p" inputmode="decimal" value="${esc(st.p)}"></div>
+    </div>`;
+  };
+  const refresh = () => {
+    const a = parseFloat(st.a), b = parseFloat(st.b), p = parseFloat(st.p);
+    const err = (m) => { res.textContent = m; res.classList.add('is-err'); note.textContent = ''; };
+    if (st.mode === 'share') {
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return err('请输入 A 和 B');
+      if (b === 0) return err('B 不能为 0');
       res.classList.remove('is-err');
-      return txt;
-    } catch (e) {
-      res.textContent = e.message;
-      res.classList.add('is-err');
-      return null;
+      res.innerHTML = `${fmtNum(a / b * 100)}${sub('')}`;
+      note.textContent = `${fmtNum(a)} 是 ${fmtNum(b)} 的 ${fmtNum(a / b * 100)}%`;
+    } else if (st.mode === 'change') {
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return err('请输入 A 和 B');
+      if (a === 0) return err('A 不能为 0');
+      const pct = (b - a) / a * 100;
+      res.classList.remove('is-err');
+      res.innerHTML = `${pct > 0 ? '+' : ''}${fmtNum(pct)}${sub('')}`;
+      note.textContent = `从 ${fmtNum(a)} 到 ${fmtNum(b)}，${pct >= 0 ? '上涨' : '下降'} ${fmtNum(Math.abs(pct))}%`;
+    } else {
+      if (!Number.isFinite(b) || !Number.isFinite(p)) return err('请输入 B 和百分比 P');
+      res.classList.remove('is-err');
+      res.innerHTML = `${fmtNum(b * p / 100)}`;
+      note.textContent = `${fmtNum(b)} × ${fmtNum(p)}% = ${fmtNum(b * p / 100)}`;
     }
   };
-  const setExpr = (v) => { inp.value = v; st.expr = v; saveState(); };
-  inp.addEventListener('input', () => { st.expr = inp.value; saveState(); preview(); });
-  inp.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      const v = preview();
-      if (v !== null) setExpr(v);
-    }
-  });
-  body.querySelectorAll('[data-calc-key]').forEach((btn) => btn.addEventListener('click', () => {
-    const k = btn.dataset.calcKey;
-    const start = inp.selectionStart == null ? inp.value.length : inp.selectionStart;
-    const end = inp.selectionEnd == null ? inp.value.length : inp.selectionEnd;
-    if (k === 'C') { setExpr(''); res.textContent = ''; res.classList.remove('is-err'); inp.focus(); return; }
-    if (k === '⌫') {
-      if (start === end && start > 0) setExpr(inp.value.slice(0, start - 1) + inp.value.slice(end));
-      else if (start !== end) setExpr(inp.value.slice(0, start) + inp.value.slice(end));
-      inp.focus(); try { inp.setSelectionRange(Math.max(0, start - (start === end ? 1 : 0)), Math.max(0, start - (start === end ? 1 : 0))); } catch {}
-      preview(); return;
-    }
-    if (k === '=') { const v = preview(); if (v !== null) { setExpr(v); inp.focus(); try { inp.setSelectionRange(v.length, v.length); } catch {} } return; }
-    const ins = k === '×' ? '*' : k === '÷' ? '/' : k === '−' ? '-' : k;
-    setExpr(inp.value.slice(0, start) + ins + inp.value.slice(end));
-    inp.focus(); try { inp.setSelectionRange(start + ins.length, start + ins.length); } catch {}
-    preview();
+  const bindFields = () => {
+    fields.querySelectorAll('[data-pct]').forEach((inp) => inp.addEventListener('input', () => {
+      st[inp.dataset.pct] = inp.value; saveState(); refresh();
+    }));
+  };
+  const build = () => { fields.innerHTML = fieldsHtml(); bindFields(); refresh(); };
+  body.querySelectorAll('[data-pct-mode]').forEach((b) => b.addEventListener('click', () => {
+    st.mode = b.dataset.pctMode; saveState();
+    body.querySelectorAll('[data-pct-mode]').forEach((x) => x.classList.toggle('on', x === b));
+    build();
   }));
-  preview();
+  build();
 }

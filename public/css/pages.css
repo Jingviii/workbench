@@ -3178,3 +3178,7 @@ html[data-mode="dark"] .asset-card.tone-teal { --ac: #4fd1c5; --ac-soft: rgba(79
   .mini-result { font-size: 22px; }
   .mini-card { padding: 16px; }
 }
+
+/* 小工具·造价小工具：四张卡片单列排布，取消旧快捷工具按 nth-child 摆位 */
+.tools-grid.cost-tools-grid { grid-template-columns: minmax(0, 1fr); max-width: 1180px; }
+.tools-grid.cost-tools-grid > .card:nth-child(n) { grid-column: 1 / -1 !important; grid-row: auto !important; }

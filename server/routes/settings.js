@@ -390,19 +390,25 @@ const routes = async (app) => {
   });
 
   // ---------- 小工具模块开关（总开关 + 5 个工具，导航栏显隐） ----------
-  const MINI_DEFAULT = { enabled: true, 'mini-days': true, 'mini-rmb': true, 'mini-convert': true, 'mini-mortgage': true, 'mini-calc': true };
-  const MINI_KEYS = ['enabled', 'mini-days', 'mini-rmb', 'mini-convert', 'mini-mortgage', 'mini-calc'];
+  const MINI_DEFAULT = { enabled: true, 'mini-days': true, 'mini-rmb': true, 'mini-pomodoro': true, 'mini-cost': true, 'mini-date': true, 'mini-percent': true };
+  const MINI_KEYS = ['enabled', 'mini-days', 'mini-rmb', 'mini-pomodoro', 'mini-cost', 'mini-date', 'mini-percent'];
+  const miniModulesOf = () => {
+    const saved = config.load().miniModules || {};
+    const out = { ...MINI_DEFAULT };
+    MINI_KEYS.forEach((k) => { if (typeof saved[k] === 'boolean') out[k] = saved[k]; });
+    return out;
+  };
   app.get('/api/settings/mini-modules', async () => {
-    return { modules: { ...MINI_DEFAULT, ...(config.load().miniModules || {}) } };
+    return { modules: miniModulesOf() };
   });
 
   app.put('/api/settings/mini-modules', async (req, reply) => {
     const body = req.body || {};
-    const cur = { ...MINI_DEFAULT, ...(config.load().miniModules || {}) };
+    const cur = miniModulesOf();
     const patch = {};
     MINI_KEYS.forEach((k) => { if (typeof body[k] === 'boolean') patch[k] = body[k]; });
     config.save({ miniModules: { ...cur, ...patch } });
-    return { modules: { ...MINI_DEFAULT, ...(config.load().miniModules || {}) } };
+    return { modules: miniModulesOf() };
   });
 
   // ---------- 顶部提醒通知条 ----------
@@ -480,7 +486,7 @@ const routes = async (app) => {
     day: ['home', 'plan'],
     work: ['projects', 'annual', 'fees', 'worklog'],
     tool: ['notes', 'passwords', 'links'],
-    mini: ['mini-days', 'mini-rmb', 'mini-convert', 'mini-mortgage', 'mini-calc'],
+    mini: ['mini-days', 'mini-rmb', 'mini-pomodoro', 'mini-cost', 'mini-date', 'mini-percent'],
     life: ['super-calendar', 'fitness', 'leisure'],
     family: ['family-dashboard', 'family-home', 'family-spend', 'health'],
   };

@@ -29,9 +29,10 @@ const DEFAULTS = {
   miniModules: {                                 // 小工具各模块开关（导航栏显隐）
     'mini-days': true,
     'mini-rmb': true,
-    'mini-convert': true,
-    'mini-mortgage': true,
-    'mini-calc': true,
+    'mini-pomodoro': true,
+    'mini-cost': true,
+    'mini-date': true,
+    'mini-percent': true,
   },
 };
 

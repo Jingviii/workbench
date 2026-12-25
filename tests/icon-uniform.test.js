@@ -36,6 +36,7 @@ const SVG_BASELINE = {
   'public/js/app.js': 6,          // 底部导航的品牌/菜单图标，走 hydrateIcons
   'public/js/icons.js': 2,        // 图标工厂自身的模板串
   'public/js/views/fitness.js': 1,
+  'public/js/views/pomodoro.js': 1,
   'public/js/views/plan.js': 4,
   'public/js/views/settings.js': 9,
 };
