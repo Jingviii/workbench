@@ -69,7 +69,7 @@ export function render(viewEl) {
   const basis = q.year_basis === 'completed' ? 'completed' : 'entrust';
   const basisSel = `<select class="filter-sel" data-ann-filter="year_basis" title="年份口径">
     <option value="entrust"${basis === 'entrust' ? ' selected' : ''}>按委托时间</option>
-    <option value="completed"${basis === 'completed' ? ' selected' : ''}>按阶段全部完成时间</option>
+    <option value="completed"${basis === 'completed' ? ' selected' : ''}>按完成时间</option>
   </select>`;
   const yearSel = `<select class="filter-sel" data-ann-filter="year" title="${basis === 'entrust' ? '委托年份' : '完成年份'}">
     ${(data.years || []).map((y) => `<option value="${esc(y)}"${String(y) === String(data.year) ? ' selected' : ''}>${esc(y)} 年</option>`).join('')}
@@ -148,7 +148,7 @@ export function render(viewEl) {
   viewEl.innerHTML = `
     <div class="wk-pagehead">
       <div class="wk-ic">${icon('archive', { size: 22 })}</div>
-      <div><div class="wk-tit">年度总结</div><div class="wk-desc">阶段完成项目 · 默认按委托时间归年，可切换按阶段全部完成时间 · 个人编制金额、审前/审后金额与审核率 · 可按项目类型、来源等分组</div></div>
+      <div><div class="wk-tit">年度总结</div><div class="wk-desc">阶段完成项目 · 默认按委托时间归年，可切换按完成时间 · 个人编制金额、审前/审后金额与审核率 · 可按项目类型、来源等分组</div></div>
       <div class="wk-ops"><a class="btn btn-sm" href="#/projects">${icon('projects', { size: 15 })}<span>项目台账</span></a></div>
     </div>
     <div class="card ann-toolbar">
@@ -184,7 +184,7 @@ export function render(viewEl) {
           : '<div class="empty">还没有本年度完成的项目</div>'}
       </div>
     </div>
-    <div class="ann-note">口径：只统计进度阶段全部完成的项目；当前年份口径为「${basis === 'entrust' ? '委托时间' : '阶段全部完成时间'}」，筛选年份内的项目（可在上方切换口径）。金额取项目「专业经办」中「本人」行的拆分金额（不是项目总造价，其他经办行不计）。编制/非审核类只读取编制/审前金额，计入「个人编制金额」；审核类（预算审核/结算审核）读取审前、审后金额，分别计入「个人审前金额」「个人审后金额」，审核率 =（个人审前 − 个人审后）÷ 个人审前，两类金额不混在一起。审核类本人行未填或只填一项时，明细标「信息不完整，未参与计算」，不参与审核率，已填金额仍计入对应金额合计。</div>`;
+    <div class="ann-note">口径：只统计进度阶段全部完成的项目；当前年份口径为「${basis === 'entrust' ? '委托时间' : '完成时间'}」，筛选年份内的项目（可在上方切换口径）。金额取项目「专业经办」中「本人」行的拆分金额（不是项目总造价，其他经办行不计）。编制/非审核类只读取编制/审前金额，计入「个人编制金额」；审核类（预算审核/结算审核）读取审前、审后金额，分别计入「个人审前金额」「个人审后金额」，审核率 =（个人审前 − 个人审后）÷ 个人审前，两类金额不混在一起。审核类本人行未填或只填一项时，明细标「信息不完整，未参与计算」，不参与审核率，已填金额仍计入对应金额合计。</div>`;
 
   viewEl.querySelectorAll('[data-ann-filter]').forEach((el) => el.addEventListener('change', () => {
     const next = { ...data.query };
