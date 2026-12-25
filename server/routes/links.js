@@ -32,6 +32,17 @@ const routes = async (app) => {
     return app.db.prepare(`SELECT * FROM link_folders WHERE id=?`).get(id);
   });
 
+  app.post('/api/links/folders/reorder', async (req, reply) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number) : [];
+    const existing = app.db.prepare(`SELECT id FROM link_folders WHERE id!=1 ORDER BY sort_order, id`).all().map((r) => r.id);
+    if (ids.length !== existing.length || new Set(ids).size !== ids.length || ids.some((id) => !existing.includes(id))) {
+      return reply.code(400).send({ error: '排序需包含全部自定义文件夹各一次' });
+    }
+    const upd = app.db.prepare(`UPDATE link_folders SET sort_order=? WHERE id=?`);
+    app.db.transaction(() => { ids.forEach((id, i) => upd.run(i + 1, id)); })();
+    return { ok: true, ids };
+  });
+
   app.delete('/api/links/folders/:id', async (req, reply) => {
     const id = Number(req.params.id);
     if (id === 1) return reply.code(400).send({ error: '「全部」文件夹不可删除' });
@@ -57,7 +68,7 @@ const routes = async (app) => {
     const rows = db.prepare(
       `SELECT l.*, f.name AS folder_name FROM links l
        LEFT JOIN link_folders f ON l.folder_id=f.id
-       WHERE ${where.join(' AND ')} ORDER BY l.created_at DESC`
+       WHERE ${where.join(' AND ')} ORDER BY l.pinned DESC, l.created_at DESC`
     ).all(...par);
     return { items: q
       ? rows.filter((r) => {
@@ -75,8 +86,8 @@ const routes = async (app) => {
     if (!name) return reply.code(400).send({ error: '名称必填' });
     if (!url) return reply.code(400).send({ error: '网址必填' });
     const fid = b.folder_id ? Number(b.folder_id) : 1;
-    const info = app.db.prepare(`INSERT INTO links(folder_id,name,url,icon,created_at) VALUES(?,?,?,?,?)`)
-      .run(fid, name, url, b.icon || null, d.nowStr());
+    const info = app.db.prepare(`INSERT INTO links(folder_id,name,url,icon,pinned,created_at) VALUES(?,?,?,?,?,?)`)
+      .run(fid, name, url, b.icon || null, b.pinned ? 1 : 0, d.nowStr());
     reply.code(201).send(app.db.prepare(`SELECT * FROM links WHERE id=?`).get(info.lastInsertRowid));
   });
 
@@ -85,11 +96,12 @@ const routes = async (app) => {
     const b = req.body || {};
     const row = app.db.prepare(`SELECT * FROM links WHERE id=? AND deleted_at IS NULL`).get(id);
     if (!row) return reply.code(404).send({ error: '书签不存在' });
-    app.db.prepare(`UPDATE links SET folder_id=?, name=?, url=?, icon=? WHERE id=?`).run(
+    app.db.prepare(`UPDATE links SET folder_id=?, name=?, url=?, icon=?, pinned=? WHERE id=?`).run(
       b.folder_id !== undefined ? Number(b.folder_id) : row.folder_id,
       b.name !== undefined ? String(b.name) : row.name,
       b.url !== undefined ? String(b.url) : row.url,
       b.icon !== undefined ? (b.icon || null) : row.icon,
+      b.pinned !== undefined ? (b.pinned ? 1 : 0) : row.pinned,
       id
     );
     return app.db.prepare(`SELECT * FROM links WHERE id=?`).get(id);
@@ -110,6 +122,8 @@ const routes = async (app) => {
     const now = d.nowStr();
     const folderMap = {}; // name -> id
     let count = 0;
+    let skipped = 0;
+    const existsStmt = app.db.prepare(`SELECT 1 FROM links WHERE url=? AND deleted_at IS NULL LIMIT 1`);
     const getFolderId = (name) => {
       if (folderMap[name]) return folderMap[name];
       const max = app.db.prepare(`SELECT COALESCE(MAX(sort_order),-1) m FROM link_folders`).get().m;
@@ -137,11 +151,12 @@ const routes = async (app) => {
       } else if (m[2]) {
         const url = m[2];
         const name = (m[3] || url).trim();
+        if (existsStmt.get(url)) { skipped++; continue; }
         app.db.prepare(`INSERT INTO links(folder_id,name,url,created_at) VALUES(?,?,?,?)`).run(stack[stack.length - 1], name, url, now);
         count++;
       }
     }
-    reply.code(201).send({ count });
+    reply.code(201).send({ count, skipped });
   });
 };
 

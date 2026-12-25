@@ -1,0 +1,129 @@
+'use strict';
+
+// 工具三件套重构：知识库置顶/标签、书签置顶/文件夹排序/导入去重、项目详情动态
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const config = require('../server/config.js');
+const dbm = require('../server/db/index.js');
+const { buildApp } = require('../server/index.js');
+
+const PWD = 'test-pass-123';
+
+function fresh() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zj-tools-'));
+  config.setDataDir(dir);
+  dbm.close();
+  return dir;
+}
+async function setup() {
+  fresh();
+  const app = buildApp();
+  await app.ready();
+  await app.inject({ method: 'POST', url: '/api/auth/setup', payload: { password: PWD } });
+  const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: PWD } });
+  const sc = login.headers['set-cookie'];
+  const cookie = (Array.isArray(sc) ? sc[0] : sc).split(';')[0];
+  return { app, cookie };
+}
+async function req(app, cookie, method, url, payload) {
+  return app.inject({ method, url, headers: { cookie }, payload });
+}
+async function okJson(app, cookie, method, url, payload) {
+  const r = await req(app, cookie, method, url, payload);
+  assert.ok(r.statusCode >= 200 && r.statusCode < 300, `${method} ${url} -> ${r.statusCode} ${r.body}`);
+  return r.json();
+}
+
+test('迁移 44：旧库补 kb_notes.pinned 与 links.pinned 列', async () => {
+  const { app } = await setup();
+  const db = app.db;
+  const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+  assert.ok(cols('kb_notes').includes('pinned'));
+  assert.ok(cols('links').includes('pinned'));
+  // 模拟 43 版旧库：删掉两列后重跑迁移
+  db.exec(`ALTER TABLE kb_notes DROP COLUMN pinned`);
+  db.exec(`ALTER TABLE links DROP COLUMN pinned`);
+  db.prepare(`UPDATE meta SET value='43' WHERE key='schema_version'`).run();
+  const m = dbm.migrate(db);
+  assert.strictEqual(m.from, 43);
+  assert.strictEqual(m.to, dbm.LATEST_VERSION);
+  assert.ok(cols('kb_notes').includes('pinned'));
+  assert.ok(cols('links').includes('pinned'));
+  await app.close();
+});
+
+test('个人知识库：置顶排序、标签保存与搜索返回', async () => {
+  const { app, cookie } = await setup();
+  const a = await okJson(app, cookie, 'POST', '/api/kb/notes', { title: 'A 笔记', content: '内容 A', tags: '计价, 规范' });
+  const b = await okJson(app, cookie, 'POST', '/api/kb/notes', { title: 'B 笔记', content: '内容 B', tags: '审核' });
+  assert.strictEqual(a.pinned, 0);
+  assert.strictEqual(a.tags, '计价, 规范');
+
+  const pinned = await okJson(app, cookie, 'PUT', `/api/kb/notes/${a.id}`, { pinned: true });
+  assert.strictEqual(pinned.pinned, 1);
+  let items = (await okJson(app, cookie, 'GET', '/api/kb/notes')).items;
+  assert.strictEqual(items[0].id, a.id, '置顶笔记排在前面');
+  assert.strictEqual(items[0].pinned, 1);
+
+  await okJson(app, cookie, 'PUT', `/api/kb/notes/${a.id}`, { pinned: false });
+  items = (await okJson(app, cookie, 'GET', '/api/kb/notes')).items;
+  assert.strictEqual(items[0].id, b.id, '取消置顶后按更新时间排序');
+  assert.strictEqual(items.find((x) => x.id === a.id).tags, '计价, 规范');
+  assert.ok((await okJson(app, cookie, 'GET', `/api/kb/notes?q=${encodeURIComponent('计价')}`)).items.some((x) => x.id === a.id));
+  await app.close();
+});
+
+test('书签：置顶排序、文件夹重命名/排序、导入预览去重', async () => {
+  const { app, cookie } = await setup();
+  const f1 = await okJson(app, cookie, 'POST', '/api/links/folders', { name: '工作' });
+  const f2 = await okJson(app, cookie, 'POST', '/api/links/folders', { name: '生活' });
+  const folders = (await okJson(app, cookie, 'GET', '/api/links/folders')).items;
+  assert.deepStrictEqual(folders.map((f) => f.name), ['全部', '工作', '生活']);
+
+  // 重命名 + 自定义文件夹排序（id=1「全部」不参与）
+  await okJson(app, cookie, 'PUT', `/api/links/folders/${f1.id}`, { name: '工作常用' });
+  await okJson(app, cookie, 'POST', '/api/links/folders/reorder', { ids: [f2.id, f1.id] });
+  assert.deepStrictEqual((await okJson(app, cookie, 'GET', '/api/links/folders')).items.map((f) => f.name), ['全部', '生活', '工作常用']);
+  assert.strictEqual((await req(app, cookie, 'POST', '/api/links/folders/reorder', { ids: [f2.id] })).statusCode, 400);
+
+  // 书签置顶
+  const l1 = await okJson(app, cookie, 'POST', '/api/links', { name: '站 A', url: 'https://a.example.com', folder_id: f1.id });
+  const l2 = await okJson(app, cookie, 'POST', '/api/links', { name: '站 B', url: 'https://b.example.com', folder_id: f2.id });
+  assert.strictEqual(l1.pinned, 0);
+  await okJson(app, cookie, 'PUT', `/api/links/${l1.id}`, { pinned: true });
+  let items = (await okJson(app, cookie, 'GET', '/api/links')).items;
+  assert.strictEqual(items[0].id, l1.id);
+  assert.strictEqual(items[0].pinned, 1);
+
+  // 导入：重复 URL 跳过，新 URL 入库，返回 skipped
+  const html = `<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p>
+    <DT><H3>工作常用</H3><DL><p>
+      <DT><A HREF="https://a.example.com">重复站</A>
+      <DT><A HREF="https://new.example.com">新站</A>
+    </DL><p></DL><p>`;
+  const imp = await okJson(app, cookie, 'POST', '/api/links/import', { html });
+  assert.strictEqual(imp.count, 1);
+  assert.strictEqual(imp.skipped, 1);
+  items = (await okJson(app, cookie, 'GET', '/api/links')).items;
+  assert.strictEqual(items.filter((x) => x.url === 'https://a.example.com').length, 1, '重复网址不重复入库');
+  assert.ok(items.some((x) => x.url === 'https://new.example.com'));
+  await app.close();
+});
+
+test('项目详情：返回最近动态，编辑后追加日志', async () => {
+  const { app, cookie } = await setup();
+  const created = await okJson(app, cookie, 'POST', '/api/projects', { name: '动态测试项目', project_type: '预算编制', is_lead: true });
+  await okJson(app, cookie, 'PATCH', `/api/projects/${created.id}`, { name: '动态测试项目（改）' });
+  const detail = await okJson(app, cookie, 'GET', `/api/projects/${created.id}`);
+  assert.ok(Array.isArray(detail.activity), '详情应带 activity 数组');
+  assert.ok(detail.activity.length >= 2);
+  assert.ok(detail.activity.some((a) => a.action === 'create'));
+  assert.ok(detail.activity.some((a) => a.action === 'edit' && a.detail.includes('编辑项目')));
+  assert.ok(detail.activity[0].created_at >= detail.activity[detail.activity.length - 1].created_at);
+  await app.close();
+});

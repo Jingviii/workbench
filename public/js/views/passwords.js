@@ -144,21 +144,21 @@ function renderDetail(p) {
               <span class="pw-acc-label">${esc(a.label || '账号' + (i + 1))}</span>
               <span class="pw-acc-val">${esc(a.username || '')}</span>
               ${a.remark ? `<span class="pw-acc-remark" style="color:var(--text-3);font-size:13.5px;margin-left:8px">${esc(a.remark)}</span>` : ''}
-              <button class="btn btn-xs copy-done-btn" data-copy="${esc(a.username || '')}">
+              <button class="btn btn-xs copy-done-btn" data-copy-acc="u" data-acc-idx="${i}" title="复制账号">
                 <span class="cd-roll"><span class="cd-face cd-idle">${icon('copy', { size: 13, stroke: 1.8 })}<span>复制</span></span><span class="cd-face cd-done">${icon('check', { size: 13, stroke: 2.2 })}<span>已复制</span></span></span>
               </button>
             </div>
             <div class="pw-acc-row">
               <span class="pw-acc-label">密码</span>
-              <span class="pw-acc-val pw-acc-pw" data-pw="${esc(a.password || '')}">
-                <span class="pw-pw-dots">••••••</span><span class="pw-pw-plain">${esc(a.password || '')}</span>
+              <span class="pw-acc-val pw-acc-pw">
+                <span class="pw-pw-dots">••••••</span><span class="pw-pw-plain"></span>
               </span>
               <span class="pw-acc-btns">
-                <button class="btn btn-xs pw-eye-btn" data-toggle-pw title="显示密码" aria-label="显示密码" aria-pressed="false">
+                <button class="btn btn-xs pw-eye-btn" data-toggle-pw="${i}" title="显示密码（15 秒后自动隐藏）" aria-label="显示密码" aria-pressed="false">
                   <span class="pw-eye-ic">${icon('eye', { size: 15, stroke: 1.8 })}<i class="pw-eye-slash" aria-hidden="true"></i></span>
                   <span class="pw-eye-txt">显示</span>
                 </button>
-                <button class="btn btn-xs copy-done-btn" data-copy="${esc(a.password || '')}">
+                <button class="btn btn-xs copy-done-btn" data-copy-acc="p" data-acc-idx="${i}" title="复制密码">
                   <span class="cd-roll"><span class="cd-face cd-idle">${icon('copy', { size: 13, stroke: 1.8 })}<span>复制</span></span><span class="cd-face cd-done">${icon('check', { size: 13, stroke: 2.2 })}<span>已复制</span></span></span>
                 </button>
               </span>
@@ -196,28 +196,61 @@ function bind() {
     clearTimeout(b._copyT);
     b._copyT = setTimeout(() => b.classList.remove('is-copied'), 1700);
   };
-  v.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async (e) => {
+  const currentPw = () => (state.passwords || []).find((x) => x.id === pwSelId) || null;
+  const accOf = (idx) => {
+    const p = currentPw();
+    return p && Array.isArray(p.accounts) ? p.accounts[idx] : null;
+  };
+  v.querySelectorAll('[data-copy-acc]').forEach((b) => b.addEventListener('click', async (e) => {
     e.preventDefault();
-    const txt = b.dataset.copy || '';
+    const kind = b.dataset.copyAcc;
+    const a = accOf(Number(b.dataset.accIdx));
+    const txt = kind === 'p' ? String(a && a.password || '') : String(a && a.username || '');
+    if (!txt) { toast(kind === 'p' ? '该账号未填写密码' : '该账号未填写用户名'); return; }
     try {
       const ok = await copyText(txt);
-      if (ok) markCopied(b);
-      else err('复制失败，请手动选择');
+      if (ok) {
+        markCopied(b);
+        if (kind === 'p') toast('密码已复制');
+      } else err('复制失败，请手动选择');
     } catch { err('复制失败，请手动选择'); }
   }));
   // DawnUI · Eye Reveal 思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）
-  v.querySelectorAll('[data-toggle-pw]').forEach((b) => b.addEventListener('click', () => {
-    const val = b.closest('.pw-acc-row').querySelector('.pw-acc-pw');
-    const show = !val.classList.contains('shown');
-    val.classList.toggle('shown', show);
-    b.classList.toggle('is-shown', show);
-    b.setAttribute('aria-pressed', show ? 'true' : 'false');
-    b.title = show ? '隐藏密码' : '显示密码';
-    b.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+  // 安全：密码明文默认不进 DOM；点显示才从 state 取出填入，15 秒后自动隐藏并清空明文节点。
+  const setEyeUi = (b, shown) => {
+    b.classList.toggle('is-shown', shown);
+    b.setAttribute('aria-pressed', shown ? 'true' : 'false');
+    b.title = shown ? '隐藏密码' : '显示密码（15 秒后自动隐藏）';
+    b.setAttribute('aria-label', shown ? '隐藏密码' : '显示密码');
     const txt = b.querySelector('.pw-eye-txt');
-    if (txt) txt.textContent = show ? '隐藏' : '显示';
+    if (txt) txt.textContent = shown ? '隐藏' : '显示';
+  };
+  const hidePwRow = (row) => {
+    if (!row) return;
+    const val = row.querySelector('.pw-acc-pw');
+    const plain = row.querySelector('.pw-pw-plain');
+    const btn = row.querySelector('[data-toggle-pw]');
+    if (val) {
+      if (val._hideT) { clearTimeout(val._hideT); val._hideT = null; }
+      val.classList.remove('shown');
+    }
+    if (plain) plain.textContent = '';
+    if (btn) setEyeUi(btn, false);
+  };
+  v.querySelectorAll('[data-toggle-pw]').forEach((b) => b.addEventListener('click', () => {
+    const row = b.closest('.pw-acc-row');
+    const val = row.querySelector('.pw-acc-pw');
+    const show = !val.classList.contains('shown');
+    if (!show) { hidePwRow(row); return; }
+    const a = accOf(Number(b.dataset.togglePw));
+    const plain = row.querySelector('.pw-pw-plain');
+    if (plain) plain.textContent = (a && a.password) ? a.password : '（未填写）';
+    val.classList.add('shown');
+    setEyeUi(b, true);
     const ic = b.querySelector('.pw-eye-ic');
     if (ic) { ic.classList.remove('blink'); void ic.offsetWidth; ic.classList.add('blink'); }
+    if (val._hideT) clearTimeout(val._hideT);
+    val._hideT = setTimeout(() => hidePwRow(row), 15000);
   }));
 }
 
@@ -258,9 +291,11 @@ function openPwModal(p) {
       box.appendChild(div.firstElementChild);
       bindAccRemove(box);
       bindAccStrength(box);
+      bindAccGen(box);
     });
     bindAccRemove(v);
     bindAccStrength(v);
+    bindAccGen(v);
   }, 50);
 }
 
@@ -269,12 +304,51 @@ function accRow(a, i) {
     <input class="input pwf-acc-label" value="${esc(a.label || '账号' + (i + 1))}" placeholder="账号标签" style="width:90px">
     <input class="input pwf-acc-u" value="${esc(a.username || '')}" placeholder="用户名/邮箱">
     <div class="pw-acc-pwbox">
-      <input class="input pwf-acc-p" value="${esc(a.password || '')}" placeholder="密码">
+      <div class="pwf-pw-row">
+        <input class="input pwf-acc-p" value="${esc(a.password || '')}" placeholder="密码">
+        <button type="button" class="btn btn-xs pwf-acc-gen" title="生成 16 位随机密码">生成</button>
+      </div>
       <span class="pw-strength" data-level="0" role="img" aria-label="密码强度：无" title="密码强度"><i></i><i></i><i></i><i></i></span>
     </div>
     <input class="input pwf-acc-r" value="${esc(a.remark || '')}" placeholder="备注" style="width:120px">
     <button class="btn btn-xs btn-danger pwf-acc-del">×</button>
   </div>`;
+}
+
+/** 生成随机密码（crypto.getRandomValues；每类至少一位后打乱） */
+function genPassword(len = 16) {
+  const pools = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789', '!@#$%^&*-_=+'];
+  const all = pools.join('');
+  const rnd = () => {
+    const a = new Uint32Array(1);
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(a);
+    else a[0] = Math.floor(Math.random() * 0xffffffff);
+    return a[0];
+  };
+  const pick = (chars) => chars[rnd() % chars.length];
+  const chars = pools.map(pick);
+  while (chars.length < len) chars.push(pick(all));
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = rnd() % (i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('').slice(0, len);
+}
+
+function bindAccGen(scope) {
+  if (!scope) return;
+  scope.querySelectorAll('.pwf-acc-gen').forEach((b) => {
+    if (b._genBound) return;
+    b._genBound = true;
+    b.onclick = () => {
+      const box = b.closest('.pw-acc-pwbox');
+      const inp = box?.querySelector('.pwf-acc-p');
+      if (!inp) return;
+      inp.value = genPassword(16);
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      toast('已生成随机密码（16 位）');
+    };
+  });
 }
 
 // DawnUI · Password Strength 思路（Required Notice: Copyright 2026 清晨方白晓；见 LICENSE-DawnUI.md）

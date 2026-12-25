@@ -22,12 +22,12 @@ const routes = async (app) => {
     if (category) { where.push(`category=?`); par.push(String(category)); }
     if (q) {
       const like = `%${String(q).replace(/[%_]/g, '\\$&')}%`;
-      where.push(`(title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')`);
-      par.push(like, like);
+      where.push(`(title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\')`);
+      par.push(like, like, like);
     }
     const rows = db.prepare(
-      `SELECT id,title,content,category,tags,created_at,updated_at FROM kb_notes
-       WHERE ${where.join(' AND ')} ORDER BY updated_at DESC`
+      `SELECT id,title,content,category,tags,pinned,created_at,updated_at FROM kb_notes
+       WHERE ${where.join(' AND ')} ORDER BY pinned DESC, updated_at DESC, id DESC`
     ).all(...par);
     const cats = db.prepare(
       `SELECT DISTINCT category FROM kb_notes WHERE deleted_at IS NULL AND category IS NOT NULL AND category!='' ORDER BY category`
@@ -49,8 +49,8 @@ const routes = async (app) => {
     if (err) return reply.code(400).send({ error: err });
     const now = d.nowStr();
     const info = app.db.prepare(
-      `INSERT INTO kb_notes(title,content,category,tags,created_at,updated_at) VALUES(?,?,?,?,?,?)`
-    ).run(String(b.title || '').trim() || '未命名笔记', b.content || '', b.category || null, b.tags || null, now, now);
+      `INSERT INTO kb_notes(title,content,category,tags,pinned,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`
+    ).run(String(b.title || '').trim() || '未命名笔记', b.content || '', b.category || null, b.tags || null, b.pinned ? 1 : 0, now, now);
     const row = app.db.prepare(`SELECT * FROM kb_notes WHERE id=?`).get(info.lastInsertRowid);
     reply.code(201).send(row);
   });
@@ -64,12 +64,13 @@ const routes = async (app) => {
     const row = app.db.prepare(`SELECT * FROM kb_notes WHERE id=? AND deleted_at IS NULL`).get(id);
     if (!row) return reply.code(404).send({ error: '笔记不存在' });
     app.db.prepare(
-      `UPDATE kb_notes SET title=?, content=?, category=?, tags=?, updated_at=? WHERE id=?`
+      `UPDATE kb_notes SET title=?, content=?, category=?, tags=?, pinned=?, updated_at=? WHERE id=?`
     ).run(
       b.title != null ? String(b.title) : row.title,
       b.content != null ? b.content : row.content,
       b.category !== undefined ? (b.category || null) : row.category,
       b.tags !== undefined ? (b.tags || null) : row.tags,
+      b.pinned !== undefined ? (b.pinned ? 1 : 0) : row.pinned,
       d.nowStr(),
       id
     );

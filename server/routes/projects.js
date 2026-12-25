@@ -497,8 +497,9 @@ const routes = async (app) => {
     const payments = app.db.prepare(`
       SELECT pm.* FROM payments pm JOIN fees f ON f.id=pm.fee_id WHERE f.project_id=? ORDER BY pm.pay_date DESC`).all(id);
     const attachments = app.db.prepare(`SELECT * FROM attachments WHERE project_id=? ORDER BY uploaded_at DESC`).all(id);
+    const activity = app.db.prepare(`SELECT id, action, detail, created_at FROM activity_logs WHERE project_id=? ORDER BY id DESC LIMIT 30`).all(id);
 
-    return { project: mapProject(p, new Map([[p.id, handlers]])), stages, docItems, correspondences, contacts, handlers, fees, payments, attachments };
+    return { project: mapProject(p, new Map([[p.id, handlers]])), stages, docItems, correspondences, contacts, handlers, fees, payments, attachments, activity };
   });
 
   // ---------- 新建（FR-PRJ-03，AC-4.1 委托+时限自动算） ----------

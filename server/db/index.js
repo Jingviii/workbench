@@ -12,7 +12,7 @@ let checkpointTimer = null;
 
 // 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
 // 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
-const LATEST_VERSION = 43;
+const LATEST_VERSION = 44;
 // openMemory() 构造"结构完整但版本落后"的库，供测试从该版本一路补迁到最新（D4）。
 // 需始终 < LATEST_VERSION，否则迁移成为空跑而掩盖缺陷。
 const MIGRATE_SEED_VERSION = 7;
@@ -1549,6 +1549,11 @@ const MIGRATIONS = {
       updated_at TEXT NOT NULL
     )`);
     db.exec(`CREATE INDEX IF NOT EXISTS idx_work_logs_date ON work_logs(log_date DESC)`);
+  }],
+  // 44：个人知识库笔记置顶 + 书签置顶
+  [44]: [(db) => {
+    addColumnIfMissing(db, 'kb_notes', 'pinned', 'pinned INTEGER NOT NULL DEFAULT 0');
+    addColumnIfMissing(db, 'links', 'pinned', 'pinned INTEGER NOT NULL DEFAULT 0');
   }],
 };
 

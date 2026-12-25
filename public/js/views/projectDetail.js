@@ -28,6 +28,7 @@ const SELF_FEE_NAME = '本人收费';
 // 弹窗内容压根不在路由里 → 表现为"改了不刷新，要关掉重开"。
 // 所以这里记住自己的宿主容器和当前页签，改完数据优先只重画自己那一块。
 let selfHost = null;   // { el, id, tab }
+let dtDocsPane = 'att';  // 窄屏「资料与往来」当前子卡：附件/联系人/资料清单/往来
 
 // 整页详情（非浮层）时，项目编辑表单保存后收到通知 → 重新拉取当前项目并重画
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -194,22 +195,54 @@ export function render(viewEl, params) {
   const tab = (params && params.tab) || (inSelf ? selfHost.tab : 'overview');
   if (inSelf) selfHost.tab = tab;
 
+  // 顶部摘要：状态 / 应完成倒计时 / 当前阶段 / 收费概览
+  const stages = d.stages || [];
+  const curStage = stages.find((s) => s.id === p.current_stage_id)
+    || stages.find((s) => s.status === '进行中')
+    || stages.find((s) => s.status !== '已完成');
+  const feeReceivable = (d.fees || []).reduce((a, f) => a + (f.fee_cents || 0), 0);
+  const feeReceived = (d.payments || []).reduce((a, pm) => a + (pm.amount_cents || 0), 0);
+  const feeUnpaid = Math.max(0, feeReceivable - feeReceived);
+  const deadline = p.deadline_date ? String(p.deadline_date).slice(0, 10) : '';
+  const rem = p.remaining_days;
+  const doneLike = ['已完成', '已终止', '已归档'].includes(String(p.status || ''));
+  let dueBadge = '';
+  if (deadline && !doneLike && rem != null) {
+    if (rem < 0) dueBadge = `<span class="dt-due overdue">已逾期 ${-rem} 天</span>`;
+    else if (rem === 0) dueBadge = '<span class="dt-due today">今天到期</span>';
+    else if (rem <= 7) dueBadge = `<span class="dt-due soon">剩 ${rem} 天</span>`;
+    else dueBadge = `<span class="dt-due">剩 ${rem} 天</span>`;
+  }
+  const stCls = String(p.status || '').includes('完成') ? 'green'
+    : (String(p.status || '').includes('终止') ? 'gray' : 'blue');
+  const feeText = feeReceivable > 0
+    ? `应收 ${fmt(feeReceivable)} · 未收 ${feeUnpaid > 0 ? `<b class="dt-unpaid">${fmt(feeUnpaid)}</b>` : fmt(feeUnpaid)}`
+    : '暂无收费';
+
   viewEl.innerHTML = `
     <div class="card dt-head">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:nowrap;gap:10px">
-        <div style="flex:1;min-width:0">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <div class="dt-head-top">
+        <div class="dt-head-main">
+          <div class="dt-head-title-row">
             <span class="dt-title">${esc(p.name)}</span>
             ${p.is_lead ? '<span class="badge" style="background:var(--primary-light);color:var(--primary-dark)">主办</span>' : ''}
             ${p.is_bad_debt ? '<span class="badge gray">坏账</span>' : ''}
           </div>
-          <div style="color:var(--text-3);font-size:13.5px;margin-top:3px">${esc(dash(p.code))} · ${esc(dash(p.project_type))} · ${esc(dash(p.region))}</div>
+          <div class="dt-head-sub">${esc(dash(p.code))} · ${esc(dash(p.project_type))} · ${esc(dash(p.region))}</div>
         </div>
-        <div class="btn-cluster" style="display:flex;gap:8px">
+        <div class="btn-cluster dt-head-ops">
           <button class="btn btn-xs" data-action="edit">编辑</button>
           <button class="btn btn-xs" data-action="baddebt">${p.is_bad_debt ? '取消坏账' : '标记坏账'}</button>
           <button class="btn btn-xs btn-danger-fill" data-action="delete">删除</button>
         </div>
+      </div>
+      <div class="dt-summary">
+        <span class="dt-sum-item"><span class="k">状态</span><span class="badge ${stCls}">${esc(p.status || '进行中')}</span></span>
+        <span class="dt-sum-item"><span class="k">应完成</span>${deadline ? `<span class="dt-sum-val">${esc(deadline)}</span>${dueBadge}` : '<span class="dt-sum-muted">未设置</span>'}</span>
+        <span class="dt-sum-item"><span class="k">当前阶段</span><span class="dt-sum-val">${curStage ? esc(curStage.name) : '—'}</span></span>
+        <button type="button" class="dt-sum-item dt-sum-link" data-jump-tab="ops" title="查看经办与费用">
+          <span class="k">收费</span><span class="dt-sum-val">${feeText}</span><span class="dt-sum-arrow">${icon('chevR', { size: 14 })}</span>
+        </button>
       </div>
       <div class="detail-tabs">
         ${[['overview', '概览'], ['stages', '进度阶段'], ['docs', '资料与往来'], ['ops', '经办与费用']]
@@ -227,17 +260,28 @@ export function render(viewEl, params) {
   };
   renderTab(tab);
   window.__zj?.syncDetailTabs?.(viewEl);
+  const tabLinks = [...viewEl.querySelectorAll('.detail-tabs [data-tab]')];
+  const activateTab = (k) => {
+    if (selfHost) selfHost.tab = k;
+    tabLinks.forEach((x) => x.classList.toggle('active', x.dataset.tab === k));
+    window.__zj?.syncDetailTabs?.(viewEl);
+    renderTab(k);
+  };
   // 弹窗式详情（2a）：在弹窗内点标签只切换弹窗内容，不触发 hash 路由
-  viewEl.querySelectorAll('[data-tab]').forEach((a) => {
+  tabLinks.forEach((a) => {
     a.addEventListener('click', (e) => {
       if (!inSelf) return;   // 整页模式走原 hash 路由
       e.preventDefault();
-      const k = a.dataset.tab;
-      selfHost.tab = k;
-      viewEl.querySelectorAll('[data-tab]').forEach((x) => x.classList.remove('active'));
-      a.classList.add('active');
-      window.__zj?.syncDetailTabs?.(viewEl);
-      renderTab(k);
+      activateTab(a.dataset.tab);
+    });
+  });
+  // 顶部摘要快捷入口（收费 → 经办与费用）
+  viewEl.querySelectorAll('[data-jump-tab]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.preventDefault();
+      const k = el.dataset.jumpTab;
+      if (inSelf) activateTab(k);
+      else location.hash = `#/projects/${p.id}/${k}`;
     });
   });
 
@@ -322,6 +366,25 @@ function renderOverview(el, p, d) {
        ${row('被核减额', cut)}
        ${row('被核减率', cutRate)}`;
   const handlers = d.handlers.length ? d.handlers.filter((h) => h.handler_name !== '本人').map((h) => `${esc(dash(h.major_type))}:${esc(h.handler_name)}`).join('、') : '—';
+  const ACT_LABELS = {
+    create: '新建项目', edit: '编辑项目', stage: '进度变更', fee: '收费调整', payment: '登记收款',
+    upload: '上传附件', correspondence: '新增往来', delete: '删除项目', restore: '还原项目',
+    bad_debt: '标记坏账', unbad: '取消坏账',
+  };
+  const acts = (d.activity || []).slice(0, 12);
+  const actHtml = acts.length
+    ? acts.map((a) => {
+      const label = ACT_LABELS[a.action] || a.action || '操作';
+      const detail = a.detail && a.detail !== label ? a.detail : '';
+      return `<div class="dt-act-item">
+        <span class="dt-act-dot" aria-hidden="true"></span>
+        <div class="dt-act-main">
+          <div class="dt-act-text"><b>${esc(label)}</b>${detail ? `<span>${esc(detail)}</span>` : ''}</div>
+          <div class="dt-act-time">${esc(String(a.created_at || '').slice(0, 16))}</div>
+        </div>
+      </div>`;
+    }).join('')
+    : '<div class="dt-act-empty">暂无操作记录</div>';
   el.innerHTML = `<div class="dt-grid">
     <div class="card dt-col">
       <div class="card-head"><h2>基础信息</h2></div>
@@ -356,6 +419,10 @@ function renderOverview(el, p, d) {
       <div class="dt-body">
         <div id="notesEdit"></div>
       </div>
+    </div>
+    <div class="card dt-col dt-activity-card">
+      <div class="card-head"><h2>最近动态</h2><span class="dt-act-count">${(d.activity || []).length} 条</span></div>
+      <div class="dt-body dt-act-body">${actHtml}</div>
     </div>
   </div>`;
 
@@ -417,15 +484,17 @@ function renderOverview(el, p, d) {
 function renderStages(el, p, d) {
   // 实际完成日期：可直接编辑，并显示完整年份（YYYY-MM-DD，不省略年）
   const DATE_STYLE = 'min-height:30px;font-size:14.5px;padding:2px 6px;width:132px';
+  const todayStr = today();
   const rows = d.stages.map((s, idx) => {
     // 「开始」按钮：仅当前置阶段全部已完成时可用
     const prevAllDone = idx === 0 || d.stages.slice(0, idx).every((x) => x.status === '已完成');
     const canStart = s.status === '未开始' ? prevAllDone : true;
     const btnLabel = s.status === '已完成' ? '撤销' : (s.status === '进行中' ? '完成' : '开始');
+    const overdue = !!(s.plan_date && s.status !== '已完成' && s.plan_date < todayStr);
     return `
-    <tr>
+    <tr class="${overdue ? 'dt-stage-overdue' : ''}">
       <td>${esc(s.name)}</td>
-      <td>${esc(s.plan_date || '—')}</td>
+      <td class="dt-stage-plan">${s.plan_date ? `<span class="dt-stage-date">${esc(s.plan_date)}</span>${overdue ? '<span class="badge red">逾期</span>' : ''}` : '—'}</td>
       <td>
         <input type="text" class="input datepicker" readonly style="${DATE_STYLE}" data-actual="${s.id}" value="${esc(s.actual_date || '')}">
       </td>
@@ -434,19 +503,15 @@ function renderStages(el, p, d) {
                data-remark="${s.id}" value="${esc(s.remark || '')}" placeholder="随手记录…">
       </td>
       <td><span class="badge ${s.status === '已完成' ? 'green' : (s.status === '进行中' ? 'blue' : '')}">${esc(s.status)}</span></td>
-      <td style="white-space:nowrap;text-align:right">
-        <button class="btn btn-sm" data-moveup="${s.id}" title="上移" ${idx === 0 ? 'disabled' : ''}>↑</button>
-        <button class="btn btn-sm" data-movedown="${s.id}" title="下移" ${idx === d.stages.length - 1 ? 'disabled' : ''}>↓</button>
-        <button class="btn btn-sm" data-stage-toggle="${s.id}" data-status="${s.status}" ${canStart ? '' : 'disabled title="前置阶段未完成"'}>${btnLabel}</button>
-        <button class="btn btn-sm" data-join="${s.id}">加入计划</button>
-        <button class="btn btn-sm" data-editstage="${s.id}">修改</button>
-        <button class="btn btn-sm btn-danger" data-delstage="${s.id}">删除</button>
+      <td class="dt-stage-ops">
+        <button type="button" class="btn btn-sm${s.status === '进行中' ? ' btn-primary' : ''}" data-stage-toggle="${s.id}" data-status="${s.status}" ${canStart ? '' : 'disabled title="前置阶段未完成"'}>${btnLabel}</button>
+        <button type="button" class="btn btn-sm" data-stage-more="${s.id}" title="更多操作">更多${icon('chevD', { size: 12, stroke: 2 })}</button>
       </td>
     </tr>`;
   }).join('');
-  el.innerHTML = `<div class="card">
+  el.innerHTML = `<div class="card dt-stages-card">
     <div class="card-head"><h2>进度阶段</h2><button class="btn btn-sm" data-add>+ 阶段</button></div>
-    <div style="font-size:13.5px;color:var(--text-3);margin-bottom:6px">可点 ↑ / ↓ 调整本项目阶段顺序；看板列顺序仍以字典设置为准。</div>
+    <div class="dt-stages-hint">阶段操作收在「更多」里（上移 / 下移 / 加入计划 / 修改 / 删除）；看板列顺序仍以字典设置为准。</div>
     <div class="table-wrap"><table class="table"><thead><tr>
       <th>阶段</th><th>计划日期</th><th>实际完成（可编辑）</th><th>备注</th><th>状态</th><th style="text-align:right">操作</th>
     </tr></thead><tbody>${rows}</tbody></table></div>
@@ -458,7 +523,7 @@ function renderStages(el, p, d) {
     toast('备注已保存'); reload(p.id);
   }));
 
-  // 阶段阶段上下移动（2j：仅本项目顺序，不影响看板）
+  // 阶段上下移动（2j：仅本项目顺序，不影响看板）
   const reorder = async (dir, id) => {
     const arr = d.stages.slice();
     const i = arr.findIndex((s) => s.id === Number(id));
@@ -470,8 +535,6 @@ function renderStages(el, p, d) {
       reload(p.id);
     } catch (e) { err(e.message); }
   };
-  el.querySelectorAll('[data-moveup]').forEach((b) => b.addEventListener('click', () => reorder(-1, b.dataset.moveup)));
-  el.querySelectorAll('[data-movedown]').forEach((b) => b.addEventListener('click', () => reorder(1, b.dataset.movedown)));
 
   // 修改实际完成日期：有值即视为已完成，清空则回退为进行中
   el.querySelectorAll('[data-actual]').forEach((inp) => {
@@ -501,29 +564,54 @@ function renderStages(el, p, d) {
       toast(e.message || '操作失败');
     }
   }));
-  el.querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => {
-    openJoinPlanModal(Number(b.dataset.join));
+
+  // 每行操作收进「更多」弹窗：上移 / 下移 / 加入计划 / 修改 / 删除
+  const openStageActions = (s, idx) => {
+    const canUp = idx > 0;
+    const canDown = idx < d.stages.length - 1;
+    openModal({
+      title: `阶段操作 · ${s.name}`, width: 360,
+      body: `<div class="stage-act-list">
+        <button type="button" class="btn" data-sa="up" ${canUp ? '' : 'disabled'}>${icon('chevU', { size: 15, stroke: 2 })}<span>上移</span></button>
+        <button type="button" class="btn" data-sa="down" ${canDown ? '' : 'disabled'}>${icon('chevD', { size: 15, stroke: 2 })}<span>下移</span></button>
+        <button type="button" class="btn" data-sa="join">${icon('calendarHeart', { size: 15, stroke: 1.9 })}<span>加入计划</span></button>
+        <button type="button" class="btn" data-sa="edit">${icon('edit', { size: 15, stroke: 1.9 })}<span>修改阶段</span></button>
+        <button type="button" class="btn btn-danger" data-sa="del">${icon('trash', { size: 15, stroke: 1.9 })}<span>删除阶段</span></button>
+      </div>`,
+      footer: [{ text: '关闭', class: '' }],
+      onMount: (bodyEl, close) => {
+        bodyEl.querySelectorAll('[data-sa]').forEach((b) => b.addEventListener('click', async () => {
+          const act = b.dataset.sa;
+          if (act === 'up') { close(); await reorder(-1, s.id); return; }
+          if (act === 'down') { close(); await reorder(1, s.id); return; }
+          if (act === 'join') { close(); openJoinPlanModal(s.id); return; }
+          if (act === 'edit') { close(); stageModal(s); return; }
+          if (act === 'del') {
+            close();
+            const ok = await confirmDialog({
+              title: '确认删除？',
+              message: `将删除阶段「${s.name}」，删除后不可恢复。`,
+              okText: '删除',
+            });
+            if (!ok) return;
+            try {
+              await api(`/api/stages/${s.id}`, { method: 'DELETE' });
+              toast('已删除'); reload(p.id);
+            } catch (e) { err(e.message); }
+          }
+        }));
+      },
+    });
+  };
+  el.querySelectorAll('[data-stage-more]').forEach((b) => b.addEventListener('click', () => {
+    const idx = d.stages.findIndex((x) => x.id === Number(b.dataset.stageMore));
+    const s = d.stages[idx];
+    if (s) openStageActions(s, idx);
   }));
+
   el.querySelector('[data-add]').addEventListener('click', () => {
     stageModal();
   });
-
-  // 阶段修改 / 删除（2f：修改+删除放行尾，与其他操作分开）
-  el.querySelectorAll('[data-editstage]').forEach((b) => b.addEventListener('click', () => {
-    const s = d.stages.find((x) => x.id === Number(b.dataset.editstage));
-    if (s) stageModal(s);
-  }));
-  el.querySelectorAll('[data-delstage]').forEach((b) => b.addEventListener('click', async () => {
-    const s = d.stages.find((x) => x.id === Number(b.dataset.delstage));
-    const ok = await confirmDialog({
-      title: '确认删除？',
-      message: `将删除阶段「${s ? s.name : ''}」，删除后不可恢复。`,
-      okText: '删除',
-    });
-    if (!ok) return;
-    await api(`/api/stages/${b.dataset.delstage}`, { method: 'DELETE' });
-    toast('已删除'); reload(p.id);
-  }));
 
   function stageModal(s) {
     openModal({
@@ -796,16 +884,39 @@ function renderCorr(el, p, d) {
   });
 }
 
-// 资料与往来（2e）：附件上传 + 联系人 + 资料清单 + 往来记录（四卡等高一屏 2×2）
+// 资料与往来（2e）：附件上传 + 联系人 + 资料清单 + 往来记录
+// 宽屏 2×2 等高一屏；≤920px 改为四页签单卡，避免每卡被压窄
 function renderDocsGroup(el, p, d) {
-  el.innerHTML = `<div class="docs-grid">
-    <div id="dsAtt" class="docs-cell"></div><div id="dsCon" class="docs-cell"></div>
-    <div id="dsDocs" class="docs-cell"></div><div id="dsCorr" class="docs-cell"></div>
-  </div>`;
+  const panes = [
+    ['att', '附件', (d.attachments || []).length],
+    ['con', '联系人', (d.contacts || []).length],
+    ['docs', '资料清单', (d.docItems || []).length],
+    ['corr', '往来记录', (d.correspondences || []).length],
+  ];
+  if (!panes.some(([k]) => k === dtDocsPane)) dtDocsPane = 'att';
+  el.innerHTML = `<div class="docs-tabs" role="tablist" aria-label="资料与往来">
+      ${panes.map(([k, label, cnt]) => `<button type="button" class="docs-tab${dtDocsPane === k ? ' active' : ''}" role="tab" aria-selected="${dtDocsPane === k}" data-docs-pane="${k}">${label}<span class="docs-tab-cnt">${cnt}</span></button>`).join('')}
+    </div>
+    <div class="docs-grid" data-active-pane="${dtDocsPane}">
+      <div id="dsAtt" class="docs-cell" data-docs-pane="att"></div>
+      <div id="dsCon" class="docs-cell" data-docs-pane="con"></div>
+      <div id="dsDocs" class="docs-cell" data-docs-pane="docs"></div>
+      <div id="dsCorr" class="docs-cell" data-docs-pane="corr"></div>
+    </div>`;
   renderAttachments(el.querySelector('#dsAtt'), p, d);
   renderContacts(el.querySelector('#dsCon'), p, d);
   renderDocsCore(el.querySelector('#dsDocs'), p, d);
   renderCorr(el.querySelector('#dsCorr'), p, d);
+  el.querySelectorAll('.docs-tab').forEach((btn) => btn.addEventListener('click', () => {
+    dtDocsPane = btn.dataset.docsPane;
+    el.querySelectorAll('.docs-tab').forEach((x) => {
+      const on = x.dataset.docsPane === dtDocsPane;
+      x.classList.toggle('active', on);
+      x.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    const grid = el.querySelector('.docs-grid');
+    if (grid) grid.dataset.activePane = dtDocsPane;
+  }));
 }
 
 // 经办与费用（2e）：其他专业经办 + 收费

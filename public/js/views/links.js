@@ -25,7 +25,11 @@ export async function load() {
 const reload = async () => { await load(); refresh(); };
 
 function getFiltered() {
-  const links = state.links || [];
+  const links = (state.links || []).slice().sort((a, b) => {
+    const pa = a.pinned ? 1 : 0, pb = b.pinned ? 1 : 0;
+    if (pa !== pb) return pb - pa;
+    return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+  });
   return links.filter((l) => {
     if (linkFolder !== 'all' && String(l.folder_id) !== String(linkFolder)) return false;
     if (linkQ) {
@@ -41,26 +45,28 @@ function gridHtml(filtered) {
     const curFolder = linkFolder === 'all' ? null : (state.linkFolders || []).find((f) => f.id === Number(linkFolder));
     return `<div class="lif-empty"><b>暂无书签</b>${curFolder ? '此文件夹为空' : '点击「新增书签」开始'}</div>`;
   }
-  const folders = state.linkFolders || [];
+  const folders = (state.linkFolders || []).filter((f) => f.id !== 1);
   return filtered.map((l) => {
     const f = folders.find((x) => x.id === l.folder_id);
     const host = (() => { try { return new URL(l.url).hostname.replace(/^www\./, ''); } catch { return l.url; } })();
-    const favicon = `https://favicon.im/${encodeURIComponent(host)}`;
     const checked = selectedLinks.has(l.id) ? 'checked' : '';
+    const letter = String(l.icon || l.name || host || '?').trim().slice(0, 1).toUpperCase() || '?';
     return `
-    <div class="link-row ${selectedLinks.has(l.id) ? 'selected' : ''}" data-link-id="${l.id}">
+    <div class="link-row ${selectedLinks.has(l.id) ? 'selected' : ''}${l.pinned ? ' is-pinned' : ''}" data-link-id="${l.id}">
       <label class="link-check" onclick="event.stopPropagation()">
         <input type="checkbox" data-link-check="${l.id}" ${checked}>
       </label>
       <a class="link-row-main" href="${esc(l.url)}" target="_blank" rel="noopener">
-        <div class="link-ic"><img src="${favicon}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><span>${esc((l.icon || l.name || '?').slice(0, 1).toUpperCase())}</span></div>
+        <div class="link-ic"><span>${esc(letter)}</span></div>
         <div class="link-row-body">
           <div class="link-name">${esc(l.name || '未命名')}</div>
           <div class="link-url">${esc(host)}</div>
         </div>
+        ${l.pinned ? '<span class="link-pin-tag">置顶</span>' : ''}
         ${f ? `<span class="link-folder-tag">${esc(f.name)}</span>` : ''}
       </a>
       <div class="link-actions">
+        <button class="btn btn-xs link-pin-btn${l.pinned ? ' on' : ''}" data-pin-link="${l.id}" title="${l.pinned ? '取消置顶' : '置顶'}" aria-label="${l.pinned ? '取消置顶' : '置顶'}" aria-pressed="${l.pinned ? 'true' : 'false'}">${icon('star', { size: 13, stroke: 1.8 })}</button>
         <button class="btn btn-xs" data-edit-link="${l.id}" title="编辑">编辑</button>
         <button class="btn btn-xs btn-danger" data-del-link="${l.id}" title="删除">删除</button>
       </div>
@@ -71,7 +77,7 @@ function gridHtml(filtered) {
 function render() {
   const viewEl = document.getElementById('view');
   if (!viewEl) return;
-  const folders = state.linkFolders || [];
+  const folders = (state.linkFolders || []).filter((f) => f.id !== 1);
   const links = state.links || [];
   const filtered = getFiltered();
   const allChecked = filtered.length > 0 && filtered.every((l) => selectedLinks.has(l.id));
@@ -99,13 +105,13 @@ function render() {
           <span class="link-folder-name">全部书签</span>
           <span class="link-cnt">${links.length}</span>
         </div>
-        ${folders.map((f) => {
+        ${folders.map((f, fi) => {
           const cnt = links.filter((l) => l.folder_id === f.id).length;
           return `<div class="link-folder ${linkFolder === String(f.id) ? 'active' : ''}" data-folder="${f.id}">
             <span class="link-folder-ic">${icon('folderOpen', { size: 15, stroke: 1.8 })}</span>
             <span class="link-folder-name">${esc(f.name)}</span>
             <span class="link-cnt">${cnt}</span>
-            <button class="link-folder-del" data-del-folder="${f.id}" title="删除文件夹">${icon('close', { size: 13, stroke: 2 })}</button>
+            <button type="button" class="link-folder-more" data-folder-menu="${f.id}" title="文件夹操作" aria-label="文件夹操作">⋯</button>
           </div>`;
         }).join('')}
       </aside>
@@ -189,6 +195,17 @@ function bindLinkActions() {
     const id = Number(btn.dataset.editLink);
     openLinkModal((state.links || []).find((l) => l.id === id));
   }));
+  grid.querySelectorAll('[data-pin-link]').forEach((btn) => btn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const id = Number(btn.dataset.pinLink);
+    const l = (state.links || []).find((x) => x.id === id);
+    if (!l) return;
+    try {
+      await api(`/api/links/${id}`, { method: 'PUT', body: { pinned: !l.pinned } });
+      toast(l.pinned ? '已取消置顶' : '已置顶');
+      await reload();
+    } catch (err) { toast(err.message); }
+  }));
   grid.querySelectorAll('[data-del-link]').forEach((btn) => btn.addEventListener('click', async (e) => {
     e.stopPropagation();
     const id = Number(btn.dataset.delLink);
@@ -204,7 +221,7 @@ function bind() {
   const v = document.getElementById('view');
   if (!v) return;
   v.querySelectorAll('[data-folder]').forEach((f) => f.addEventListener('click', (e) => {
-    if (e.target.classList.contains('link-folder-del')) return;
+    if (e.target.closest && e.target.closest('.link-folder-more')) return;
     linkFolder = f.dataset.folder;
     selectedLinks.clear();
     render();
@@ -260,14 +277,61 @@ function bind() {
       reload();
     } catch (e) { toast(e.message, 'err'); }
   });
-  v.querySelectorAll('[data-del-folder]').forEach((b) => b.addEventListener('click', async (e) => {
-    e.stopPropagation();
-    const id = Number(b.dataset.delFolder);
+  const customFolders = () => (state.linkFolders || []).filter((f) => f.id !== 1);
+  const moveFolder = async (id, delta) => {
+    const arr = customFolders().map((f) => f.id);
+    const i = arr.indexOf(id);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= arr.length) return;
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+    try {
+      await api('/api/links/folders/reorder', { method: 'POST', body: { ids: arr } });
+      await reload();
+    } catch (err) { toast(err.message); }
+  };
+  const renameFolder = async (f) => {
+    const name = await promptDialog({ title: '重命名文件夹', label: '文件夹名称', value: f.name, placeholder: '文件夹名称' });
+    if (!name || name === f.name) return;
+    try {
+      await api(`/api/links/folders/${f.id}`, { method: 'PUT', body: { name } });
+      toast('已重命名');
+      await reload();
+    } catch (err) { toast(err.message); }
+  };
+  const deleteFolder = async (f) => {
     const ok = await confirmDialog({ title: '确认删除？', message: '将删除该文件夹，夹内的书签也会一并删除。', okText: '删除' });
     if (!ok) return;
-    await api(`/api/links/folders/${id}`, { method: 'DELETE' });
+    await api(`/api/links/folders/${f.id}`, { method: 'DELETE' });
     linkFolder = 'all';
     await reload();
+  };
+  v.querySelectorAll('[data-folder-menu]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const id = Number(b.dataset.folderMenu);
+    const list = customFolders();
+    const fi = list.findIndex((x) => x.id === id);
+    const f = list[fi];
+    if (!f) return;
+    openModal({
+      title: `文件夹 · ${f.name}`, width: 340,
+      body: `<div class="stage-act-list">
+        <button type="button" class="btn" data-fa="rename">${icon('edit', { size: 15, stroke: 1.9 })}<span>重命名</span></button>
+        <button type="button" class="btn" data-fa="up" ${fi <= 0 ? 'disabled' : ''}>${icon('chevU', { size: 15, stroke: 2 })}<span>上移</span></button>
+        <button type="button" class="btn" data-fa="down" ${fi >= list.length - 1 ? 'disabled' : ''}>${icon('chevD', { size: 15, stroke: 2 })}<span>下移</span></button>
+        <button type="button" class="btn btn-danger" data-fa="del">${icon('trash', { size: 15, stroke: 1.9 })}<span>删除文件夹</span></button>
+      </div>`,
+      footer: [{ text: '关闭', class: '' }],
+      onMount: (bodyEl, close) => {
+        bodyEl.querySelectorAll('[data-fa]').forEach((btn) => btn.addEventListener('click', async () => {
+          const act = btn.dataset.fa;
+          close();
+          if (act === 'rename') await renameFolder(f);
+          else if (act === 'up') await moveFolder(f.id, -1);
+          else if (act === 'down') await moveFolder(f.id, 1);
+          else if (act === 'del') await deleteFolder(f);
+        }));
+      },
+    });
   }));
   // 导出
   v.querySelector('#linkExport')?.addEventListener('click', exportLinks);
@@ -276,7 +340,7 @@ function bind() {
 }
 
 function openLinkModal(link) {
-  const folders = state.linkFolders || [];
+  const folders = (state.linkFolders || []).filter((f) => f.id !== 1);
   const body = `
     <div class="link-form">
       <label>名称 *</label>
@@ -315,12 +379,12 @@ function openLinkModal(link) {
 }
 
 function exportLinks() {
-  const folders = state.linkFolders || [];
+  const folders = (state.linkFolders || []).filter((f) => f.id !== 1);
   const links = state.links || [];
   // 导出为 Netscape HTML 格式（浏览器书签通用格式）
   let html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n`;
   // 未分类
-  const unfiled = links.filter((l) => !l.folder_id);
+  const unfiled = links.filter((l) => !l.folder_id || l.folder_id === 1);
   unfiled.forEach((l) => {
     html += `  <DT><A HREF="${esc(l.url)}" ADD_DATE="${Math.floor(new Date(l.created_at || Date.now()).getTime() / 1000)}">${esc(l.name)}</A>\n`;
   });
@@ -344,12 +408,25 @@ function exportLinks() {
 function importLinks(e) {
   const f = e.target.files[0];
   if (!f) return;
+  const inputEl = e.target;
   const rd = new FileReader();
   rd.onload = async () => {
     const txt = String(rd.result || '');
-    const created = await api('/api/links/import', { method: 'POST', body: { html: txt } });
-    toast(`已导入 ${created.count || 0} 条书签`);
-    await reload();
+    const matches = txt.match(/<A\s+HREF=/gi) || [];
+    if (!matches.length) { toast('未在文件中识别到书签'); inputEl.value = ''; return; }
+    const ok = await confirmDialog({
+      title: '导入书签',
+      message: `识别到约 ${matches.length} 条书签，将按原文件夹结构导入；已存在的相同网址会自动跳过。是否继续？`,
+      danger: false,
+      okText: '开始导入',
+    });
+    if (!ok) { inputEl.value = ''; return; }
+    try {
+      const created = await api('/api/links/import', { method: 'POST', body: { html: txt } });
+      toast(`已导入 ${created.count || 0} 条${created.skipped ? `，跳过重复 ${created.skipped} 条` : ''}`);
+      inputEl.value = '';
+      await reload();
+    } catch (err) { toast(err.message); inputEl.value = ''; }
   };
   rd.readAsText(f, 'UTF-8');
 }
