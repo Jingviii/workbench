@@ -392,10 +392,19 @@ export function applyTheme(themeId) {
   fetch('/api/settings/theme', { method: 'PUT', credentials: 'same-origin', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ theme: themeId }) }).catch(() => {});
 }
 
+const VALID_MODES = ['light', 'dark', 'auto'];
+function systemPrefersDark() {
+  return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+}
+function resolveDisplayMode(modeId) {
+  if (modeId === 'auto') return systemPrefersDark() ? 'dark' : 'light';
+  return modeId === 'dark' ? 'dark' : 'light';
+}
 export function applyMode(modeId) {
-  modeId = (modeId === 'dark') ? 'dark' : 'light';
-  document.documentElement.dataset.mode = modeId;
+  modeId = VALID_MODES.includes(modeId) ? modeId : 'light';
   localStorage.setItem('mode', modeId);
+  document.documentElement.dataset.mode = resolveDisplayMode(modeId);
+  document.documentElement.dataset.modePref = modeId;
   refreshThemeColor();
   pulseThemeTransition();
   // 同步到后端（跨设备）
@@ -403,8 +412,22 @@ export function applyMode(modeId) {
 }
 
 export function toggleMode() {
-  const cur = document.documentElement.dataset.mode || localStorage.getItem('mode') || 'light';
-  applyMode(cur === 'dark' ? 'light' : 'dark');
+  // 顶栏图标仍是明亮/暗黑两态快捷切换：若当前「跟随系统」，按当前实际明暗切到相反的手动模式
+  const pref = localStorage.getItem('mode') || 'light';
+  const actual = resolveDisplayMode(pref);
+  applyMode(actual === 'dark' ? 'light' : 'dark');
+}
+
+// 「跟随系统」：系统切换浅/深色时即时刷新（仅 auto 模式响应；不改 localStorage 偏好）
+if (typeof window !== 'undefined' && window.matchMedia) {
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  const onSystemModeChange = () => {
+    if ((localStorage.getItem('mode') || 'light') !== 'auto') return;
+    document.documentElement.dataset.mode = systemPrefersDark() ? 'dark' : 'light';
+    refreshThemeColor();
+  };
+  if (mq.addEventListener) mq.addEventListener('change', onSystemModeChange);
+  else if (mq.addListener) mq.addListener(onSystemModeChange);
 }
 
 // ---- 顶部工作台品牌：自定义图标 + 名字（持久化到 localStorage） ----

@@ -1633,7 +1633,7 @@ function renderTheme(el) {
   // 测试/SSR 环境可能没有 localStorage，做兼容兜底
   const safeStorage = (typeof localStorage !== 'undefined') ? localStorage : { getItem: () => null };
   const currentTheme = safeStorage.getItem('theme') || 'paper';
-  const currentMode  = safeStorage.getItem('mode')  || 'light';
+  const currentMode  = ['light', 'dark', 'auto'].includes(safeStorage.getItem('mode')) ? safeStorage.getItem('mode') : 'light';
   const themeCards = [
     { id: 'paper', label: '晨雾微光', desc: '晨雾画布 · 毛玻璃卡片', swatch: '' },
     { id: 'apple', label: 'Aqua 蓝白', desc: '晴空蓝白 · 毛玻璃卡片', swatch: '' },
@@ -1660,6 +1660,10 @@ function renderTheme(el) {
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
         <span>暗黑</span>
       </button>
+      <button class="mode-seg-btn ${currentMode === 'auto' ? 'is-active' : ''}" data-mode="auto">
+        ${icon('monitor', { size: 16, stroke: 1.8 })}
+        <span>跟随系统</span>
+      </button>
     </div>`;
 
   // 顶栏品牌：自定义名字 + 图标（持久化 localStorage）
@@ -1677,7 +1681,7 @@ function renderTheme(el) {
     <div class="card">
       <div class="card-head"><h2>界面主题</h2></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px">
-        <p style="color:var(--text-2);font-size:14.5px;margin:0">3 种风格 × 2 种明暗，切换后即时生效并自动记住。</p>
+        <p style="color:var(--text-2);font-size:14.5px;margin:0">3 种风格 × 明暗模式（明亮 / 暗黑 / 跟随系统），切换后即时生效并自动记住。</p>
         ${modeSeg}
       </div>
       <div class="theme-grid">${themeCards}</div>

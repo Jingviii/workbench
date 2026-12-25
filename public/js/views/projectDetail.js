@@ -220,7 +220,7 @@ export function openDetailModal(id, initialTab = 'overview') {
       selfDirty = false;
       if (dirty) reloadAndRefresh();   // 只是查看没改动 → 不刷新，留在原位不跳顶
     },
-    footer: [{ text: '关闭', class: 'btn-primary', onClick: (close) => close() }],
+    // 不再渲染底部「关闭」按钮行：右上角 ✕ / 遮罩 / Esc 已可关闭，省出高度多显示内容
   });
 }
 

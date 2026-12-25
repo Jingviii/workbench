@@ -31,12 +31,16 @@
       if (t === 'skeuo') return 'google';   // 旧拟物主题兼容映射
       return VALID_THEMES.indexOf(t) >= 0 ? t : 'paper';
     }
+    const VALID_MODES = ['light', 'dark', 'auto'];
+    const systemPrefersDark = () => !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const resolveMode = (m) => m === 'auto' ? (systemPrefersDark() ? 'dark' : 'light') : (m === 'dark' ? 'dark' : 'light');
+    const normMode = (m) => VALID_MODES.indexOf(m) >= 0 ? m : 'light';
     // 先用本地缓存快速渲染（避免白屏），再异步从后端拉取跨设备同步值
-    const mode  = localStorage.getItem('mode')  || 'light';
+    const modePref = normMode(localStorage.getItem('mode') || 'light');
     const stored = localStorage.getItem('theme');
     const effective = sanitizeTheme(stored);
     if (stored && stored !== effective) localStorage.setItem('theme', effective);
-    applyTheme(effective, mode);
+    applyTheme(effective, resolveMode(modePref));
 
     // 异步拉取后端配置，若与本地不同则更新
     fetch('/api/settings/theme', { credentials: 'same-origin' })
@@ -44,26 +48,36 @@
       .then(cfg => {
         if (!cfg) return;
         const serverTheme = sanitizeTheme(cfg.theme || 'paper');
-        const serverMode = cfg.mode || 'light';
-        if (serverTheme !== effective || serverMode !== mode) {
+        const serverMode = normMode(cfg.mode || 'light');
+        if (serverTheme !== effective || serverMode !== modePref) {
           localStorage.setItem('theme', serverTheme);
           localStorage.setItem('mode', serverMode);
-          applyTheme(serverTheme, serverMode);
+          applyTheme(serverTheme, resolveMode(serverMode));
         }
       })
       .catch(() => {});
 
-    function applyTheme(theme, mode) {
-      document.documentElement.dataset.mode = mode;
+    function applyTheme(theme, displayMode) {
+      document.documentElement.dataset.mode = displayMode;
       if (VALID_THEMES.indexOf(theme) < 0) theme = 'paper';
       document.documentElement.dataset.theme = theme;
       document.getElementById('themeLink').href = '/css/themes/' + theme + '.css';
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) {
         const palette = THEME_COLORS[theme] || THEME_COLORS.paper;
-        meta.content = palette[mode] || palette.light;
+        meta.content = palette[displayMode] || palette.light;
       }
     }
+    // 跟随系统：系统切换浅/深色时即时更新页面（仅 auto 模式响应）
+    try {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      const onSystemMode = () => {
+        if ((localStorage.getItem('mode') || 'light') !== 'auto') return;
+        applyTheme(sanitizeTheme(localStorage.getItem('theme')), resolveMode('auto'));
+      };
+      if (mq.addEventListener) mq.addEventListener('change', onSystemMode);
+      else if (mq.addListener) mq.addListener(onSystemMode);
+    } catch (e) {}
     window.__applyTheme = applyTheme;
   })();
 </script>

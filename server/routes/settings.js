@@ -266,20 +266,22 @@ const routes = async (app) => {
 
   // 主题 + 明暗模式（跨设备同步，存 config.json）
   const VALID_THEMES = ['paper', 'apple', 'google'];
+  const VALID_MODES = ['light', 'dark', 'auto'];
   const normTheme = (t) => {
     const v = String(t || '');
     const mapped = v === 'skeuo' ? 'google' : v;
     return VALID_THEMES.includes(mapped) ? mapped : 'paper';
   };
+  const normMode = (m) => (VALID_MODES.includes(String(m || '')) ? String(m) : 'light');
   app.get('/api/settings/theme', async () => {
     const c = config.load();
-    return { theme: normTheme(c.theme), mode: c.mode === 'dark' ? 'dark' : 'light' };
+    return { theme: normTheme(c.theme), mode: normMode(c.mode) };
   });
   app.put('/api/settings/theme', async (req, reply) => {
     const b = req.body || {};
     const patch = {};
     if (b.theme) patch.theme = normTheme(String(b.theme).slice(0, 32));
-    if (b.mode && ['light', 'dark'].includes(b.mode)) patch.mode = b.mode;
+    if (b.mode && VALID_MODES.includes(b.mode)) patch.mode = b.mode;
     if (Object.keys(patch).length) config.save(patch);
     return { ok: true, ...patch };
   });

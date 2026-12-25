@@ -105,7 +105,7 @@ export function openModal({ title, body = '', onMount, footer = [], width, onClo
       <div class="modal-head"><span>${esc(title)}</span>
         <button class="icon-btn" data-close aria-label="关闭">✕</button></div>
       <div class="modal-body"></div>
-      <div class="modal-foot"></div>
+      ${footer.length ? '<div class="modal-foot"></div>' : ''}
     </div>`;
   if (width) mask.querySelector('.modal').style.maxWidth = width;
   // 关闭按钮的图标也走统一图标库（禁止 emoji、也禁止在这里写死 svg）
@@ -137,7 +137,7 @@ export function openModal({ title, body = '', onMount, footer = [], width, onClo
   });
   mask.querySelector('[data-close]').addEventListener('click', close);
 
-  for (const f of footer) {
+  if (foot) for (const f of footer) {
     const btn = document.createElement('button');
     btn.className = `btn ${f.class || ''}`;
     if (f.hold) {
