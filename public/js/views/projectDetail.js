@@ -419,14 +419,16 @@ function renderOverview(el, p, d) {
         ${row('建筑面积', p.area_m2 != null ? p.area_m2 + ' m²' : '—')}
       </div>
     </div>
-    <div class="card dt-col dt-remark-col">
-      <div class="card-head"><h2>备注</h2><button class="btn btn-xs dt-remark-edit" data-editremark title="在项目编辑表单中修改">修改</button></div>
-      <div class="dt-note-text">${p.remark ? esc(p.remark) : '<span style="color:var(--text-3)">—</span>'}</div>
-    </div>
-    <div class="card dt-col dt-progress-card">
-      <div class="card-head"><h2>进度</h2><span class="dt-prog-meta">已完成 <b>${d.stages.filter((s) => s.status === '已完成').length}/${d.stages.length}</b>${(() => { const cur = d.stages.find((s) => s.id === p.current_stage_id) || d.stages.find((s) => s.status === '进行中'); return cur ? ` · 当前 <b>${esc(cur.name)}</b>` : ''; })()}</span></div>
-      <div class="dt-body dt-progress-body">
-        <div class="dt-progress-compact">${progressBar(p, shownStages)}${hiddenStages ? `<button type="button" class="dt-more-stages" data-jump-tab="stages">另有 ${hiddenStages} 个阶段 · 查看全部</button>` : ''}</div>
+    <div class="dt-third-col">
+      <div class="card dt-col dt-remark-col">
+        <div class="card-head"><h2>备注</h2><button class="btn btn-xs dt-remark-edit" data-editremark title="在项目编辑表单中修改">修改</button></div>
+        <div class="dt-note-text">${p.remark ? esc(p.remark) : '<span style="color:var(--text-3)">—</span>'}</div>
+      </div>
+      <div class="card dt-col dt-progress-card">
+        <div class="card-head"><h2>进度</h2><span class="dt-prog-meta">已完成 <b>${d.stages.filter((s) => s.status === '已完成').length}/${d.stages.length}</b>${(() => { const cur = d.stages.find((s) => s.id === p.current_stage_id) || d.stages.find((s) => s.status === '进行中'); return cur ? ` · 当前 <b>${esc(cur.name)}</b>` : ''; })()}</span></div>
+        <div class="dt-body dt-progress-body">
+          <div class="dt-progress-compact">${progressBar(p, shownStages)}${hiddenStages ? `<button type="button" class="dt-more-stages" data-jump-tab="stages">另有 ${hiddenStages} 个阶段 · 查看全部</button>` : ''}</div>
+        </div>
       </div>
     </div>
     <div class="card dt-col memo-col dt-memo-card">
