@@ -3240,3 +3240,11 @@ html[data-mode="dark"] .asset-card.tone-teal { --ac: #4fd1c5; --ac-soft: rgba(79
 .pomo-main { align-items: stretch; }
 .pomo-tasks-card { flex: 1; }
 .pomo-task-list { flex: 1; max-height: 240px; }
+
+/* 造价小工具表格内输入框：占满单元格宽度，避免默认 width 盖到下一列（重量列） */
+.zj-tbl .zj-q { display: block; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; text-align: right; }
+.zj-tbl td { overflow: hidden; }
+@media (max-width: 980px) {
+  .zj-grid { grid-template-columns: minmax(0, 1fr); }
+  .zj-item.zj-wide { grid-column: 1; }
+}

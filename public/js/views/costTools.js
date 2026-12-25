@@ -776,7 +776,8 @@ function bindToolUI() {
     saveState();
   }));
   view.querySelectorAll('[data-ref-rho], [data-ref-vol], [data-ref-wt]').forEach((b) => b.addEventListener('input', () => {
-    const k = b.dataset.refRho ? 'rho' : (b.dataset.refVol ? 'vol' : 'wt');
+    // data-ref-* 是无值属性，dataset 值为空字符串（falsy），必须用 hasAttribute 判断
+    const k = b.hasAttribute('data-ref-rho') ? 'rho' : (b.hasAttribute('data-ref-vol') ? 'vol' : 'wt');
     S.ref[k] = b.value;
     // 体积和重量只保留最后输入的一边，避免两个都有值时永远按体积算
     if (k === 'vol') { S.ref.wt = ''; const w = view.querySelector('[data-ref-wt]'); if (w) w.value = ''; }
