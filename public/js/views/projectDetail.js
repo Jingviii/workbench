@@ -275,6 +275,15 @@ export function render(viewEl, params) {
       activateTab(a.dataset.tab);
     });
   });
+  // 页签内容里的跳转按钮（如概览「查看全部阶段」）：容器上委托一次，切页签后仍有效
+  tabBody.addEventListener('click', (e) => {
+    const el = e.target.closest ? e.target.closest('[data-jump-tab]') : null;
+    if (!el) return;
+    e.preventDefault();
+    const k = el.dataset.jumpTab;
+    if (inSelf) activateTab(k);
+    else location.hash = `#/projects/${p.id}/${k}`;
+  });
   // 顶部摘要快捷入口（收费 → 经办与费用）
   viewEl.querySelectorAll('[data-jump-tab]').forEach((el) => {
     el.addEventListener('click', (e) => {
@@ -324,14 +333,15 @@ function progressBar(p, stages) {
   const prevDone = progPrev.id === p.id ? progPrev.done : null;
   const animate = prevDone != null && done > prevDone;
   progPrev = { id: p.id, done };
+  const many = stages.length > 6;   // 阶段多：改可换行胶囊，名字全显示不挤压
   const steps = stages.map((s, i) => {
-    const mark = s.status === '已完成' ? icon('check', { size: 11, stroke: 3 }) : '';
+    const mark = s.status === '已完成' ? icon('check', { size: many ? 9 : 11, stroke: 3 }) : '';
     return `<div class="pg-step ${cls(s)}${s.id === p.current_stage_id ? ' is-cur' : ''}" style="--i:${i}">
       <span class="pg-dot" aria-hidden="true">${mark}</span>
       <span class="pg-name" title="${esc(s.name)}">${esc(s.name)}</span>
     </div>`;
   }).join('');
-  return `<div class="pg-steps${animate ? ' pg-animate' : ''}" style="--n:${stages.length}">${steps}</div>`;
+  return `<div class="pg-steps${animate ? ' pg-animate' : ''}${many ? ' pg-many' : ''}" style="--n:${stages.length}">${steps}</div>`;
 }
 
 /** 备忘内容渲染：新数据是 HTML（后端已清洗）直接展示；旧数据是 Markdown 则先转 HTML（一次性迁移） */
@@ -372,6 +382,9 @@ function renderOverview(el, p, d) {
     bad_debt: '标记坏账', unbad: '取消坏账',
   };
   const acts = (d.activity || []).slice(0, 12);
+  const stageTotal = (d.stages || []).length;
+  const shownStages = stageTotal > 12 ? d.stages.slice(0, 10) : d.stages;
+  const hiddenStages = stageTotal > 12 ? stageTotal - 10 : 0;
   const actHtml = acts.length
     ? acts.map((a) => {
       const label = ACT_LABELS[a.action] || a.action || '操作';
@@ -414,7 +427,7 @@ function renderOverview(el, p, d) {
           <span class="dt-rp-title">进度</span>
           <span class="dt-prog-meta">已完成 <b>${d.stages.filter((s) => s.status === '已完成').length}/${d.stages.length}</b>${(() => { const cur = d.stages.find((s) => s.id === p.current_stage_id) || d.stages.find((s) => s.status === '进行中'); return cur ? ` · 当前 <b>${esc(cur.name)}</b>` : ''; })()}</span>
         </div>
-        <div class="dt-progress-compact">${progressBar(p, d.stages)}</div>
+        <div class="dt-progress-compact">${progressBar(p, shownStages)}${hiddenStages ? `<button type="button" class="dt-more-stages" data-jump-tab="stages">另有 ${hiddenStages} 个阶段 · 查看全部</button>` : ''}</div>
       </div>
     </div>
     <div class="card dt-col memo-col dt-memo-card">

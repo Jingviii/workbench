@@ -2874,3 +2874,22 @@ button.dt-sum-link:hover { background: var(--primary-soft); border-color: var(--
   .dt-grid { grid-template-columns: 1fr; }
   .dt-remark-col { grid-column: auto; }
 }
+
+/* 长阶段链：备注卡内进度自动换成可换行胶囊，名字完整显示（>6 阶段） */
+.dt-progress-compact .pg-steps.pg-many { display: flex; flex-wrap: wrap; gap: 6px 7px; padding-top: 0; }
+.dt-progress-compact .pg-many .pg-step {
+  flex: 0 0 auto; flex-direction: row; align-items: center; gap: 4px;
+  padding: 2px 7px 2px 5px; border-radius: 999px;
+  background: var(--bg-2); border: 1px solid var(--border-hair);
+}
+.dt-progress-compact .pg-many .pg-step::after { display: none; }
+.dt-progress-compact .pg-many .pg-dot { width: 12px; height: 12px; border-width: 1.5px; box-shadow: none; }
+.dt-progress-compact .pg-many .pg-step.current .pg-dot { box-shadow: 0 0 0 2px var(--primary-soft); }
+.dt-progress-compact .pg-many .pg-name { max-width: none; overflow: visible; white-space: nowrap; font-size: 11px; line-height: 1.35; }
+.dt-progress-compact .pg-many .pg-step.done { background: var(--green-bg); border-color: transparent; }
+.dt-progress-compact .pg-many .pg-step.current { background: var(--primary-soft); border-color: var(--primary-light); }
+.dt-more-stages {
+  display: inline-block; margin-top: 5px; padding: 1px 0; border: 0; background: none;
+  color: var(--primary); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
+}
+.dt-more-stages:hover { text-decoration: underline; }
