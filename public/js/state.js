@@ -44,7 +44,7 @@ export const state = {
     day: ['home', 'plan'],
     work: ['projects', 'annual', 'fees', 'worklog'],
     tool: ['notes', 'passwords', 'links'],
-    mini: ['mini-days', 'mini-rmb', 'mini-pomodoro', 'mini-cost', 'mini-date', 'mini-percent'],
+    mini: ['mini-days', 'mini-rmb', 'mini-pomodoro', 'mini-cost'],
     life: ['super-calendar', 'fitness', 'leisure'],
     family: ['family-dashboard', 'family-home', 'family-spend', 'health'],
   },

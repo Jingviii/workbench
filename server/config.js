@@ -31,8 +31,6 @@ const DEFAULTS = {
     'mini-rmb': true,
     'mini-pomodoro': true,
     'mini-cost': true,
-    'mini-date': true,
-    'mini-percent': true,
   },
 };
 

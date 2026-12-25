@@ -56,8 +56,6 @@ const views = {
   links: linksView,
   'mini-days': miniView,
   'mini-rmb': miniView,
-  'mini-date': miniView,
-  'mini-percent': miniView,
   'mini-pomodoro': pomodoroView,
   'mini-cost': costToolsView,
 };
@@ -101,7 +99,7 @@ function renderShell() {
   const mm = state.miniModules || {};
   const miniOn = mm.enabled !== false;
   let anyMiniVisible = false;
-  ['mini-days', 'mini-rmb', 'mini-pomodoro', 'mini-cost', 'mini-date', 'mini-percent'].forEach((k) => {
+  ['mini-days', 'mini-rmb', 'mini-pomodoro', 'mini-cost'].forEach((k) => {
     const show = miniOn && mm[k] !== false;
     if (show) anyMiniVisible = true;
     qsa(`[data-nav="${k}"]`).forEach((a) => a.classList.toggle('hidden', !show));

@@ -390,8 +390,8 @@ const routes = async (app) => {
   });
 
   // ---------- 小工具模块开关（总开关 + 5 个工具，导航栏显隐） ----------
-  const MINI_DEFAULT = { enabled: true, 'mini-days': true, 'mini-rmb': true, 'mini-pomodoro': true, 'mini-cost': true, 'mini-date': true, 'mini-percent': true };
-  const MINI_KEYS = ['enabled', 'mini-days', 'mini-rmb', 'mini-pomodoro', 'mini-cost', 'mini-date', 'mini-percent'];
+  const MINI_DEFAULT = { enabled: true, 'mini-days': true, 'mini-rmb': true, 'mini-pomodoro': true, 'mini-cost': true };
+  const MINI_KEYS = ['enabled', 'mini-days', 'mini-rmb', 'mini-pomodoro', 'mini-cost'];
   const miniModulesOf = () => {
     const saved = config.load().miniModules || {};
     const out = { ...MINI_DEFAULT };
@@ -486,7 +486,7 @@ const routes = async (app) => {
     day: ['home', 'plan'],
     work: ['projects', 'annual', 'fees', 'worklog'],
     tool: ['notes', 'passwords', 'links'],
-    mini: ['mini-days', 'mini-rmb', 'mini-pomodoro', 'mini-cost', 'mini-date', 'mini-percent'],
+    mini: ['mini-days', 'mini-rmb', 'mini-pomodoro', 'mini-cost'],
     life: ['super-calendar', 'fitness', 'leisure'],
     family: ['family-dashboard', 'family-home', 'family-spend', 'health'],
   };

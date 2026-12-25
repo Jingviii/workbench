@@ -969,7 +969,7 @@ function bindItemMove(el) {
 const NAV_GROUP_DEFS = [
   ['work', '工作', '项目台账 · 年度总结 · 费用台账 · 工作日志'],
   ['tool', '数据资料库', '个人知识库 · 密码管理 · 书签管理'],
-  ['mini', '小工具', '天数计算器 · 金额大写 · 番茄钟 · 造价小工具 · 日期推算 · 百分比计算'],
+  ['mini', '小工具', '天数计算器 · 金额大写 · 番茄钟 · 造价小工具'],
   ['life', '生活', '超级日历 · 健身 · 休闲娱乐'],
   ['family', '家庭', '仪表盘 · 家居 · 支出 · 健康'],
 ];
@@ -978,7 +978,7 @@ const NAV_ITEM_DEFS = {
   day: [['home', '首页总览'], ['plan', '日程计划']],
   work: [['projects', '项目台账'], ['annual', '年度总结'], ['fees', '费用台账'], ['worklog', '工作日志']],
   tool: [['notes', '个人知识库'], ['passwords', '密码管理'], ['links', '书签管理']],
-  mini: [['mini-days', '天数计算器'], ['mini-rmb', '金额大写'], ['mini-pomodoro', '番茄钟'], ['mini-cost', '造价小工具'], ['mini-date', '日期推算'], ['mini-percent', '百分比计算']],
+  mini: [['mini-days', '天数计算器'], ['mini-rmb', '金额大写'], ['mini-pomodoro', '番茄钟'], ['mini-cost', '造价小工具']],
   life: [['super-calendar', '超级日历'], ['fitness', '健身计划'], ['leisure', '休闲娱乐']],
   family: [['family-dashboard', '仪表盘'], ['family-home', '家居'], ['family-spend', '支出'], ['health', '健康']],
 };
@@ -1233,12 +1233,10 @@ const MINI_MODULE_DEFS = [
   ['mini-rmb',      '金额大写',   '人民币金额转中文大写'],
   ['mini-pomodoro', '番茄钟',     '专注计时与任务统计'],
   ['mini-cost',     '造价小工具', '五金手册 · 造价计算 · 电缆转重量 · 冷媒剂换算'],
-  ['mini-date',     '日期推算',   '从指定日期往后 / 往前推 N 天'],
-  ['mini-percent',  '百分比计算', '占比 / 涨跌幅 / 求部分'],
 ];
 
 function renderMiniModules(el) {
-  const mm = { enabled: true, 'mini-days': true, 'mini-rmb': true, 'mini-pomodoro': true, 'mini-cost': true, 'mini-date': true, 'mini-percent': true, ...(state.miniModules || {}) };
+  const mm = { enabled: true, 'mini-days': true, 'mini-rmb': true, 'mini-pomodoro': true, 'mini-cost': true, ...(state.miniModules || {}) };
   const order = itemOrderOf('mini');
   const def = (k) => MINI_MODULE_DEFS.find((x) => x[0] === k) || [k, k, ''];
   el.innerHTML = `
