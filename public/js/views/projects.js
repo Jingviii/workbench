@@ -621,34 +621,6 @@ function renderList(container) {
   });
 }
 
-// 阶段看板：同一看板分组内全部卡片按最高那张统一高度（视觉整齐；窗口变窄换行后自动重算）
-let boardRO = null;
-function equalizeBoardCards(container) {
-  if (!container) return;
-  const cards = [...container.querySelectorAll('.board-card')];
-  if (!cards.length) return;
-  // 整个阶段看板所有分组共用一个高度：取全看板最高那张卡片
-  container.style.removeProperty('--board-card-h');
-  container.querySelectorAll('.board-cat').forEach((cat) => cat.style.removeProperty('--board-card-h'));
-  let max = 0;
-  cards.forEach((c) => { max = Math.max(max, c.getBoundingClientRect().height); });
-  if (max > 0) container.style.setProperty('--board-card-h', `${Math.ceil(max)}px`);
-  const cats = container.querySelectorAll('.board-cat');
-  if (typeof ResizeObserver !== 'undefined' && cats.length) {
-    if (boardRO) boardRO.disconnect();
-    const widths = new WeakMap();
-    boardRO = new ResizeObserver((entries) => {
-      let need = false;
-      entries.forEach((en) => {
-        const w = Math.round(en.contentRect.width);
-        if (widths.get(en.target) !== w) { widths.set(en.target, w); need = true; }
-      });
-      if (need) equalizeBoardCards(container);
-    });
-    cats.forEach((cat) => { widths.set(cat, Math.round(cat.getBoundingClientRect().width)); boardRO.observe(cat); });
-  }
-}
-
 // 看板类别：对应6个阶段模板字典
 const BOARD_CATS = [
   ['compile_lead',     '编制（主办）'],
@@ -747,8 +719,6 @@ function renderBoard(container) {
             </div>`).join('')}
           </div>
         </div>`).join('');
-      equalizeBoardCards(container);
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => equalizeBoardCards(container));
       playFormation(container);
 
       // 拖拽推进阶段：指针事件自管，不依赖 HTML5 原生拖放（链接/嵌套节点下也能从卡片任意位置拖起）

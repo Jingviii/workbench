@@ -2921,5 +2921,5 @@ html[data-theme] .dt-bottom-row > .card { margin-bottom: 0; }
 .dt-act-all:hover { text-decoration: underline; }
 .dt-act-history { max-height: 62vh; overflow-y: auto; padding: 2px 2px 4px; }
 
-/* 阶段看板：同组卡片等高（最高那张为准） */
-.board-card { min-height: var(--board-card-h, 0); }
+/* 阶段看板：各阶段列外框等高（同一看板内以最高列为准，内部卡片保持自然高度） */
+html[data-theme] .board { align-items: stretch; }
