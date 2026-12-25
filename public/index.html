@@ -9,12 +9,12 @@
 <!-- 字体本地托管（public/fonts），内网/离线无需访问外网 -->
   <link rel="stylesheet" href="/fonts/fonts.css">
 
-<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/app.css?v=20261225b">
 <link id="themeLink" rel="stylesheet" href="">
 <!-- 各页面样式（第 4 批从 JS 注入抽离而来）。必须排在主题文件之后：
      原先这些规则是运行时追加到 <head> 末尾的，同权重时赢过 app.css 与主题；
      位置提前会让优先级变化、页面长得不一样。详见文件头注释。 -->
-<link rel="stylesheet" href="/css/pages.css">
+<link rel="stylesheet" href="/css/pages.css?v=20261225b">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141618'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='6' y='6' width='20' height='13' rx='3.5'/%3E%3Cpath d='M16 19v4M10.2 25h11.6'/%3E%3Cpath d='M10.5 11h5M10.5 14.5h3'/%3E%3C/g%3E%3Ccircle cx='21' cy='11' r='1.7' fill='%23e85d3d'/%3E%3C/svg%3E">
 <script>
   // ============ 启动前预加载主题 + 明暗模式（避免 FOUC 白屏闪烁） ============
@@ -57,7 +57,7 @@
       document.documentElement.dataset.mode = mode;
       if (VALID_THEMES.indexOf(theme) < 0) theme = 'paper';
       document.documentElement.dataset.theme = theme;
-      document.getElementById('themeLink').href = '/css/themes/' + theme + '.css';
+      document.getElementById('themeLink').href = '/css/themes/' + theme + '.css?v=20261225b';
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) {
         const palette = THEME_COLORS[theme] || THEME_COLORS.paper;
