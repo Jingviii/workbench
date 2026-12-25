@@ -21,6 +21,7 @@ html[data-theme="google"] {
   --bg:             #f8f9fa;
   --surface-sunken: rgba(60, 64, 67, 0.05);
   --card:           #ffffff;
+  --surface-solid:  #ffffff;
   --card-hover:     #ffffff;
   --card-foreground: var(--text);
 
@@ -80,6 +81,7 @@ html[data-theme="google"][data-mode="dark"] {
   --bg:             #202124;
   --surface-sunken: rgba(255, 255, 255, 0.05);
   --card:           #292a2d;
+  --surface-solid:  #292a2d;
   --card-hover:     #303134;
 
   --secondary:        rgba(255, 255, 255, 0.08);

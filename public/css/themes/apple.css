@@ -21,6 +21,7 @@ html[data-theme="apple"] {
   --bg:             #eef5fe;
   --surface-sunken: rgba(20, 46, 88, 0.05);
   --card:           rgba(255, 255, 255, 0.64);
+  --surface-solid:  #FFFFFF;
   --card-hover:     rgba(255, 255, 255, 0.86);
   --card-foreground: var(--text);
 
@@ -81,6 +82,7 @@ html[data-theme="apple"][data-mode="dark"] {
   --bg:             #081426;
   --surface-sunken: rgba(255, 255, 255, 0.045);
   --card:           rgba(15, 31, 56, 0.66);
+  --surface-solid:  #0F1F38;
   --card-hover:     rgba(20, 40, 70, 0.84);
 
   --secondary:        rgba(160, 203, 255, 0.075);

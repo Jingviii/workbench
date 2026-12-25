@@ -24,6 +24,7 @@
   --bg:             #F6F7F9;
   --surface-sunken: #EEF0F3;
   --card:           #FFFFFF;
+  --surface-solid:  #FFFFFF; /* 浮层/日期选择器等必须不透明的实底，不跟随玻璃卡透明 */
   --card-hover:     #FAFBFC;
   --card-foreground: var(--text);
 
@@ -106,6 +107,7 @@ html[data-mode="dark"] {
   --bg:             #0F1115;
   --surface-sunken: #0B0D11;
   --card:           #171A20;
+  --surface-solid:  #171A20;
   --card-hover:     #1C2027;
 
   --secondary:      #1E222B;
@@ -1767,7 +1769,8 @@ html[data-mode="dark"] .filter-btn { background: var(--secondary); border-color:
 .datepicker-pop {
   /* 必须高于 .modal-mask(150)/.toast(200)，否则弹窗内的日期选择被遮罩挡住点不了 */
   position: fixed; z-index: 260;
-  background: var(--card);
+  background: var(--surface-solid, var(--card));
+  -webkit-backdrop-filter: none; backdrop-filter: none;
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-3);

@@ -22,6 +22,7 @@ html[data-theme="paper"] {
   --bg:             #f1f1f0;
   --surface-sunken: rgba(20, 24, 30, 0.045);
   --card:           rgba(255, 255, 255, 0.58);
+  --surface-solid:  #FFFFFF;
   --card-hover:     rgba(255, 255, 255, 0.8);
   --card-foreground: var(--text);
 
@@ -82,6 +83,7 @@ html[data-theme="paper"][data-mode="dark"] {
   --bg:             #0c0d0f;
   --surface-sunken: rgba(255, 255, 255, 0.045);
   --card:           rgba(27, 29, 33, 0.62);
+  --surface-solid:  #1B1D21;
   --card-hover:     rgba(35, 38, 43, 0.82);
 
   --secondary:        rgba(255, 255, 255, 0.065);
