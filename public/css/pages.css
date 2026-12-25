@@ -2845,3 +2845,32 @@ button.dt-sum-link:hover { background: var(--primary-soft); border-color: var(--
   padding: 1px 5px; font-size: 15px; line-height: 1.2; border-radius: 6px;
 }
 .link-folder-more:hover { color: var(--primary); background: var(--card-hover); }
+
+/* 项目详情：紧凑进度放进「备注」卡空白处（不再单独占一行） */
+.dt-remark-col { display: flex; flex-direction: column; }
+.dt-remark-progress {
+  margin: auto 12px 0; padding: 10px 0 12px; border-top: 1px dashed var(--border-soft);
+  min-width: 0;
+}
+.dt-rp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.dt-rp-title { font-size: 13px; font-weight: 750; color: var(--text-2); }
+.dt-remark-progress .dt-prog-meta { font-size: 12px; }
+.dt-progress-compact { min-width: 0; }
+.dt-progress-compact .pg-steps { gap: 4px; padding-top: 0; }
+.dt-progress-compact .pg-step { gap: 4px; }
+.dt-progress-compact .pg-dot { width: 14px; height: 14px; border-width: 1.5px; }
+.dt-progress-compact .pg-dot svg { width: 8px; height: 8px; }
+.dt-progress-compact .pg-step:not(:last-child)::after { top: 5px; left: calc(50% + 9px); width: calc(100% - 14px); height: 2px; }
+.dt-progress-compact .pg-name { font-size: 10.5px; line-height: 1.25; }
+.dt-progress-compact .pg-empty { padding: 4px 0; font-size: 12px; text-align: left; }
+@media (max-width: 1100px) {
+  .dt-progress-compact .pg-name { font-size: 10px; }
+}
+@media (max-width: 1050px) {
+  .dt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dt-remark-col { grid-column: 1 / -1; }
+}
+@media (max-width: 680px) {
+  .dt-grid { grid-template-columns: 1fr; }
+  .dt-remark-col { grid-column: auto; }
+}

@@ -409,10 +409,13 @@ function renderOverview(el, p, d) {
     <div class="card dt-col dt-remark-col">
       <div class="card-head"><h2>备注</h2><button class="btn btn-xs dt-remark-edit" data-editremark title="在项目编辑表单中修改">修改</button></div>
       <div class="dt-note-text">${p.remark ? esc(p.remark) : '<span style="color:var(--text-3)">—</span>'}</div>
-    </div>
-    <div class="card dt-progress">
-      <div class="card-head"><h2>进度</h2><span class="dt-prog-meta">已完成 <b>${d.stages.filter((s) => s.status === '已完成').length}/${d.stages.length}</b>${(() => { const cur = d.stages.find((s) => s.id === p.current_stage_id); return cur ? ` · 当前 <b>${esc(cur.name)}</b>` : ''; })()}</span></div>
-      <div class="dt-body">${progressBar(p, d.stages)}</div>
+      <div class="dt-remark-progress">
+        <div class="dt-rp-head">
+          <span class="dt-rp-title">进度</span>
+          <span class="dt-prog-meta">已完成 <b>${d.stages.filter((s) => s.status === '已完成').length}/${d.stages.length}</b>${(() => { const cur = d.stages.find((s) => s.id === p.current_stage_id) || d.stages.find((s) => s.status === '进行中'); return cur ? ` · 当前 <b>${esc(cur.name)}</b>` : ''; })()}</span>
+        </div>
+        <div class="dt-progress-compact">${progressBar(p, d.stages)}</div>
+      </div>
     </div>
     <div class="card dt-col memo-col dt-memo-card">
       <div class="card-head"><h2>备忘 <span class="dt-memo-hint">随手记 · 自动保存 · 待办可勾选</span></h2></div>
