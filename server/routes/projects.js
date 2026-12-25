@@ -497,9 +497,19 @@ const routes = async (app) => {
     const payments = app.db.prepare(`
       SELECT pm.* FROM payments pm JOIN fees f ON f.id=pm.fee_id WHERE f.project_id=? ORDER BY pm.pay_date DESC`).all(id);
     const attachments = app.db.prepare(`SELECT * FROM attachments WHERE project_id=? ORDER BY uploaded_at DESC`).all(id);
-    const activity = app.db.prepare(`SELECT id, action, detail, created_at FROM activity_logs WHERE project_id=? ORDER BY id DESC LIMIT 30`).all(id);
+    const activity = app.db.prepare(`SELECT id, action, detail, created_at FROM activity_logs WHERE project_id=? ORDER BY created_at DESC, id DESC LIMIT 30`).all(id);
+    const activityTotal = app.db.prepare(`SELECT COUNT(*) c FROM activity_logs WHERE project_id=?`).get(id).c;
 
-    return { project: mapProject(p, new Map([[p.id, handlers]])), stages, docItems, correspondences, contacts, handlers, fees, payments, attachments, activity };
+    return { project: mapProject(p, new Map([[p.id, handlers]])), stages, docItems, correspondences, contacts, handlers, fees, payments, attachments, activity, activityTotal };
+  });
+
+  // 项目完整操作动态（“查看全部”，不截断）
+  app.get('/api/projects/:id/activity', async (req, reply) => {
+    const id = Number(req.params.id);
+    const p = app.db.prepare(`SELECT id FROM projects WHERE id=?`).get(id);
+    if (!p) return reply.code(404).send({ error: '项目不存在' });
+    const items = app.db.prepare(`SELECT id, action, detail, created_at FROM activity_logs WHERE project_id=? ORDER BY created_at DESC, id DESC`).all(id);
+    return { items, total: items.length };
   });
 
   // ---------- 新建（FR-PRJ-03，AC-4.1 委托+时限自动算） ----------
@@ -644,7 +654,8 @@ const routes = async (app) => {
     }
     const keys = Object.keys(b || {});
     const onlyNotes = keys.length > 0 && keys.every((k) => k === 'notes');
-    activity.log(app.db, id, onlyNotes ? 'notes' : 'edit', onlyNotes ? '更新备忘' : '编辑项目', 300);
+    activity.log(app.db, id, onlyNotes ? 'notes' : 'edit', onlyNotes ? '更新备忘' : '编辑项目',
+      { mergeKey: onlyNotes ? 'project:notes' : 'project:edit', mergeSec: activity.MERGE_SEC });
     return { ok: true };
   });
 
@@ -705,7 +716,7 @@ const routes = async (app) => {
     } catch (e) {
       return reply.code(400).send({ error: e.message });
     }
-    activity.log(app.db, id, 'stage', `推进到「${target.name}」`);
+    activity.log(app.db, id, 'stage', `推进到「${target.name}」`, { mergeKey: `stage:${targetId}`, mergeSec: activity.MERGE_SEC });
     return { ok: true };
   });
 
@@ -737,6 +748,7 @@ const routes = async (app) => {
 
     const upd = app.db.prepare(`UPDATE stages SET seq=? WHERE id=?`);
     app.db.transaction(() => { ok.forEach((sid, i) => upd.run(i + 1, sid)); })();
+    activity.log(app.db, id, 'stage', '调整阶段顺序', { mergeKey: 'stage:order', mergeSec: activity.MERGE_SEC });
     return { ok: true };
   });
 

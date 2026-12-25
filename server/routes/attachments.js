@@ -43,7 +43,12 @@ const routes = async (app) => {
         .run(id, part.filename, rel, size, v.ext.slice(1), '其他', d.nowStr());
       results.push({ id: Number(r.lastInsertRowid), file_name: part.filename, file_size: size });
     }
-    activity.log(app.db, id, 'upload', '上传附件');
+    for (const r of results) {
+      if (r && r.id) {
+        activity.log(app.db, id, 'upload', `上传附件「${String(r.file_name || '').slice(0, 50)}」`,
+          { mergeKey: `attach:${r.id}`, mergeSec: activity.MERGE_SEC });
+      }
+    }
     return { results };
   });
 
@@ -70,8 +75,16 @@ const routes = async (app) => {
     if (!a) return reply.code(404).send({ error: '附件不存在' });
     const b = req.body || {};
     const name = b.file_name !== undefined ? filesLib.sanitizeName(b.file_name) : a.file_name;
+    const category = b.category ?? a.category;
     app.db.prepare(`UPDATE attachments SET file_name=?, category=? WHERE id=?`)
-      .run(name, b.category ?? a.category, id);
+      .run(name, category, id);
+    const parts = [];
+    if (name !== a.file_name) parts.push(`改名为「${String(name).slice(0, 50)}」`);
+    if (category !== a.category) parts.push(`分类 ${category || '清空'}`);
+    if (parts.length) {
+      activity.log(app.db, a.project_id, 'upload', `修改附件「${String(a.file_name || '').slice(0, 50)}」：${parts.join('、')}`,
+        { mergeKey: `attach:${id}`, mergeSec: activity.MERGE_SEC });
+    }
     return { ok: true, file_name: name };
   });
 
@@ -82,6 +95,8 @@ const routes = async (app) => {
     if (!a) return reply.code(404).send({ error: '附件不存在' });
     filesLib.deleteFile(a.stored_path);
     app.db.prepare(`DELETE FROM attachments WHERE id=?`).run(id);
+    activity.log(app.db, a.project_id, 'upload', `删除附件「${String(a.file_name || '').slice(0, 50)}」`,
+      { mergeKey: `attach:${id}`, mergeSec: activity.MERGE_SEC });
     return { ok: true };
   });
 };

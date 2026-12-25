@@ -22,6 +22,36 @@ const reloadAndRefresh = () => window.__zj && window.__zj.reloadAndRefresh && wi
 // 每个项目常驻的「本人收费」（后端自动建，金额默认 0；经手人字段已废除）
 const SELF_FEE_NAME = '本人收费';
 
+// 操作日志动作 → 中文标签（概览「最近动态」与「查看全部」共用）
+const ACT_LABELS = {
+  create: '新建项目', edit: '编辑项目', notes: '更新备忘', stage: '进度变更', fee: '收费调整',
+  payment: '收款记录', upload: '附件', correspondence: '往来记录', contact: '联系人', doc: '资料清单',
+  handler: '专业经办', delete: '删除项目', restore: '还原项目', bad_debt: '标记坏账', unbad: '取消坏账',
+};
+function actRowHtml(a) {
+  const label = ACT_LABELS[a.action] || a.action || '操作';
+  const detail = a.detail && a.detail !== label ? a.detail : '';
+  return `<div class="dt-act-item">
+    <span class="dt-act-dot" aria-hidden="true"></span>
+    <div class="dt-act-main">
+      <div class="dt-act-text"><b>${esc(label)}</b>${detail ? `<span>${esc(detail)}</span>` : ''}</div>
+      <div class="dt-act-time">${esc(String(a.created_at || '').slice(0, 16))}</div>
+    </div>
+  </div>`;
+}
+async function openActivityHistory(id, name) {
+  try {
+    const data = await api(`/api/projects/${id}/activity`);
+    const items = data.items || [];
+    const rows = items.length ? items.map(actRowHtml).join('') : '<div class="dt-act-empty">暂无操作记录</div>';
+    openModal({
+      title: `最近动态 · ${name || '项目'}（共 ${data.total ?? items.length} 条）`, width: 580,
+      body: `<div class="dt-act-history">${rows}</div>`,
+      footer: [{ text: '关闭', class: '' }],
+    });
+  } catch (e) { toast(e.message); }
+}
+
 // ---------- 自刷新（关键框架修复） ----------
 // 详情有两种宿主：① 台账里点项目名弹出的浮层（不在 hash 路由里）② 整页 #/projects/:id/:tab
 // 之前所有改数据后都调全局 refreshAll()，而它只重画「当前路由」= 项目台账，
@@ -376,28 +406,12 @@ function renderOverview(el, p, d) {
        ${row('被核减额', cut)}
        ${row('被核减率', cutRate)}`;
   const handlers = d.handlers.length ? d.handlers.filter((h) => h.handler_name !== '本人').map((h) => `${esc(dash(h.major_type))}:${esc(h.handler_name)}`).join('、') : '—';
-  const ACT_LABELS = {
-    create: '新建项目', edit: '编辑项目', notes: '更新备忘', stage: '进度变更', fee: '收费调整', payment: '登记收款',
-    upload: '上传附件', correspondence: '新增往来', delete: '删除项目', restore: '还原项目',
-    bad_debt: '标记坏账', unbad: '取消坏账',
-  };
   const acts = (d.activity || []);
+  const actTotal = d.activityTotal != null ? d.activityTotal : acts.length;
   const stageTotal = (d.stages || []).length;
   const shownStages = stageTotal > 12 ? d.stages.slice(0, 10) : d.stages;
   const hiddenStages = stageTotal > 12 ? stageTotal - 10 : 0;
-  const actHtml = acts.length
-    ? acts.map((a) => {
-      const label = ACT_LABELS[a.action] || a.action || '操作';
-      const detail = a.detail && a.detail !== label ? a.detail : '';
-      return `<div class="dt-act-item">
-        <span class="dt-act-dot" aria-hidden="true"></span>
-        <div class="dt-act-main">
-          <div class="dt-act-text"><b>${esc(label)}</b>${detail ? `<span>${esc(detail)}</span>` : ''}</div>
-          <div class="dt-act-time">${esc(String(a.created_at || '').slice(0, 16))}</div>
-        </div>
-      </div>`;
-    }).join('')
-    : '<div class="dt-act-empty">暂无操作记录</div>';
+  const actHtml = acts.length ? acts.map(actRowHtml).join('') : '<div class="dt-act-empty">暂无操作记录</div>';
   el.innerHTML = `<div class="dt-grid">
     <div class="card dt-col">
       <div class="card-head"><h2>基础信息</h2></div>
@@ -433,7 +447,7 @@ function renderOverview(el, p, d) {
     </div>
     <div class="dt-bottom-row">
       <div class="card dt-col dt-activity-card">
-        <div class="card-head"><h2>最近动态</h2><span class="dt-act-count">${acts.length} 条</span></div>
+        <div class="card-head"><h2>最近动态</h2><span class="dt-act-head-right"><span class="dt-act-count">共 ${actTotal} 条</span>${actTotal ? '<button type="button" class="dt-act-all" id="dtActAll">查看全部</button>' : ''}</span></div>
         <div class="dt-body dt-act-body">${actHtml}</div>
       </div>
       <div class="card dt-col memo-col dt-memo-card">
@@ -444,6 +458,9 @@ function renderOverview(el, p, d) {
       </div>
     </div>
   </div>`;
+
+  const actAllBtn = el.querySelector('#dtActAll');
+  if (actAllBtn) actAllBtn.addEventListener('click', () => openActivityHistory(p.id, p.name));
 
   // 备注（projects.remark）：详情只读展示，点「修改」走同一张项目编辑表单，保存后自动回显
   const remarkBtn = el.querySelector('[data-editremark]');

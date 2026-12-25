@@ -17,7 +17,9 @@ const routes = async (app) => {
     const maxSeq = app.db.prepare(`SELECT COALESCE(MAX(seq),0) m FROM stages WHERE project_id=?`).get(id).m;
     const r = app.db.prepare(`INSERT INTO stages(project_id,name,seq,plan_date,status,is_key,remark)
                               VALUES(?,?,?,?,?,?,?)`).run(id, b.name.trim(), maxSeq + 1, b.plan_date || null, '未开始', b.is_key ? 1 : 0, b.remark || null);
-    return { id: Number(r.lastInsertRowid) };
+    const sid = Number(r.lastInsertRowid);
+    activity.log(app.db, id, 'stage', `新增阶段「${b.name.trim()}」`, { mergeKey: `stage:${sid}`, mergeSec: activity.MERGE_SEC });
+    return { id: sid };
   });
 
   // 编辑阶段：改日期 / 标记状态（未开始/进行中/已完成） / 改名（FR-STG-02/03）
@@ -57,13 +59,22 @@ const routes = async (app) => {
     app.db.prepare(`UPDATE stages SET name=?,plan_date=?,status=?,actual_date=?,remark=? WHERE id=?`)
       .run(next.name, next.plan_date, next.status, next.actual_date, next.remark, id);
 
-    // 阶段状态变更日志（用于首页最近更新显示具体阶段完成情况）
+    // 阶段变更日志：状态变化优先；否则记录改名/计划日期/完成日期/备注（同阶段 10 分钟内合并为最终一条）
+    let stageDetail = null;
     if (next.status !== s.status) {
-      let detail;
-      if (next.status === '已完成') detail = `「${next.name}」阶段完成`;
-      else if (next.status === '进行中') detail = `「${next.name}」阶段进行中`;
-      else detail = `「${next.name}」阶段重置为未开始`;
-      activity.log(app.db, s.project_id, 'stage', detail);
+      if (next.status === '已完成') stageDetail = `「${next.name}」阶段完成`;
+      else if (next.status === '进行中') stageDetail = `「${next.name}」阶段进行中`;
+      else stageDetail = `「${next.name}」阶段重置为未开始`;
+    } else {
+      const parts = [];
+      if (next.name !== s.name) parts.push(`改名为「${next.name}」`);
+      if (next.plan_date !== s.plan_date) parts.push(`计划日期 ${next.plan_date || '清空'}`);
+      if (next.actual_date !== s.actual_date) parts.push(`完成日期 ${next.actual_date || '清空'}`);
+      if ((next.remark || '') !== (s.remark || '')) parts.push('备注');
+      if (parts.length) stageDetail = `修改阶段「${next.name}」：${parts.join('、')}`;
+    }
+    if (stageDetail) {
+      activity.log(app.db, s.project_id, 'stage', stageDetail, { mergeKey: `stage:${id}`, mergeSec: activity.MERGE_SEC });
     }
 
     // 应完成日期与初稿计划日期双向同步：改了初稿的 plan_date → 同步项目的 deadline_date
@@ -112,6 +123,7 @@ const routes = async (app) => {
     const s = app.db.prepare(`SELECT * FROM stages WHERE id=?`).get(id);
     if (!s) return reply.code(404).send({ error: '阶段不存在' });
     app.db.prepare(`DELETE FROM stages WHERE id=?`).run(id);
+    activity.log(app.db, s.project_id, 'stage', `删除阶段「${s.name}」`, { mergeKey: `stage:${id}`, mergeSec: activity.MERGE_SEC });
     // 删除后重新定位 current_stage_id：指向第一个未完成阶段；全部完成则指向最后一个阶段
     const nxt = app.db.prepare(
       `SELECT id FROM stages WHERE project_id=? AND status <> '已完成' ORDER BY seq LIMIT 1`

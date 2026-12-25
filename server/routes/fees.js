@@ -14,6 +14,10 @@ function parseRate(v) {
   return Number.isFinite(n) ? n : null;
 }
 
+function yuan(cents) {
+  return cents == null ? '—' : (Number(cents) / 100).toFixed(2);
+}
+
 const routes = async (app) => {
   // 新增应收费用（FR-FEE-01 / AC-6.1/6.2）
   app.post('/api/projects/:id/fees', async (req, reply) => {
@@ -44,8 +48,10 @@ const routes = async (app) => {
     const r = app.db.prepare(`INSERT INTO fees(project_id,fee_name,calc_mode,base_cents,rate,fee_cents,due_date,remark)
                               VALUES(?,?,?,?,?,?,?,?)`)
       .run(id, b.fee_name.trim(), b.calc_mode, m.parseYuan(b.base_cents), parseRate(b.rate), feeCents, b.due_date || null, b.remark || null);
-    activity.log(app.db, id, 'fee', '新增应收费用');
-    return { id: Number(r.lastInsertRowid), fee_cents: feeCents };
+    const fid = Number(r.lastInsertRowid);
+    activity.log(app.db, id, 'fee', `新增应收费用「${b.fee_name.trim()}」¥${yuan(feeCents)}`,
+      { mergeKey: `fee:${fid}`, mergeSec: activity.MERGE_SEC });
+    return { id: fid, fee_cents: feeCents };
   });
 
   app.patch('/api/fees/:id', async (req, reply) => {
@@ -70,14 +76,23 @@ const routes = async (app) => {
         });
       } catch (e) { return reply.code(400).send({ error: e.message }); }
     }
+    const nextName = String(b.fee_name ?? f.fee_name).trim();
     app.db.prepare(`UPDATE fees SET fee_name=?,calc_mode=?,base_cents=?,rate=?,fee_cents=?,due_date=?,remark=? WHERE id=?`)
-      .run((b.fee_name ?? f.fee_name).trim(), b.calc_mode ?? f.calc_mode, m.parseYuan(b.base_cents ?? f.base_cents),
+      .run(nextName, b.calc_mode ?? f.calc_mode, m.parseYuan(b.base_cents ?? f.base_cents),
         parseRate(b.rate ?? f.rate), feeCents, b.due_date ?? f.due_date, b.remark ?? f.remark, id);
+    activity.log(app.db, f.project_id, 'fee', `修改应收费用「${nextName}」¥${yuan(feeCents)}`,
+      { mergeKey: `fee:${id}`, mergeSec: activity.MERGE_SEC });
     return { ok: true, fee_cents: feeCents };
   });
 
   app.delete('/api/fees/:id', async (req, reply) => {
-    app.db.prepare(`DELETE FROM fees WHERE id=?`).run(Number(req.params.id));
+    const id = Number(req.params.id);
+    const f = app.db.prepare(`SELECT * FROM fees WHERE id=?`).get(id);
+    app.db.prepare(`DELETE FROM fees WHERE id=?`).run(id);
+    if (f) {
+      activity.log(app.db, f.project_id, 'fee', `删除应收费用「${f.fee_name}」¥${yuan(f.fee_cents)}`,
+        { mergeKey: `fee:${id}`, mergeSec: activity.MERGE_SEC });
+    }
     return { ok: true };
   });
 
@@ -91,12 +106,21 @@ const routes = async (app) => {
     if (amt == null || amt <= 0) return reply.code(400).send({ error: '收款金额必须大于 0' });
     const r = app.db.prepare(`INSERT INTO payments(fee_id,pay_date,amount_cents,method,remark) VALUES(?,?,?,?,?)`)
       .run(id, b.pay_date || d.today(), amt, b.method || null, b.remark || null);
-    activity.log(app.db, f.project_id, 'payment', '登记收款');
-    return { id: Number(r.lastInsertRowid) };
+    const pmid = Number(r.lastInsertRowid);
+    activity.log(app.db, f.project_id, 'payment', `登记收款「${f.fee_name}」¥${yuan(amt)}`,
+      { mergeKey: `payment:${pmid}`, mergeSec: activity.MERGE_SEC });
+    return { id: pmid };
   });
 
   app.delete('/api/payments/:id', async (req, reply) => {
-    app.db.prepare(`DELETE FROM payments WHERE id=?`).run(Number(req.params.id));
+    const id = Number(req.params.id);
+    const pm = app.db.prepare(`SELECT * FROM payments WHERE id=?`).get(id);
+    const f = pm ? app.db.prepare(`SELECT * FROM fees WHERE id=?`).get(pm.fee_id) : null;
+    app.db.prepare(`DELETE FROM payments WHERE id=?`).run(id);
+    if (pm && f) {
+      activity.log(app.db, f.project_id, 'payment', `删除收款「${f.fee_name}」¥${yuan(pm.amount_cents)}`,
+        { mergeKey: `payment:${id}`, mergeSec: activity.MERGE_SEC });
+    }
     return { ok: true };
   });
 
@@ -116,6 +140,11 @@ const routes = async (app) => {
     if (next.amount_cents == null || next.amount_cents <= 0) return reply.code(400).send({ error: '收款金额必须大于 0' });
     app.db.prepare(`UPDATE payments SET pay_date=?,amount_cents=?,method=?,remark=? WHERE id=?`)
       .run(next.pay_date, next.amount_cents, next.method, next.remark, id);
+    const f = app.db.prepare(`SELECT * FROM fees WHERE id=?`).get(pm.fee_id);
+    if (f) {
+      activity.log(app.db, f.project_id, 'payment', `修改收款「${f.fee_name}」¥${yuan(next.amount_cents)}`,
+        { mergeKey: `payment:${id}`, mergeSec: activity.MERGE_SEC });
+    }
     return { ok: true };
   });
 

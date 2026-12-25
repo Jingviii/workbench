@@ -125,9 +125,9 @@ export function render(viewEl) {
   // 操作动作 key → 中文标签
   const ACTION_LABEL = {
     create: '新建项目', edit: '编辑项目', delete: '删除项目', restore: '还原项目',
-    stage: '推进阶段', bad_debt: '标记坏账', unbad: '取消坏账',
-    fee: '新增应收费用', payment: '登记收款', upload: '上传附件', correspondence: '新增往来记录',
-    notes: '快捷备忘',
+    stage: '进度变更', bad_debt: '标记坏账', unbad: '取消坏账',
+    fee: '收费调整', payment: '收款记录', upload: '附件', correspondence: '往来记录',
+    contact: '联系人', doc: '资料清单', handler: '专业经办', notes: '更新备忘',
   };
 
   // 未来 5 天日程卡片（首页今日计划下方）
@@ -176,8 +176,8 @@ export function render(viewEl) {
         <span style="color:var(--text-3);font-size:13.5px;margin-left:8px">${esc(label)} · ${esc(String(r.created_at).slice(5, 16))}</span>
       </div>`;
     };
-    // 双栏：每栏最多 5 条，先左后右
-    const half = 5;
+    // 双栏：按条数均分（至少 2 条时左右两栏都有内容），先左后右
+    const half = Math.ceil(recentAll.length / 2);
     const colL = recentAll.slice(0, half).map(rowHtml).join('');
     const colR = recentAll.slice(half, half * 2).map(rowHtml).join('');
     return `<div class="recent-cols">

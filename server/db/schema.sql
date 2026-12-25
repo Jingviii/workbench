@@ -224,6 +224,7 @@ CREATE TABLE IF NOT EXISTS activity_logs (
   project_id INTEGER,
   action     TEXT NOT NULL,
   detail     TEXT,
+  merge_key  TEXT,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_act_time ON activity_logs(created_at DESC);

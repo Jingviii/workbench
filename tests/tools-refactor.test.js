@@ -135,11 +135,11 @@ test('最近动态：备忘保存记为更新备忘，短时间重复保存合�
   await okJson(app, cookie, 'PATCH', `/api/projects/${p.id}`, { notes: '<p>第二次备忘</p>' });
   let acts = (await okJson(app, cookie, 'GET', `/api/projects/${p.id}`)).activity;
   let notesActs = acts.filter((a) => a.action === 'notes');
-  assert.strictEqual(notesActs.length, 1, '5 分钟内重复保存备忘只保留一条');
+  assert.strictEqual(notesActs.length, 1, '10 分钟内重复保存备忘只保留一条');
   assert.strictEqual(notesActs[0].detail, '更新备忘');
   assert.ok(!acts.some((a) => a.action === 'edit'), '只改备忘不记成编辑项目');
 
-  // 超过 5 分钟后再保存 → 另起一条；紧接着再存 → 仍合并
+  // 超过 10 分钟后再保存 → 另起一条；紧接着再存 → 仍合并
   app.db.prepare(`UPDATE activity_logs SET created_at='2020-01-01 00:00:00' WHERE id=?`).run(notesActs[0].id);
   await okJson(app, cookie, 'PATCH', `/api/projects/${p.id}`, { notes: '<p>隔了很久再改</p>' });
   await okJson(app, cookie, 'PATCH', `/api/projects/${p.id}`, { notes: '<p>又改一次</p>' });
@@ -153,5 +153,91 @@ test('最近动态：备忘保存记为更新备忘，短时间重复保存合�
   await okJson(app, cookie, 'PATCH', `/api/projects/${p.id}`, { remark: '备注二' });
   acts = (await okJson(app, cookie, 'GET', `/api/projects/${p.id}`)).activity;
   assert.strictEqual(acts.filter((a) => a.action === 'edit' && a.detail === '编辑项目').length, 1, '短时间连续编辑项目合并一条');
+  await app.close();
+});
+
+test('最近动态：全量操作覆盖、同项短时间合并为最终值、查看全部接口', async () => {
+  const { app, cookie } = await setup();
+  const p = await okJson(app, cookie, 'POST', '/api/projects', { name: '全量动态测试', project_type: '预算编制' });
+  const d0 = await okJson(app, cookie, 'GET', `/api/projects/${p.id}`);
+  const stage = d0.stages[0];
+
+  // 联系人：电话填错再改，只留最终值
+  const ct = await okJson(app, cookie, 'POST', `/api/projects/${p.id}/contacts`, { name: '张三', phone: '13800000000' });
+  await okJson(app, cookie, 'PATCH', `/api/contacts/${ct.id}`, { phone: '13811111111' });
+  let acts = (await okJson(app, cookie, 'GET', `/api/projects/${p.id}`)).activity;
+  let contactActs = acts.filter((a) => a.action === 'contact');
+  assert.strictEqual(contactActs.length, 1, '联系人改两次只留一条');
+  assert.ok(contactActs[0].detail.includes('13811111111') && !contactActs[0].detail.includes('13800000000'), '只保留最终电话');
+
+  // 阶段：改计划日期两次，只留最终日期
+  await okJson(app, cookie, 'PATCH', `/api/stages/${stage.id}`, { plan_date: '2026-12-30' });
+  await okJson(app, cookie, 'PATCH', `/api/stages/${stage.id}`, { plan_date: '2026-12-31' });
+  acts = (await okJson(app, cookie, 'GET', `/api/projects/${p.id}`)).activity;
+  const stageActs = acts.filter((a) => a.action === 'stage');
+  assert.strictEqual(stageActs.length, 1, '阶段改期两次只留一条');
+  assert.ok(stageActs[0].detail.includes('2026-12-31'));
+
+  // 费用改金额 + 收款登记/改/删（同项合并为最终删除）
+  const fee = await okJson(app, cookie, 'POST', `/api/projects/${p.id}/fees`, { fee_name: '编制费', calc_mode: 'fixed', fee_cents: '1000' });
+  await okJson(app, cookie, 'PATCH', `/api/fees/${fee.id}`, { fee_name: '编制费', calc_mode: 'fixed', fee_cents: '1200' });
+  const pm = await okJson(app, cookie, 'POST', `/api/fees/${fee.id}/payments`, { amount: '300' });
+  await okJson(app, cookie, 'PATCH', `/api/payments/${pm.id}`, { amount: '400' });
+  await okJson(app, cookie, 'DELETE', `/api/payments/${pm.id}`);
+  acts = (await okJson(app, cookie, 'GET', `/api/projects/${p.id}`)).activity;
+  const feeActs = acts.filter((a) => a.action === 'fee');
+  assert.strictEqual(feeActs.length, 1);
+  assert.ok(feeActs[0].detail.includes('1200.00'));
+  const payActs = acts.filter((a) => a.action === 'payment');
+  assert.strictEqual(payActs.length, 1, '同一笔收款新增→修改→删除合并为最终删除一条');
+  assert.ok(payActs[0].detail.includes('删除收款') && payActs[0].detail.includes('400.00'));
+
+  // 资料清单新增→收到→删除，合并为最终删除
+  const doc = await okJson(app, cookie, 'POST', `/api/projects/${p.id}/docs`, { name: '营业执照' });
+  await okJson(app, cookie, 'PATCH', `/api/docs/${doc.id}`, { received: true });
+  await okJson(app, cookie, 'DELETE', `/api/docs/${doc.id}`);
+  acts = (await okJson(app, cookie, 'GET', `/api/projects/${p.id}`)).activity;
+  const docActs = acts.filter((a) => a.action === 'doc');
+  assert.strictEqual(docActs.length, 1);
+  assert.ok(docActs[0].detail.includes('删除资料'));
+
+  // 往来新增→改→删
+  const cor = await okJson(app, cookie, 'POST', `/api/projects/${p.id}/correspondences`, { summary: '第一次沟通' });
+  await okJson(app, cookie, 'PATCH', `/api/correspondences/${cor.id}`, { summary: '第二次沟通' });
+  await okJson(app, cookie, 'DELETE', `/api/correspondences/${cor.id}`);
+  acts = (await okJson(app, cookie, 'GET', `/api/projects/${p.id}`)).activity;
+  const corActs = acts.filter((a) => a.action === 'correspondence');
+  assert.strictEqual(corActs.length, 1);
+  assert.ok(corActs[0].detail.includes('第二次沟通') && corActs[0].detail.includes('删除往来'));
+
+  // 专业经办新增→改→删
+  const hd = await okJson(app, cookie, 'POST', `/api/projects/${p.id}/handlers`, { handler_name: '李四', major_type: '土建' });
+  await okJson(app, cookie, 'PATCH', `/api/handlers/${hd.id}`, { handler_name: '李四改' });
+  await okJson(app, cookie, 'DELETE', `/api/handlers/${hd.id}`);
+  acts = (await okJson(app, cookie, 'GET', `/api/projects/${p.id}`)).activity;
+  const handlerActs = acts.filter((a) => a.action === 'handler');
+  assert.strictEqual(handlerActs.length, 1);
+  assert.ok(handlerActs[0].detail.includes('删除经办'));
+
+  // 附件：改名两次 → 删除，合并为最终删除一条
+  const attId = Number(app.db.prepare(`INSERT INTO attachments(project_id,file_name,stored_path,file_size,file_type,category,uploaded_at)
+    VALUES(?,?,?,?,?,?,?)`).run(p.id, '旧附件.pdf', 'not/exist/old.pdf', 10, 'pdf', '其他', '2026-01-01 00:00:00').lastInsertRowid);
+  await okJson(app, cookie, 'PATCH', `/api/attachments/${attId}`, { file_name: '改名中.pdf' });
+  await okJson(app, cookie, 'PATCH', `/api/attachments/${attId}`, { file_name: '最终附件.pdf' });
+  await okJson(app, cookie, 'DELETE', `/api/attachments/${attId}`);
+  acts = (await okJson(app, cookie, 'GET', `/api/projects/${p.id}`)).activity;
+  const attActs = acts.filter((a) => a.action === 'upload');
+  assert.strictEqual(attActs.length, 1);
+  assert.ok(attActs[0].detail.includes('最终附件.pdf') && attActs[0].detail.includes('删除附件'));
+
+  // 查看全部：接口返回完整条数，详情只带最近 30 条
+  const activity = require('../server/lib/activity.js');
+  for (let i = 0; i < 35; i++) activity.log(app.db, p.id, 'doc', `补充记录 ${i}`);
+  const full = await okJson(app, cookie, 'GET', `/api/projects/${p.id}/activity`);
+  assert.strictEqual(full.items.length, full.total);
+  assert.ok(full.total > 30);
+  const detail = await okJson(app, cookie, 'GET', `/api/projects/${p.id}`);
+  assert.strictEqual(detail.activity.length, 30);
+  assert.strictEqual(detail.activityTotal, full.total);
   await app.close();
 });
