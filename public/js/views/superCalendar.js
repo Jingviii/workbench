@@ -81,7 +81,7 @@ function calOccurrences(ev, y, m) {
   const dt = ev.event_date;
   if (mode === 'monthly') {
     const last = new Date(y, m, 0).getDate();
-    const day = Math.min(28, last);
+    const day = Math.min(Number(dt.slice(8, 10)) || 1, last);
     out.push(`${y}-${p2(m)}-${p2(day)}`);
     return out;
   }
@@ -98,7 +98,10 @@ function calOccurrences(ev, y, m) {
   }
   if (mode === 'yearly') {
     const mm = Number(dt.slice(5, 7)), dd = Number(dt.slice(8, 10));
-    if (mm === m) out.push(`${y}-${p2(m)}-${p2(dd)}`);
+    if (mm === m) {
+      const last = new Date(y, m, 0).getDate();
+      out.push(`${y}-${p2(m)}-${p2(Math.min(dd, last))}`);
+    }
     return out;
   }
   if (mode === 'daily' || mode === 'weekday' || mode === 'weekend') {
@@ -113,10 +116,10 @@ function calOccurrences(ev, y, m) {
   return out;
 }
 
-function calMonthGrid(y, m) {
+function calMonthGrid(y, m, filterFn) {
   const first = new Date(y, m - 1, 1).getDay();
   const days = new Date(y, m, 0).getDate();
-  const items = state.lifeEvents || [];
+  const items = (state.lifeEvents || []).filter(filterFn || (() => true));
   const byDay = {};
   items.forEach((ev) => calOccurrences(ev, y, m).forEach((dt) => { (byDay[dt] = byDay[dt] || []).push(ev); }));
   let html = '<div class="lif-cal-grid">';
@@ -141,11 +144,17 @@ function calMonthGrid(y, m) {
   return html;
 }
 
-function yearList() {
+const isRecurring = (ev) => (ev.repeat_mode || 'none') !== 'none';
+// 归档年份：一次性事件按发生年；重复事件不归档，归到当年（仍生效）
+function archiveYearOf(ev, curYear) {
+  return isRecurring(ev) ? String(curYear) : String((ev.event_date || '').slice(0, 4));
+}
+
+function yearList(curYear) {
   const years = {};
   (state.lifeEvents || []).forEach((e) => {
-    const yr = Number((e.event_date || '').slice(0, 4));
-    if (!yr) return;
+    const yr = archiveYearOf(e, curYear);
+    if (!yr || yr === 'undefined') return;
     years[yr] = (years[yr] || 0) + 1;
   });
   const keys = Object.keys(years).map(Number).sort((a, b) => b - a);
@@ -182,20 +191,21 @@ export function render(viewEl) {
   const m = calMonth ? calMonth.m : now.getMonth() + 1;
 
   const filterFn = (e) => calFilter === 'all' || e.category === calFilter;
+  const curYear = String(now.getFullYear());
   const upcoming = items.filter((e) => e.days_left !== null && e.days_left >= 0).sort((a, b) => a.days_left - b.days_left);
   const upList = upcoming.filter(filterFn);
   const cats = state.lifeCategories || [];
-  const years = yearList();
-  if (!years.find((x) => x.key === calYear)) calYear = years[0] ? years[0].key : String(now.getFullYear());
-  const yearItems = items.filter((e) => (e.event_date || '').slice(0, 4) === calYear).filter(filterFn);
-  const isArchivedYear = calYear !== String(now.getFullYear());
+  const years = yearList(curYear);
+  if (!years.find((x) => x.key === calYear)) calYear = years[0] ? years[0].key : curYear;
+  const yearItems = items.filter((e) => archiveYearOf(e, curYear) === calYear).filter(filterFn);
+  const isArchivedYear = calYear !== curYear;
 
   const totalCnt = items.length;
   const up30 = items.filter((e) => e.days_left !== null && e.days_left >= 0 && e.days_left <= 30).length;
   const todayCnt = items.filter((e) => e.days_left === 0).length;
-  const archCnt = items.filter((e) => Number((e.event_date || '').slice(0, 4)) < now.getFullYear()).length;
+  const archCnt = items.filter((e) => !isRecurring(e) && Number((e.event_date || '').slice(0, 4)) < now.getFullYear()).length;
 
-  const selEvs = calSel ? items.filter((e) => calOccurrences(e, y, m).includes(calSel)) : [];
+  const selEvs = calSel ? items.filter(filterFn).filter((e) => calOccurrences(e, y, m).includes(calSel)) : [];
   const selBds = calSel ? birthdaysOn(calSel) : [];
 
   viewEl.innerHTML = `
@@ -206,7 +216,7 @@ export function render(viewEl) {
     </div>
     <div class="lif-stat-row">
       ${statCard(icon('cal', { size: 22 }), '#D6336C', totalCnt, '', '事件总数', '含历史年份')}
-      ${statCard(icon('clock', { size: 20, stroke: 1.8 }), '#D97706', up30, '', '未来 30 天', upList.length ? `最近：${upList[0].title} ${upList[0].days_left} 天` : '近期无安排')}
+      ${statCard(icon('clock', { size: 20, stroke: 1.8 }), '#D97706', up30, '', '未来 30 天', upList.length ? (upList[0].days_left <= 30 ? `最近：${upList[0].title} ${upList[0].days_left} 天` : `30 天内无 · 下个 ${upList[0].days_left} 天后`) : '近期无安排')}
       ${statCard(icon('flame', { size: 20, stroke: 1.8 }), '#C92A2A', todayCnt, '', '今日到期', todayCnt ? '今天有安排' : '今天暂无')}
       ${statCard(icon('archive', { size: 15, stroke: 1.8 }), '#8B6F4E', archCnt, '', '已归档事件', '按年份折叠查看')}
     </div>
@@ -223,7 +233,7 @@ export function render(viewEl) {
             <button class="mn-btn" data-next>${icon('chevR', { size: 14, stroke: 2.2 })}</button>
           </div>
         </div>
-        ${calMonthGrid(y, m)}
+        ${calMonthGrid(y, m, filterFn)}
         <div style="padding:10px 14px 8px;font-size:12.5px;color:var(--text-3);display:flex;gap:12px;flex-wrap:wrap;align-items:center">
           <span>图例：</span>${cats.map((c) => `<span style="display:inline-flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:50%;background:${catColor(c.name)};display:inline-block"></span>${esc(c.name)}</span>`).join('')}
           <span style="margin-left:auto">点击日期查看当天事件</span>
@@ -253,7 +263,7 @@ export function render(viewEl) {
         <div style="margin-left:auto"><div class="lif-yr-tabs">${years.map((yr) => `<button class="lif-yr-tab ${calYear === yr.key ? 'on' : ''}" data-yr="${yr.key}">${yr.label}<span class="lif-cnt">${yr.cnt}</span></button>`).join('')}</div></div>
       </div>
       <div class="lif-archive-body">
-        ${yearItems.length ? yearItems.map((e) => eventRow(e, isArchivedYear)).join('') : '<div class="lif-empty" style="margin:8px 10px"><b>该分类下暂无事件</b></div>'}
+        ${yearItems.length ? yearItems.map((e) => eventRow(e, isArchivedYear && !isRecurring(e))).join('') : '<div class="lif-empty" style="margin:8px 10px"><b>该分类下暂无事件</b></div>'}
       </div>
     </div>
   `;
@@ -310,10 +320,13 @@ function openEventModal(ev = null) {
   const submit = async () => {
     const catSel = bodyEl.querySelector('[data-f-cat]');
     let category = catSel.value;
+    let saveCat = false;
     if (category === '__custom') {
       const name = bodyEl.querySelector('[data-f-newcat]').value.trim();
       if (!name) { errOf().textContent = '请填写新分类名称'; return; }
-      category = name; // 一次性使用，不写入分类字典
+      category = name;
+      const sc = bodyEl.querySelector('[data-f-savecat]');
+      saveCat = !!(sc && sc.checked);
     }
     const mode = bodyEl.querySelector('[data-f-mode]').value;
     const body = {
@@ -338,6 +351,9 @@ function openEventModal(ev = null) {
     try {
       if (isEdit) await api(`/api/life-events/${ev.id}`, { method: 'PATCH', body });
       else await api('/api/life-events', { method: 'POST', body });
+      if (saveCat) {
+        try { await api('/api/life-categories', { method: 'POST', body: { name: category } }); } catch { /* 已存在则跳过 */ }
+      }
       toast(isEdit ? '已保存' : '已添加');
       closeFn();
       await reload();
@@ -376,8 +392,11 @@ function openEventModal(ev = null) {
         <select class="input" data-f-cat>${catOptions}<option value="__custom">＋ 新建一次性分类…</option></select>
       </div>
       <div class="form-row hidden" data-f-newcat-wrap>
-        <label>新分类名称（仅本次使用，不加入筛选）</label>
+        <label>新分类名称</label>
         <input class="input" data-f-newcat maxlength="20" placeholder="输入新分类名">
+        <label style="display:flex;align-items:center;gap:7px;margin-top:8px;font-size:13.5px;color:var(--text-2);font-weight:500">
+          <input type="checkbox" data-f-savecat checked> 保存为常用分类（下次可直接选择、参与筛选）
+        </label>
       </div>
       <div class="form-row">
         <label>备注（可选）</label>

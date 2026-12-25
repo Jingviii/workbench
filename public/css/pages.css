@@ -3114,3 +3114,6 @@ html[data-mode="dark"] .asset-card.tone-teal { --ac: #4fd1c5; --ac-soft: rgba(79
   .asset-kv-grid { grid-template-columns: 1fr; }
   .asset-loan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* 健身趋势图：网格/坐标文字跟随主题，深色模式保持对比度 */
+.lif-trend-chart .lif-trend-grid { stroke: var(--border-hair); }
+.lif-trend-chart .lif-trend-axis { fill: var(--text-3); }

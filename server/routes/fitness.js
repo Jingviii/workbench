@@ -143,7 +143,8 @@ const routes = async (app) => {
 
   // ---- 身体数据 ----
   app.get('/api/fitness/body', async (req) => {
-    const months = Math.max(1, Number(String(req.query.months || '')) || 0);
+    // 不传 months = 全部历史；传了才按最近 N 个月过滤（原先 Math.max(1,0) 导致永远只看 30 天）
+    const months = Math.max(0, Number(String(req.query.months || '')) || 0);
     let rows;
     if (months > 0) {
       const since = d.addDays(d.today(), -months * 30);

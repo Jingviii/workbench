@@ -339,6 +339,7 @@ CREATE TABLE IF NOT EXISTS leisure_rewards (
   progress      REAL NOT NULL DEFAULT 0,       -- 当前进度
   note          TEXT,
   status        TEXT NOT NULL DEFAULT 'pending',  -- pending / done
+  completed_at  TEXT,                             -- 达标完成时间（done 时写入）
   sort_order    INTEGER NOT NULL DEFAULT 0,
   demo_batch    TEXT,
   deleted_at    TEXT,

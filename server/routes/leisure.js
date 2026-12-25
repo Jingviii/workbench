@@ -112,13 +112,15 @@ const routes = async (app) => {
     if (!REWARD_PRESET.includes(target_type) && !unit) return reply.code(400).send({ error: '自定义进度类型需填写单位' });
     const target_value = toNum(b.target_value, 1);
     if (target_value <= 0) return reply.code(400).send({ error: '目标值须大于 0' });
-    const progress = toNum(b.progress, 0);
+    const progress = Math.min(target_value, Math.max(0, toNum(b.progress, 0)));
     const note = str(b.note, 200);
+    const doneNow = progress >= target_value;
+    const now = d.nowStr();
     const max = app.db.prepare(`SELECT COALESCE(MAX(sort_order),-1) m FROM leisure_rewards`).get().m;
     const r = app.db.prepare(
-      `INSERT INTO leisure_rewards(condition_txt,reward,target_type,unit,target_value,progress,note,status,sort_order,created_at)
-       VALUES(?,?,?,?,?,?,?,?,?,?)`
-    ).run(cond, reward, target_type, unit, target_value, progress, note, 'pending', max + 1, d.nowStr());
+      `INSERT INTO leisure_rewards(condition_txt,reward,target_type,unit,target_value,progress,note,status,completed_at,sort_order,created_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?)`
+    ).run(cond, reward, target_type, unit, target_value, progress, note, doneNow ? 'done' : 'pending', doneNow ? now : null, max + 1, now);
     return { id: Number(r.lastInsertRowid) };
   });
 
@@ -133,16 +135,25 @@ const routes = async (app) => {
       target_type: b.target_type !== undefined ? normType(b.target_type, rw.target_type) : rw.target_type,
       unit: b.unit !== undefined ? str(b.unit, 10) : rw.unit,
       target_value: b.target_value !== undefined ? toNum(b.target_value, rw.target_value) : rw.target_value,
-      progress: b.progress !== undefined ? toNum(b.progress, rw.progress) : rw.progress,
+      progress: b.progress !== undefined ? Math.min(toNum(b.progress, rw.progress), toNum(b.target_value, rw.target_value)) : rw.progress,
       note: b.note !== undefined ? str(b.note, 200) : rw.note,
       status: b.status !== undefined ? (REWARD_STATUS.includes(b.status) ? b.status : rw.status) : rw.status,
     };
     if (!next.condition_txt || !next.reward) return reply.code(400).send({ error: '条件与奖励均为必填' });
     if (!REWARD_PRESET.includes(next.target_type) && !next.unit) return reply.code(400).send({ error: '自定义进度类型需填写单位' });
     if (next.target_value <= 0) return reply.code(400).send({ error: '目标值须大于 0' });
-    app.db.prepare(`UPDATE leisure_rewards SET condition_txt=?,reward=?,target_type=?,unit=?,target_value=?,progress=?,note=?,status=? WHERE id=?`)
-      .run(next.condition_txt, next.reward, next.target_type, next.unit, next.target_value, next.progress, next.note, next.status, id);
-    return { ok: true };
+    next.progress = Math.min(next.progress, next.target_value);
+    // 进度达标自动归档；显式传 pending 视为重新打开
+    let completedAt = rw.completed_at || null;
+    if (next.status === 'pending' && next.progress >= next.target_value && b.status !== 'pending') next.status = 'done';
+    if (next.status === 'done') {
+      if (!completedAt) completedAt = d.nowStr();
+    } else if (b.status !== undefined) {
+      completedAt = null;
+    }
+    app.db.prepare(`UPDATE leisure_rewards SET condition_txt=?,reward=?,target_type=?,unit=?,target_value=?,progress=?,note=?,status=?,completed_at=? WHERE id=?`)
+      .run(next.condition_txt, next.reward, next.target_type, next.unit, next.target_value, next.progress, next.note, next.status, completedAt, id);
+    return { ok: true, status: next.status, completed_at: completedAt };
   });
 
   // 快捷累加进度（+amount，days/count 通常 +1）
@@ -152,8 +163,15 @@ const routes = async (app) => {
     if (!rw) return reply.code(404).send({ error: '奖励计划不存在' });
     const add = toNum((req.body || {}).amount, 1);
     const progress = Math.min(rw.target_value, Math.max(0, rw.progress + Math.abs(add)));
-    app.db.prepare(`UPDATE leisure_rewards SET progress=? WHERE id=?`).run(progress, id);
-    return { ok: true, progress, done: progress >= rw.target_value };
+    const done = progress >= rw.target_value;
+    let completedAt = rw.completed_at || null;
+    if (done) {
+      if (!completedAt) completedAt = d.nowStr();
+      app.db.prepare(`UPDATE leisure_rewards SET progress=?, status='done', completed_at=? WHERE id=?`).run(progress, completedAt, id);
+    } else {
+      app.db.prepare(`UPDATE leisure_rewards SET progress=? WHERE id=?`).run(progress, id);
+    }
+    return { ok: true, progress, done, status: done ? 'done' : rw.status, completed_at: completedAt };
   });
 
   app.delete('/api/leisure/rewards/:id', async (req, reply) => {

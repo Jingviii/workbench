@@ -82,10 +82,17 @@ test('奖励：目标类型+目标值+进度 + 累加接口', async () => {
   assert.strictEqual(rw.target_value, 2000);
   assert.strictEqual(rw.progress, 500);
 
-  // 累加进度 +1500 → 封顶 2000 且 done
+  // 累加进度 +1500 → 封顶 2000 且 done，同时自动归档并记录完成时间
   r = await app.inject({ method: 'PATCH', url: `/api/leisure/rewards/${id}/progress`, headers: H(cookie), payload: { amount: 1500 } });
   assert.strictEqual(r.json().progress, 2000, '进度封顶到目标值');
   assert.strictEqual(r.json().done, true);
+  assert.strictEqual(r.json().status, 'done', '达标自动置 done');
+  r = await app.inject({ method: 'GET', url: '/api/leisure/rewards', headers: H(cookie) });
+  rw = r.json().items.find((x) => x.id === id);
+  assert.strictEqual(rw.status, 'done');
+  assert.ok(rw.completed_at, 'done 时写入 completed_at');
+  const cols = app.db.prepare(`PRAGMA table_info(leisure_rewards)`).all().map((c) => c.name);
+  assert.ok(cols.includes('completed_at'), '迁移 49 应加 completed_at 列');
 
   // 非法目标值 ≤ 0 → 400
   r = await app.inject({ method: 'POST', url: '/api/leisure/rewards', headers: H(cookie), payload: { reward: 'x', condition_txt: 'y', target_value: 0 } });
@@ -180,5 +187,16 @@ test('健身：排程 interval 在日历聚合中体现', async () => {
   r = await app.inject({ method: 'POST', url: '/api/fitness/plans', headers: H(cookie), payload: { name: 'bad', repeat_type: 'weekly' } });
   assert.strictEqual(r.statusCode, 400);
 
+  await app.close();
+});
+test('健身身体历史：不传 months 返回全部记录（含 30 天前）', async () => {
+  const { app, cookie } = await setup();
+  const today = dt.today();
+  await app.inject({ method: 'POST', url: '/api/fitness/body', headers: H(cookie), payload: { record_date: '2025-01-01', weight_kg: 70 } });
+  await app.inject({ method: 'POST', url: '/api/fitness/body', headers: H(cookie), payload: { record_date: today, weight_kg: 72 } });
+  let r = await app.inject({ method: 'GET', url: '/api/fitness/body', headers: H(cookie) });
+  assert.strictEqual(r.json().items.length, 2, '默认应返回全部历史');
+  r = await app.inject({ method: 'GET', url: '/api/fitness/body?months=1', headers: H(cookie) });
+  assert.ok(r.json().items.length < 2, '显式传 months 才按月份过滤');
   await app.close();
 });

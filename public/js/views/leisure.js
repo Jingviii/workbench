@@ -27,7 +27,7 @@ export async function load() {
   if (!leisYear) {
     const yrs = new Set();
     (t.items || []).forEach((x) => { if (x.plan_date) yrs.add(x.plan_date.slice(0, 4)); });
-    (r.items || []).forEach((x) => { if (x.status === 'done' && x.created_at) yrs.add(String(x.created_at).slice(0, 4)); });
+    (r.items || []).forEach((x) => { if (x.status === 'done') { const y = String(x.completed_at || x.created_at || '').slice(0, 4); if (y) yrs.add(y); } });
     leisYear = [...yrs].sort((a, b) => b.localeCompare(a))[0] || String(new Date().getFullYear());
   }
 }
@@ -79,14 +79,14 @@ export function render(viewEl) {
   const activeRewards = rewards.filter((r) => r.status === 'pending');
   const bestReward = activeRewards.length ? Math.max(...activeRewards.map((r) => Math.round(r.progress / r.target_value * 100))) : 0;
   const doneTripsY = trips.filter((t) => t.status === 'done' && (t.plan_date || '').slice(0, 4) === curYear).length;
-  const doneRewardsY = rewards.filter((r) => r.status === 'done' && (r.created_at ? String(r.created_at).slice(0, 4) === curYear : true)).length;
+  const doneRewardsY = rewards.filter((r) => r.status === 'done' && String(r.completed_at || r.created_at || curYear).slice(0, 4) === curYear).length;
 
   // 归档数据
   const archTrips = trips.filter((t) => t.status !== 'pending');
   const archRewards = rewards.filter((r) => r.status === 'done');
   const allArch = [
     ...archTrips.map((t) => ({ kind: 'trip', id: t.id, title: t.title, plan_date: t.plan_date, end_date: t.end_date, companions: t.companions, transport: t.transport, status: t.status, year: (t.plan_date || '').slice(0, 4) || curYear })),
-    ...archRewards.map((r) => ({ kind: 'reward', id: r.id, condition_txt: r.condition_txt, reward: r.reward, year: (r.created_at ? String(r.created_at).slice(0, 4) : curYear) })),
+    ...archRewards.map((r) => ({ kind: 'reward', id: r.id, condition_txt: r.condition_txt, reward: r.reward, completed_at: r.completed_at, year: String(r.completed_at || r.created_at || curYear).slice(0, 4) || curYear })),
   ];
   const years = [...new Set(allArch.map((x) => x.year))].sort((a, b) => b.localeCompare(a));
   if (!years.includes(leisYear)) leisYear = years[0] || curYear;
@@ -160,7 +160,7 @@ function archiveRow(it) {
     <div class="lif-cat-bar" style="background:var(--primary)"></div>
     <div class="lif-r-main">
       <div class="lif-r-title" style="font-size:14.5px"><span style="font-weight:700">${esc(it.condition_txt)}</span><span style="color:var(--text-3)">→</span><span class="badge">${esc(it.reward)}</span></div>
-      <div class="lif-r-meta">已达成</div>
+      <div class="lif-r-meta">已达成${it.completed_at ? ' · ' + esc(String(it.completed_at).slice(0, 10)) : ''}</div>
     </div>
     <div class="lif-r-ops">
       <button class="icon-btn" data-view-reward="${it.id}" title="查看详情">${icon('eye', { size: 16, stroke: 1.8 })}</button>
@@ -356,6 +356,7 @@ function rewardDetailModal(rw) {
         ${dl('进度', `${rw.progress}${unit} / ${rw.target_value}${unit}（${pct}%）`)}
         ${dl('备注', rw.note, true)}
         ${dl('建立时间', rw.created_at)}
+        ${rw.status === 'done' ? dl('完成时间', rw.completed_at) : ''}
       </div>`,
     footer: [{ text: '关闭', class: 'btn-primary' }],
   });

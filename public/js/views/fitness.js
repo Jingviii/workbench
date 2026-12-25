@@ -123,23 +123,29 @@ function bodyMetricsOf(cur, prev) {
   });
 }
 
+const TREND_METRICS = [...BODY_META.map(([k, label]) => ({ k, label: label.split(' ')[0] })), { k: 'bmi', label: 'BMI' }];
+
 function trendFromHist() {
-  const list = state.fitnessBody || [];
-  const series = {};
-  list.forEach((r) => {
-    const mLabel = Number((r.record_date || '').slice(5, 7)) + '月';
-    if (!mLabel) return;
-    BODY_META.forEach(([k]) => {
-      const v = k === 'bmi' ? r.bmi : r[k];
-      if (v === '' || v === null || v === undefined) return;
-      const num = Number(v);
-      if (isNaN(num)) return;
-      series[k] = series[k] || { label: BODY_META.find((x) => x[0] === k)[1].split(' ')[0], color: METRIC_COLORS[k] || '#8B6F4E', unit: UNIT_OF[k] || '', pts: {} };
-      series[k].pts[mLabel] = num;
+  // 按 YYYY-MM 分组、日期升序；同月多条取最后一条（最新），跨年不再混月
+  const list = (state.fitnessBody || [])
+    .filter((r) => /^\d{4}-\d{2}/.test(String(r.record_date || '')))
+    .map((r) => ({ ...r, record_date: String(r.record_date) }))
+    .sort((a, b) => a.record_date.localeCompare(b.record_date));
+  const months = [...new Set(list.map((r) => r.record_date.slice(0, 7)))].sort();
+  const multiYear = new Set(months.map((m) => m.slice(0, 4))).size > 1;
+  const labelOf = (ym) => (multiYear ? ym.slice(2) : `${Number(ym.slice(5, 7))}月`);
+  const out = [];
+  TREND_METRICS.forEach(({ k, label }) => {
+    const data = months.map((ym) => {
+      const rows = list.filter((r) => r.record_date.slice(0, 7) === ym && r[k] !== null && r[k] !== undefined && r[k] !== '' && Number.isFinite(Number(r[k])));
+      if (!rows.length) return [labelOf(ym), null];
+      return [labelOf(ym), Number(rows[rows.length - 1][k])];
     });
+    if (data.some((p) => p[1] != null)) {
+      out.push({ key: k, label, color: METRIC_COLORS[k] || '#8B6F4E', unit: UNIT_OF[k] || '', data });
+    }
   });
-  const months = [...new Set(list.map((r) => Number((r.record_date || '').slice(5, 7)) + '月').filter(Boolean))].sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
-  return Object.keys(series).map((k) => ({ key: k, label: series[k].label, color: series[k].color, unit: series[k].unit, data: months.map((m) => [m, series[k].pts[m] ?? null]) }));
+  return out;
 }
 
 function trendSVG(meta) {
@@ -157,11 +163,11 @@ function trendSVG(meta) {
   for (let g = 0; g <= 4; g++) {
     const gy = PT + g * (H - PT - PB) / 4;
     const gv = (hi - (hi - lo) * g / 4).toFixed(1);
-    grid += `<line x1="${PL}" y1="${gy}" x2="${W - PR}" y2="${gy}" stroke="#E4D7BC" stroke-width="1"/>`;
-    grid += `<text x="${PL - 6}" y="${gy + 3.5}" text-anchor="end" font-size="10" fill="#A08E70">${gv}</text>`;
+    grid += `<line x1="${PL}" y1="${gy}" x2="${W - PR}" y2="${gy}" class="lif-trend-grid" stroke-width="1"/>`;
+    grid += `<text x="${PL - 6}" y="${gy + 3.5}" text-anchor="end" font-size="10" class="lif-trend-axis">${gv}</text>`;
   }
   const dots = data.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${yv(p[1]).toFixed(1)}" r="3" fill="${meta.color}"><title>${esc(p[0])}: ${p[1]}${meta.unit}</title></circle>`).join('');
-  const labels = data.map((p, i) => `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#A08E70">${p[0]}</text>`).join('');
+  const labels = data.map((p, i) => `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" class="lif-trend-axis">${p[0]}</text>`).join('');
   const last = data[data.length - 1];
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
     ${grid}<polyline points="${pts}" fill="none" stroke="${meta.color}" stroke-width="2.2" opacity=".85" stroke-linejoin="round" stroke-linecap="round"/>
@@ -272,7 +278,7 @@ export function render(viewEl) {
             <div class="lif-trend-tabs">${trends.map((t) => `<button class="lif-trend-tab ${metric.key === t.key ? 'on' : ''}" data-metric="${t.key}">${t.label}</button>`).join('')}</div>
           </div>
           <div class="lif-trend-chart">${trendSVG(metric)}</div>
-          <div class="lif-trend-meta"><span>基于 ${bodyList.length} 条身体记录 · 每月取末次</span><span class="cur">当前 ${metric.data[metric.data.length - 1][1]}${metric.unit}</span></div>
+          <div class="lif-trend-meta"><span>基于 ${bodyList.length} 条身体记录 · 每月取最新</span><span class="cur">当前 ${[...metric.data].reverse().find((p) => p[1] != null)[1]}${metric.unit}</span></div>
         </div>`
         : '<div class="lif-empty" style="margin-top:14px"><b>暂无趋势数据</b>记录身体数据后，按填写的指标自动生成趋势</div>'}
       </div>
