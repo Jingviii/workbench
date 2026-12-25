@@ -2923,3 +2923,55 @@ html[data-theme] .dt-bottom-row > .card { margin-bottom: 0; }
 
 /* 阶段看板：各阶段列外框等高（同一看板内以最高列为准，内部卡片保持自然高度） */
 html[data-theme] .board { align-items: stretch; }
+
+/* 家庭·健康：成员卡片（大卡、信息完整；一家人数少，两列铺开） */
+.health-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 16px; }
+.health-card {
+  position: relative; display: flex; flex-direction: column; gap: 13px;
+  padding: 20px 22px 16px; border-radius: 20px; border: 1px solid var(--border-soft);
+  border-top: 3px solid var(--hc); background: var(--card); color: inherit;
+  text-decoration: none; box-shadow: var(--shadow-1);
+  transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+}
+.health-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); border-color: var(--hc); }
+.hc-head { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.hc-avatar {
+  width: 54px; height: 54px; border-radius: 16px; flex: none; display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--hc) 13%, transparent); color: var(--hc);
+}
+.hc-title { flex: 1; min-width: 0; }
+.hc-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 20px; font-weight: 800; line-height: 1.3; color: var(--text); }
+.hc-badge {
+  font-size: 12px; font-weight: 650; padding: 2px 9px; border-radius: 999px; line-height: 1.6;
+  border: 1px solid color-mix(in srgb, var(--hc) 45%, transparent);
+  color: var(--hc); background: color-mix(in srgb, var(--hc) 8%, transparent);
+}
+.hc-sub { margin-top: 4px; font-size: 13.5px; color: var(--text-3); line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-arrow { color: var(--text-3); flex: none; }
+.hc-stats { display: grid; gap: 10px; }
+.hc-stat { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 14px; background: var(--bg-2); border: 1px solid var(--border-hair); }
+.hc-stat b { font-size: 22px; font-weight: 800; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; }
+.hc-stat span { font-size: 12px; color: var(--text-3); }
+.hc-next {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; font-size: 13px;
+  background: color-mix(in srgb, var(--hc) 6%, var(--card));
+  border: 1px dashed color-mix(in srgb, var(--hc) 38%, var(--border-soft));
+}
+.hc-next-ic { width: 30px; height: 30px; border-radius: 10px; flex: none; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--hc) 13%, transparent); color: var(--hc); }
+.hc-next b { display: block; font-size: 13.5px; font-weight: 700; color: var(--text); }
+.hc-next small { font-size: 12.5px; color: var(--text-2); }
+.hc-next.is-empty { border-style: solid; border-color: var(--border-hair); background: var(--bg-2); color: var(--text-3); }
+.hc-next.is-empty .hc-next-ic { background: var(--card); color: var(--text-3); }
+.hc-tags { display: flex; flex-wrap: wrap; gap: 7px; }
+.hc-tag { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; line-height: 1.6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-tag-warn { background: rgba(214, 51, 108, .09); color: var(--red); }
+.hc-tag-chronic { background: rgba(217, 119, 6, .11); color: var(--orange); }
+.hc-tag-muted { background: var(--bg-2); color: var(--text-3); font-weight: 500; }
+.hc-note { font-size: 13px; color: var(--text-2); line-height: 1.6; background: var(--bg-2); border-radius: 12px; padding: 9px 12px; }
+.hc-foot { margin-top: auto; display: flex; align-items: center; justify-content: flex-end; gap: 3px; padding-top: 2px; font-size: 12.5px; color: var(--text-3); }
+.health-card:hover .hc-foot { color: var(--hc); }
+@media (max-width: 640px) {
+  .health-grid { grid-template-columns: 1fr; gap: 12px; }
+  .health-card { padding: 16px 16px 13px; }
+  .hc-stats { gap: 8px; }
+}

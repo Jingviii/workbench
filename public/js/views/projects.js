@@ -278,7 +278,7 @@ function playFormation(container) {
 function renderContent(container) {
   if (state.projectView === 'archived') renderArchived(container);
   else if ((state.projectQuery.view || '') === 'board') renderBoard(container);
-  else { renderList(container); playFormation(container); }
+  else { renderList(container); }
 }
 
 // 数据变更后的局部刷新：只重画「内容区 + 顶部统计」，页头/页签/筛选栏保持不动（保留滚动位置与焦点）
@@ -430,11 +430,8 @@ export function render(viewEl) {
   viewEl.querySelectorAll('[data-pv]').forEach((b) => b.addEventListener('click', async () => {
     const v = b.dataset.pv;
     const prevV = state.projectView === 'archived' ? 'archive' : (q.view || 'list');
-    if ((v === 'list' || v === 'board') && (prevV === 'list' || prevV === 'board') && prevV !== v) {
-      pendingFormation = { from: prevV, to: v, old: captureProjectRects(viewEl) };
-    } else {
-      pendingFormation = null;
-    }
+    // 列表 ↔ 看板切换不再播放位移动画（卡片多时动画会卡顿）
+    pendingFormation = null;
     if (v === 'archive') { state.projectView = 'archived'; q.view = 'list'; }
     else { state.projectView = 'main'; q.view = v; }
     await reload();
@@ -719,8 +716,6 @@ function renderBoard(container) {
             </div>`).join('')}
           </div>
         </div>`).join('');
-      playFormation(container);
-
       // 拖拽推进阶段：指针事件自管，不依赖 HTML5 原生拖放（链接/嵌套节点下也能从卡片任意位置拖起）
       const moveCardToStage = async (cardId, stageName) => {
         try {

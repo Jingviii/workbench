@@ -64,6 +64,11 @@ function dayLeft(dateStr) {
   return `还剩 ${n} 天`;
 }
 
+function cutTxt(s, n = 24) {
+  const t = String(s || '').trim();
+  return t.length > n ? `${t.slice(0, n)}…` : t;
+}
+
 export async function load(params = {}) {
   if (params.personId) {
     const [person, providers] = await Promise.all([
@@ -100,23 +105,42 @@ export function render(viewEl, params = {}) {
       ${statCard(icon('heart', { size: 15, stroke: 1.8 }), '#D6336C', people.reduce((s, p) => s + (p.active_meds || 0), 0), '', '在服用药物', '仅家人')}
       ${statCard(icon('file', { size: 15, stroke: 1.8 }), '#6B8E23', people.reduce((s, p) => s + (p.visit_count || 0), 0), '', '累计就诊', '')}
     </div>
-    ${people.length ? `<div class="fam-grid">${people.map((p) => {
+    ${people.length ? `<div class="health-grid">${people.map((p) => {
       const isPet = p.kind === 'pet';
       const color = isPet ? '#D97706' : '#D6336C';
       const href = `#/health/person/${p.id}/overview`;
-      const meta = [p.birthday ? (p.birthday_type === 'lunar' ? birthdayText(p) : ageOf(p.birthday)) : '', !isPet && p.blood_type ? `${esc(p.blood_type)}型` : '']
-        .filter(Boolean).join(' · ') || '暂无基础信息';
+      const metaParts = [];
+      if (p.birthday) metaParts.push(p.birthday_type === 'lunar' ? birthdayText(p) : `${p.birthday}（${ageOf(p.birthday)}）`);
+      if (!isPet && p.sex) metaParts.push(esc(p.sex));
+      if (!isPet && p.blood_type) metaParts.push(`${esc(p.blood_type)} 型`);
+      const meta = metaParts.join(' · ') || '基础资料待补充';
+      const stats = [];
+      stats.push([p.visit_count || 0, '就诊次数']);
+      if (!isPet) stats.push([p.active_meds || 0, '在用药']);
+      stats.push([p.vaccine_count || 0, '疫苗针数']);
+      const tags = [];
+      if (p.allergies) tags.push(`<span class="hc-tag hc-tag-warn">${icon('alert', { size: 12, stroke: 2 })}过敏 · ${esc(cutTxt(p.allergies, 20))}</span>`);
+      if (p.chronic) tags.push(`<span class="hc-tag hc-tag-chronic">${icon('heart', { size: 12, stroke: 2 })}慢病 · ${esc(cutTxt(p.chronic, 20))}</span>`);
+      if (!tags.length) tags.push(`<span class="hc-tag hc-tag-muted">${isPet ? '过敏 / 慢病未登记' : '过敏史 / 慢病未登记'}</span>`);
       return `
-      <a class="fam-card" href="${href}">
-        <div class="fam-card-top">
-          <span class="fam-card-ic" style="background:${color}1A;color:${color}">${icon(isPet ? 'heart' : 'user', { size: 20 })}</span>
-          ${isPet ? `<span class="badge" style="border-color:${color};color:${color}">宠物${p.relation ? ' · ' + esc(p.relation) : ''}</span>`
-            : p.relation ? `<span class="badge" style="border-color:${color};color:${color}">${esc(p.relation)}</span>` : ''}
+      <a class="health-card" href="${href}" style="--hc:${color}">
+        <div class="hc-head">
+          <span class="hc-avatar">${icon(isPet ? 'heart' : 'user', { size: 26 })}</span>
+          <div class="hc-title">
+            <div class="hc-name">${esc(p.name)}<span class="hc-badge">${isPet ? `宠物${p.relation ? ' · ' + esc(p.relation) : ''}` : esc(p.relation || '家人')}</span></div>
+            <div class="hc-sub">${meta}</div>
+          </div>
+          <span class="hc-arrow">${icon('chevR', { size: 18 })}</span>
         </div>
-        <div class="fam-card-name">${esc(p.name)}</div>
-        <div class="fam-card-meta">${meta}</div>
-        <div class="fam-card-meta">就诊 ${p.visit_count || 0} 次 · ${isPet ? `疫苗 ${p.vaccine_count || 0} 针` : `在用药 ${p.active_meds || 0} 种`}</div>
-        ${p.next_date ? `<div class="fam-card-price" style="color:${color}">${ymd(p.next_date)} · ${dayLeft(p.next_date)}</div>` : ''}
+        <div class="hc-stats" style="grid-template-columns:repeat(${stats.length}, minmax(0, 1fr))">
+          ${stats.map(([num, label]) => `<div class="hc-stat"><b>${num}</b><span>${label}</span></div>`).join('')}
+        </div>
+        ${p.next_date
+          ? `<div class="hc-next"><span class="hc-next-ic">${icon('cal', { size: 16 })}</span><div><b>${esc(p.next_label || '最近安排')}</b><small>${ymd(p.next_date)} · ${dayLeft(p.next_date)}</small></div></div>`
+          : `<div class="hc-next is-empty"><span class="hc-next-ic">${icon('cal', { size: 16 })}</span><span>暂无复诊 / 接种 / 缴费安排</span></div>`}
+        <div class="hc-tags">${tags.join('')}</div>
+        ${p.note ? `<div class="hc-note">${esc(cutTxt(p.note, 60))}</div>` : ''}
+        <div class="hc-foot">查看健康档案 ${icon('chevR', { size: 14 })}</div>
       </a>`;
     }).join('')}</div>` : '<div class="card"><div class="empty">还没有家庭成员，点击右上角「添加成员」开始记录</div></div>'}`;
 

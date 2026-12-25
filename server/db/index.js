@@ -1558,6 +1558,7 @@ const MIGRATIONS = {
   // 45：操作日志合并键（同项短时间操作只留最终一条）
   [45]: [(db) => {
     addColumnIfMissing(db, 'activity_logs', 'merge_key', 'merge_key TEXT');
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_act_proj_time ON activity_logs(project_id, created_at DESC)`);
   }],
 };
 

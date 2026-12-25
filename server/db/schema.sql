@@ -228,6 +228,7 @@ CREATE TABLE IF NOT EXISTS activity_logs (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_act_time ON activity_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_act_proj_time ON activity_logs(project_id, created_at DESC);
 
 -- 导入批次（v1.5）
 CREATE TABLE IF NOT EXISTS import_batches (

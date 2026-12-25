@@ -143,18 +143,23 @@ const routes = async (app) => {
         const vaccines = db.prepare(`SELECT COUNT(*) c FROM health_vaccines WHERE person_id=?`).get(p.id).c;
         const activeMeds = isPet ? 0 : db.prepare(`SELECT COUNT(*) c FROM health_meds WHERE person_id=? AND active=1`).get(p.id).c;
         const nextVisit = db.prepare(
-          `SELECT MIN(next_date) d FROM health_visits WHERE person_id=? AND next_date IS NOT NULL AND next_date>=?`
-        ).get(p.id, today).d;
+          `SELECT next_date, hospital FROM health_visits WHERE person_id=? AND next_date IS NOT NULL AND next_date>=? ORDER BY next_date, id LIMIT 1`
+        ).get(p.id, today);
         const nextVac = db.prepare(
-          `SELECT MIN(next_date) d FROM health_vaccines WHERE person_id=? AND next_date IS NOT NULL AND next_date>=?`
-        ).get(p.id, today).d;
+          `SELECT next_date, name FROM health_vaccines WHERE person_id=? AND next_date IS NOT NULL AND next_date>=? ORDER BY next_date, id LIMIT 1`
+        ).get(p.id, today);
         const nextPremium = isPet ? null : db.prepare(
-          `SELECT MIN(next_date) d FROM insurance_premiums WHERE person_id=? AND active=1 AND next_date IS NOT NULL`
-        ).get(p.id).d;
-        const upcoming = [nextVisit, nextVac, nextPremium].filter(Boolean).sort()[0] || null;
+          `SELECT next_date, name FROM insurance_premiums WHERE person_id=? AND active=1 AND next_date IS NOT NULL ORDER BY next_date, id LIMIT 1`
+        ).get(p.id);
+        const ups = [];
+        if (nextVisit) ups.push({ date: nextVisit.next_date, label: `复诊 · ${nextVisit.hospital || '医院'}` });
+        if (nextVac) ups.push({ date: nextVac.next_date, label: `接种 · ${nextVac.name}` });
+        if (nextPremium) ups.push({ date: nextPremium.next_date, label: `缴费 · ${nextPremium.name || '保费'}` });
+        ups.sort((a, b) => a.date.localeCompare(b.date));
         return {
           ...p, visit_count: visits, vaccine_count: vaccines,
-          active_meds: activeMeds, next_date: upcoming,
+          active_meds: activeMeds, next_date: ups[0] ? ups[0].date : null,
+          next_label: ups[0] ? ups[0].label : null,
         };
       }),
     };

@@ -42,10 +42,10 @@ function recent(db, days = 7, limit = 10) {
     FROM activity_logs a
     JOIN projects p ON p.id = a.project_id AND p.deleted_at IS NULL
     WHERE a.created_at >= ?
-      AND a.id = (
-        SELECT a2.id FROM activity_logs a2
-        WHERE a2.project_id = a.project_id AND a2.created_at >= ?
-        ORDER BY a2.created_at DESC, a2.id DESC LIMIT 1
+      AND a.id IN (
+        SELECT MAX(id) FROM activity_logs
+        WHERE created_at >= ? AND project_id IS NOT NULL
+        GROUP BY project_id
       )
     ORDER BY a.created_at DESC, a.id DESC
     LIMIT ?`).all(since, since, limit);
