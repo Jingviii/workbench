@@ -409,12 +409,9 @@ export async function render() {
 
   viewEl.innerHTML = `
     <div class="pomo-page">
-      <div class="page-head">
-        <div class="page-ic">${icon('clock')}</div>
-        <div>
-          <div class="page-tit">番茄钟</div>
-          <div class="page-desc">专注 · 休息 · 循环</div>
-        </div>
+      <div class="mini-head">
+        <div class="mini-head-ic">${icon('clock', { size: 24, stroke: 1.8 })}</div>
+        <div><div class="mini-head-tit">番茄钟</div><div class="mini-head-sub">专注 · 休息 · 循环</div></div>
       </div>
 
       <div class="pomo-main">
@@ -473,13 +470,33 @@ export async function render() {
           </div>
         </div>
 
-        <!-- 右：任务 -->
-        <div class="pomo-tasks-card card">
-          <div class="pomo-section-head">
-            <span>任务</span>
-            <button class="btn primary pomo-add-btn" data-act="add-task">＋ 添加</button>
+        <!-- 右：任务 + 设置 -->
+        <div class="pomo-side">
+          <div class="pomo-tasks-card card">
+            <div class="pomo-section-head">
+              <span>任务</span>
+              <button class="btn primary pomo-add-btn" data-act="add-task">＋ 添加</button>
+            </div>
+            <div class="pomo-task-list"></div>
           </div>
-          <div class="pomo-task-list"></div>
+
+          <div class="pomo-settings card">
+            <div class="pomo-section-head"><span>时间设置</span></div>
+            <div class="pomo-settings-body">
+              ${MODES.map(m => `
+                <label class="pomo-set-item">
+                  <span class="pomo-set-name" style="color:${m.cssVar}">${m.name}</span>
+                  <input type="number" min="1" max="120" value="${S.settings[m.key] || m.min}" data-pomo-set="${m.key}" class="input pomo-set-input">
+                  <span class="pomo-set-unit">分钟</span>
+                </label>
+              `).join('')}
+              <label class="pomo-set-item">
+                <span class="pomo-set-name">每日目标</span>
+                <input type="number" min="1" max="30" value="${S.dailyGoal}" data-pomo-goal class="input pomo-set-input">
+                <span class="pomo-set-unit">个</span>
+              </label>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -526,25 +543,6 @@ export async function render() {
             <div class="pomo-chart-title">任务排行</div>
             <div class="pomo-ranking"></div>
           </div>
-        </div>
-      </div>
-
-      <!-- 设置 -->
-      <div class="pomo-settings card">
-        <div class="pomo-section-head"><span>时间设置</span></div>
-        <div class="pomo-settings-body">
-          ${MODES.map(m => `
-            <label class="pomo-set-item">
-              <span class="pomo-set-name" style="color:${m.cssVar}">${m.name}</span>
-              <input type="number" min="1" max="120" value="${S.settings[m.key] || m.min}" data-pomo-set="${m.key}" class="input pomo-set-input">
-              <span class="pomo-set-unit">分钟</span>
-            </label>
-          `).join('')}
-          <label class="pomo-set-item">
-            <span class="pomo-set-name">每日目标</span>
-            <input type="number" min="1" max="30" value="${S.dailyGoal}" data-pomo-goal class="input pomo-set-input">
-            <span class="pomo-set-unit">个</span>
-          </label>
         </div>
       </div>
     </div>

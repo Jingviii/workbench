@@ -3182,3 +3182,61 @@ html[data-mode="dark"] .asset-card.tone-teal { --ac: #4fd1c5; --ac-soft: rgba(79
 /* 小工具·造价小工具：四张卡片单列排布，取消旧快捷工具按 nth-child 摆位 */
 .tools-grid.cost-tools-grid { grid-template-columns: minmax(0, 1fr); max-width: 1180px; }
 .tools-grid.cost-tools-grid > .card:nth-child(n) { grid-column: 1 / -1 !important; grid-row: auto !important; }
+
+/* =========================================================
+   番茄钟紧凑版（替换原先大留白卡片布局）
+   ========================================================= */
+.pomo-page { gap: 14px; }
+.pomo-main { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.pomo-timer-card, .pomo-tasks-card, .pomo-stats, .pomo-settings { padding: 16px 18px; }
+.pomo-timer-card { display: flex; flex-direction: column; }
+.pomo-mode-tabs { margin-bottom: 10px; }
+.pomo-mode-tab { padding: 6px 0; font-size: 13.5px; }
+.pomo-timer-wrap { margin-bottom: 6px; }
+.pomo-big-ring { width: 164px; height: 164px; }
+.pomo-big-time { font-size: 34px; }
+.pomo-mode-label { font-size: 14.5px; margin-top: 2px; }
+.pomo-active-task { margin-bottom: 8px; padding: 4px 12px; font-size: 13.5px; }
+.pomo-quick-preset { margin-bottom: 9px; gap: 6px; }
+.pomo-preset { padding: 4px 11px; font-size: 13.5px; }
+.pomo-controls { margin-bottom: 7px; gap: 10px; }
+.pomo-toggle { min-width: 106px; padding: 8px 22px; font-size: 16px; height: auto; }
+.pomo-adj { width: 34px; height: 34px; font-size: 18px; }
+.pomo-sub-controls { margin-bottom: 9px; gap: 8px; }
+.pomo-sub-controls .btn { padding: 4px 12px; font-size: 13px; height: auto; }
+.pomo-round-dots { margin-top: auto; padding-top: 2px; }
+.pomo-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.pomo-tasks-card { display: flex; flex-direction: column; }
+.pomo-section-head { margin-bottom: 9px; }
+.pomo-task-list { max-height: 218px; gap: 6px; }
+.pomo-task { padding: 8px 10px; }
+.pomo-task-title { font-size: 14.5px; }
+.pomo-empty { padding: 16px 0; font-size: 13.5px; }
+.pomo-settings-body { gap: 9px 16px; }
+.pomo-settings .pomo-section-head { margin-bottom: 8px; }
+.pomo-set-item { gap: 6px; }
+.pomo-set-name { font-size: 13px; min-width: 42px; }
+.pomo-set-input { width: 58px; height: 30px; font-size: 13.5px; padding: 0 6px; }
+.pomo-stats-grid { gap: 8px; margin-bottom: 12px; }
+.pomo-stats-grid .pomo-stat-item { height: auto; min-height: 0; padding: 9px 11px; border-radius: 12px; }
+.pomo-stat-label { font-size: 12.5px; margin-bottom: 2px; }
+.pomo-stat-value { font-size: 20px; }
+.pomo-stat-small { font-size: 16px; }
+.pomo-today-bar { position: static; margin-top: 5px; height: 3px; }
+.pomo-chart-row { gap: 12px; }
+.pomo-chart-card, .pomo-ranking-card { padding: 10px 12px; }
+.pomo-chart-title { margin-bottom: 6px; font-size: 13.5px; }
+.pomo-chart { height: 96px; gap: 6px; }
+@media (max-width: 1080px) {
+  .pomo-main { grid-template-columns: minmax(0, 1fr); }
+  .pomo-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+}
+@media (max-width: 760px) {
+  .pomo-side { grid-template-columns: minmax(0, 1fr); }
+  .pomo-stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pomo-chart-row { grid-template-columns: minmax(0, 1fr); }
+}
+/* 番茄钟：右侧任务卡拉伸对齐左侧计时卡，避免右下留白 */
+.pomo-main { align-items: stretch; }
+.pomo-tasks-card { flex: 1; }
+.pomo-task-list { flex: 1; max-height: 240px; }
