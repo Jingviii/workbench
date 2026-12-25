@@ -625,15 +625,15 @@ function renderList(container) {
 let boardRO = null;
 function equalizeBoardCards(container) {
   if (!container) return;
+  const cards = [...container.querySelectorAll('.board-card')];
+  if (!cards.length) return;
+  // 整个阶段看板所有分组共用一个高度：取全看板最高那张卡片
+  container.style.removeProperty('--board-card-h');
+  container.querySelectorAll('.board-cat').forEach((cat) => cat.style.removeProperty('--board-card-h'));
+  let max = 0;
+  cards.forEach((c) => { max = Math.max(max, c.getBoundingClientRect().height); });
+  if (max > 0) container.style.setProperty('--board-card-h', `${Math.ceil(max)}px`);
   const cats = container.querySelectorAll('.board-cat');
-  cats.forEach((cat) => {
-    const cards = [...cat.querySelectorAll('.board-card')];
-    if (!cards.length) return;
-    cat.style.removeProperty('--board-card-h');
-    let max = 0;
-    cards.forEach((c) => { max = Math.max(max, c.getBoundingClientRect().height); });
-    if (max > 0) cat.style.setProperty('--board-card-h', `${Math.ceil(max)}px`);
-  });
   if (typeof ResizeObserver !== 'undefined' && cats.length) {
     if (boardRO) boardRO.disconnect();
     const widths = new WeakMap();

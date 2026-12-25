@@ -243,12 +243,10 @@ export function render(viewEl, params) {
   const feeUnpaid = Math.max(0, feeReceivable - feeReceived);
   const deadline = p.deadline_date ? String(p.deadline_date).slice(0, 10) : '';
   const rem = p.remaining_days;
-  const allStagesDone = stages.length > 0 && stages.every((s) => s.status === '已完成');
+  // 口径：应完成时间跟着「初稿」阶段走；初稿已完成即不再提示逾期（与台账 stage_done 一致）
   const draftDone = stages.some((s) => s.name === '初稿' && s.status === '已完成');
-  const doneLike = ['已完成', '已完结', '待存档', '待结算', '已归档', '已终止'].includes(String(p.status || ''))
-    || allStagesDone || draftDone;
   let dueBadge = '';
-  if (deadline && !doneLike && rem != null) {
+  if (deadline && !draftDone && rem != null) {
     if (rem < 0) dueBadge = `<span class="dt-due overdue">已逾期 ${-rem} 天</span>`;
     else if (rem === 0) dueBadge = '<span class="dt-due today">今天到期</span>';
     else if (rem <= 7) dueBadge = `<span class="dt-due soon">剩 ${rem} 天</span>`;
