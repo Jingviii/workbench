@@ -130,3 +130,46 @@ test('模块开关：工作/工具/生活均有总开关与子开关，默认全
   app.db; // no-op
   await app.close();
 });
+
+test('模块关闭不丢数据：工作/工具/生活/家庭总开关关闭后数据仍在，重新打开可读', async () => {
+  const { app, cookie } = await setup();
+  // 各模块各放一条数据
+  const now = new Date().toISOString();
+  const pid = Number(app.db.prepare(`INSERT INTO projects(name,status,created_at,updated_at) VALUES(?,?,?,?)`)
+    .run('模块关闭测试项目', '进行中', now, now).lastInsertRowid);
+  await okJson(app, cookie, 'POST', '/api/worklogs', { log_date: '2026-12-25', content: '保留日志' });
+  assert.ok([200, 201].includes((await req(app, cookie, 'POST', '/api/kb/notes', { title: '保留笔记', content: '笔记内容' })).statusCode));
+  assert.ok([200, 201].includes((await req(app, cookie, 'POST', '/api/passwords', { name: '保留密码', accounts: [{ account: 'u', password: 'p' }] })).statusCode));
+  assert.ok([200, 201].includes((await req(app, cookie, 'POST', '/api/links', { name: '保留书签', url: 'https://example.com' })).statusCode));
+  assert.ok([200, 201].includes((await req(app, cookie, 'POST', '/api/life-events', { title: '保留纪念日', event_date: '2026-12-31', category: '纪念日', repeat_mode: 'none' })).statusCode));
+  assert.ok([200, 201].includes((await req(app, cookie, 'POST', '/api/home/properties', { name: '保留房屋' })).statusCode));
+
+  // 四组总开关全部关闭
+  await okJson(app, cookie, 'PUT', '/api/settings/work-modules', { enabled: false });
+  await okJson(app, cookie, 'PUT', '/api/settings/tool-modules', { enabled: false });
+  await okJson(app, cookie, 'PUT', '/api/settings/life-modules', { enabled: false });
+  await okJson(app, cookie, 'PUT', '/api/settings/home-modules', { enabled: false });
+
+  // 数据仍全部可读
+  assert.strictEqual((await req(app, cookie, 'GET', `/api/projects/${pid}`)).statusCode, 200);
+  assert.ok((await okJson(app, cookie, 'GET', '/api/worklogs')).items.some((x) => x.content === '保留日志'));
+  assert.ok((await okJson(app, cookie, 'GET', '/api/kb/notes')).items.some((x) => x.title === '保留笔记'));
+  assert.ok((await okJson(app, cookie, 'GET', '/api/passwords')).items.some((x) => x.name === '保留密码'));
+  assert.ok((await okJson(app, cookie, 'GET', '/api/links')).items.some((x) => x.name === '保留书签'));
+  assert.ok((await okJson(app, cookie, 'GET', '/api/life-events')).items.some((x) => x.title === '保留纪念日'));
+  assert.ok((await okJson(app, cookie, 'GET', '/api/home/properties')).some((x) => x.name === '保留房屋'));
+
+  // 重新打开，数据还在且开关恢复
+  for (const [url, body] of [
+    ['/api/settings/work-modules', { enabled: true }],
+    ['/api/settings/tool-modules', { enabled: true }],
+    ['/api/settings/life-modules', { enabled: true }],
+    ['/api/settings/home-modules', { enabled: true }],
+  ]) {
+    const r = await okJson(app, cookie, 'PUT', url, body);
+    assert.strictEqual(r.modules.enabled, true);
+  }
+  assert.ok((await okJson(app, cookie, 'GET', '/api/worklogs')).items.some((x) => x.content === '保留日志'));
+  assert.ok((await okJson(app, cookie, 'GET', '/api/home/properties')).some((x) => x.name === '保留房屋'));
+  await app.close();
+});
