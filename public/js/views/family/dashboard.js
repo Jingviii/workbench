@@ -56,13 +56,16 @@ export function dashboardHtml() {
     ['supplies', '用品', c.supplies || 0, 'supplies'],
   ];
   const totalAssets = assets.reduce((sum, x) => sum + x[2], 0);
-  const assetRows = assets.map(([k, label, n, ic]) => `
+  const assetRows = assets.map(([k, label, n, ic]) => {
+    const pct = totalAssets ? Math.round((n / totalAssets) * 100) : 0;
+    return `
     <a class="fam-asset-row" href="#/family/${k}">
       <span class="fam-asset-ic">${icon(ic, { size: 16 })}</span>
-      <span class="fam-asset-name">${label}</span>
+      <span class="fam-asset-name"><span class="fam-asset-label">${label}</span><span class="fam-asset-bar"><i style="width:${pct}%"></i></span></span>
       <b class="fam-asset-num">${n}</b>
       <span class="fam-asset-arrow">${icon('chevR', { size: 14 })}</span>
-    </a>`).join('') + (totalAssets ? '' : `
+    </a>`;
+  }).join('') + (totalAssets ? '' : `
     <div class="fam-asset-empty">
       <div>还没有登记资产，从第一项开始：</div>
       <div class="fam-quick-add">
@@ -90,9 +93,31 @@ export function dashboardHtml() {
           <div class="card-body fam-dash-body">${remRows}</div>
         </div>
         <div class="card">
-          <div class="card-head"><h2>我的资产</h2><a class="btn btn-sm" href="#/family/providers">服务商</a></div>
+          <div class="card-head"><h2>我的资产分布</h2><span class="fam-total">共 ${totalAssets} 项</span></div>
           <div class="card-body fam-dash-body fam-asset-list">${assetRows}</div>
         </div>
+        ${(() => {
+          const spendMap = o.spend_by_type || {};
+          const spendLabels = [['PROPERTY', '房屋'], ['VEHICLE', '车辆'], ['EQUIPMENT', '设备']];
+          const spendTotal = o.spend_total_cents || 0;
+          const bars = spendLabels.map(([k, label]) => {
+            const v = spendMap[k] || 0;
+            const pct = spendTotal ? Math.round((v / spendTotal) * 100) : 0;
+            return `<div class="fam-spend-row"><span>${label}</span><div class="fam-spend-track"><i style="width:${pct}%"></i></div><b>${money(v)}</b></div>`;
+          }).join('');
+          return `<div class="card fam-sec-card">
+            <div class="card-head"><h2>保障与支出</h2><a class="btn btn-sm" href="#/family/spend">支出明细</a></div>
+            <div class="card-body fam-dash-body fam-sec-body">
+              <div class="fam-sec-total"><span>今年保养维修支出</span><b>${money(spendTotal)}</b><small>共 ${c.recordsYear || 0} 条服务记录</small></div>
+              ${spendTotal > 0 ? `<div class="fam-spend-bars">${bars}</div>` : '<div class="fam-mini-empty">今年还没有保养维修支出</div>'}
+              <div class="fam-sec-metrics">
+                <a href="#/family/records?view=warranties"><b>${c.activeWarranties || 0}</b><span>在保有效保修</span></a>
+                <a href="#/family/records?view=maintenance"><b>${c.activeMaintenance || 0}</b><span>有效保养计划</span></a>
+                <a href="#/family/providers"><b>${c.providers || 0}</b><span>服务商</span></a>
+              </div>
+            </div>
+          </div>`;
+        })()}
       </div>
       <div class="card">
         <div class="card-head">

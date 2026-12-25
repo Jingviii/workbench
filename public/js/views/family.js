@@ -5,6 +5,7 @@
 import { api } from '../api.js';
 import { esc } from '../util/dom.js';
 import { icon } from '../icons.js';
+import { ensureDicts } from '../dicts.js';
 import { toast } from '../components/toast.js';
 import { today, diffDays } from '../util/date.js';
 import {
@@ -39,6 +40,7 @@ export async function load(params = {}) {
   S.id = id;
   S.sub = params.sub || 'overview';
   S.filter = filter;
+  S.supCat = params.cat ? String(params.cat) : '';
   S.rtab = view;
   S.data = {};
 
@@ -67,6 +69,7 @@ export async function load(params = {}) {
   } else if (tab === 'spend') {
     S.data.spend = await api(`/api/home/spend${params.year ? '?year=' + encodeURIComponent(params.year) : ''}`);
   } else if (tab === 'supplies') {
+    try { await ensureDicts(); } catch { /* 字典拉不到就用兜底分类 */ }
     S.data.rows = await api('/api/home/supplies');
   } else if (tab === 'providers') {
     S.data.rows = await api('/api/home/providers');
@@ -422,14 +425,14 @@ function vehicleDetailHtml() {
 function equipmentListHtml() {
   const rows = S.data.list || [];
   const toneOf = { APPLIANCE: 'orange', HVAC: 'blue', WATER: 'teal', ELECTRONICS: 'purple', TOOL: 'green', OUTDOOR: 'green', SECURITY: 'red' };
-  const iconOf = { APPLIANCE: 'supplies', HVAC: 'flame', WATER: 'tools', ELECTRONICS: 'run', TOOL: 'tools', OUTDOOR: 'star', SECURITY: 'lock' };
+  const iconOf = { APPLIANCE: 'fridge', HVAC: 'ac', WATER: 'droplet', ELECTRONICS: 'phone', TOOL: 'wrench', OUTDOOR: 'sun', SECURITY: 'shield', OTHER: 'equipment' };
   const cards = rows.map((x) => {
     const tone = toneOf[x.category] || 'purple';
     const catLabel = EQ_CATS[x.category] || x.category || '其他';
     const makeModel = [x.manufacturer, x.model_number].filter(Boolean).join(' ');
     const loc = [...new Set([x.property_name, x.room_name, x.location].filter(Boolean))].join(' · ');
     return `
-    <a class="ent-card tone-${tone}" href="#/family/equipment/${x.id}">
+    <a class="ent-card eq-card tone-${tone}" href="#/family/equipment/${x.id}">
       <div class="ent-top">
         <span class="ent-ic" aria-hidden="true">${icon(iconOf[x.category] || 'equipment', { size: 21, stroke: 1.9 })}</span>
         <div class="ent-head">
@@ -660,19 +663,36 @@ function suppliesHtml() {
   const expired = all.filter((x) => left(x) !== null && left(x) < 0).length;
   const soon = all.filter((x) => { const n = left(x); return n !== null && n >= 0 && n <= 30; }).length;
   const filter = ['expiring', 'expired'].includes(S.filter) ? S.filter : 'all';
-  const list = filter === 'expired' ? all.filter((x) => left(x) !== null && left(x) < 0)
+  const supCat = S.supCat || '';
+  const cats = [...new Set([...supplyCats(), ...all.map((x) => x.category).filter(Boolean)])];
+  const base = filter === 'expired' ? all.filter((x) => left(x) !== null && left(x) < 0)
     : filter === 'expiring' ? all.filter((x) => { const n = left(x); return n !== null && n >= 0 && n <= 30; })
     : all;
+  const list = supCat ? base.filter((x) => (x.category || '其他') === supCat) : base;
+  const hrefFor = (f, c) => {
+    const qs = new URLSearchParams();
+    if (f && f !== 'all') qs.set('filter', f);
+    if (c) qs.set('cat', c);
+    return '#/family/supplies' + (qs.toString() ? `?${qs.toString()}` : '');
+  };
   const chip = (k, label, n) => {
     const tone = k === 'expiring' ? ' fam-filter-warn' : k === 'expired' ? ' fam-filter-danger' : '';
-    return `<a class="fam-filter${tone}${filter === k ? ' on' : ''}" href="#/family/supplies${k === 'all' ? '' : `?filter=${k}`}">${label}<span class="fam-filter-n">${n}</span></a>`;
+    return `<a class="fam-filter${tone}${filter === k ? ' on' : ''}" href="${hrefFor(k, supCat)}">${label}<span class="fam-filter-n">${n}</span></a>`;
   };
-  return `${pageHead('supplies', '用品', '食品、药品、日用品汇总，按保质期提醒',
+  const catBar = cats.length ? `<div class="fam-filter-bar sup-cat-bar">
+      <a class="fam-filter sup-cat-all${!supCat ? ' on' : ''}" href="${hrefFor(filter, '')}">全部种类<span class="fam-filter-n">${base.length}</span></a>
+      ${cats.map((c) => {
+        const n = base.filter((x) => (x.category || '其他') === c).length;
+        return `<a class="fam-filter sup-cat${supCat === c ? ' on' : ''}" href="${hrefFor(filter, c)}">${esc(c)}<span class="fam-filter-n">${n}</span></a>`;
+      }).join('')}
+    </div>` : '';
+  return `${pageHead('supplies', '用品', '食品、药品、日用品汇总，可按分类和保质期筛选',
     providersBtn() + '<button class="btn btn-primary" data-act="add-supply">' + icon('plus', { size: 16 }) + ' 新增用品</button>')}
     ${homeTabs()}
     <div class="fam-filter-bar">
       ${chip('all', '全部', all.length)}${chip('expiring', '30 天内到期', soon)}${chip('expired', '已过期', expired)}
     </div>
+    ${catBar}
     ${list.length ? `<div class="fam-grid sup-grid">${supplyCardsHtml(list)}</div>` : empty(all.length ? '当前筛选下没有用品' : '还没有用品，点右上角新增')}`;
 }
 

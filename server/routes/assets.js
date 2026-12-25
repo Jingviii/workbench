@@ -155,6 +155,7 @@ const routes = async (app) => {
       ).all(in90).map((x) => ({ ...x, target: `#/health/person/${x.person_id}/insurance` })),
     ].sort((a, b) => a.plan_date.localeCompare(b.plan_date) || a.id - b.id).slice(0, 10);
 
+    const year = today.slice(0, 4);
     const counts = {
       properties: db.prepare(`SELECT COUNT(*) c FROM properties WHERE archived=0`).get().c,
       vehicles: db.prepare(`SELECT COUNT(*) c FROM vehicles WHERE archived=0`).get().c,
@@ -164,12 +165,17 @@ const routes = async (app) => {
       activeWarranties: db.prepare(
         `SELECT COUNT(*) c FROM warranties WHERE expiration_date IS NOT NULL AND expiration_date >= ?`
       ).get(today).c,
+      activeMaintenance: db.prepare(`SELECT COUNT(*) c FROM maintenance_schedules WHERE is_active=1`).get().c,
+      recordsYear: db.prepare(`SELECT COUNT(*) c FROM service_records WHERE SUBSTR(date,1,4)=?`).get(year).c,
     };
     const spendTotal = db.prepare(
       `SELECT COALESCE(SUM(cost_cents),0) s FROM service_records WHERE SUBSTR(date,1,4)=?`
-    ).get(today.slice(0, 4)).s;
+    ).get(year).s;
+    const spendByType = { PROPERTY: 0, VEHICLE: 0, EQUIPMENT: 0 };
+    db.prepare(`SELECT asset_type, COALESCE(SUM(cost_cents),0) s FROM service_records WHERE SUBSTR(date,1,4)=? GROUP BY asset_type`).all(year)
+      .forEach((r) => { if (r.asset_type in spendByType) spendByType[r.asset_type] = r.s; });
 
-    return { today, counts, dueDate, dueMileage, healthTodos, warranties, supplies, records, spend_total_cents: spendTotal };
+    return { today, counts, dueDate, dueMileage, healthTodos, warranties, supplies, records, spend_total_cents: spendTotal, spend_by_type: spendByType };
   });
 
   // ---------------- 房屋 ----------------
