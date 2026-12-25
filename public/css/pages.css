@@ -3248,3 +3248,10 @@ html[data-mode="dark"] .asset-card.tone-teal { --ac: #4fd1c5; --ac-soft: rgba(79
   .zj-grid { grid-template-columns: minmax(0, 1fr); }
   .zj-item.zj-wide { grid-column: 1; }
 }
+
+/* 造价计算：表格完整展开，所有规格直接可见，不再表内上下滚动 */
+.zj-tbl { display: table; table-layout: fixed; }
+.zj-tbl thead { display: table-header-group; width: auto; table-layout: auto; }
+.zj-tbl tbody { display: table-row-group; max-height: none; overflow-y: visible; }
+.zj-tbl tbody tr { display: table-row; width: auto; table-layout: auto; }
+.zj-grid { align-items: start; }
