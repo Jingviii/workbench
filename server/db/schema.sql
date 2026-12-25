@@ -754,7 +754,7 @@ CREATE INDEX IF NOT EXISTS idx_vehicles_archived ON vehicles(archived);
 CREATE TABLE IF NOT EXISTS equipment (
   id                  INTEGER PRIMARY KEY AUTOINCREMENT,
   name                TEXT NOT NULL,
-  category            TEXT NOT NULL DEFAULT 'APPLIANCE', -- APPLIANCE/HVAC/WATER/ELECTRONICS/TOOL/OUTDOOR/SECURITY/OTHER
+  category            TEXT NOT NULL DEFAULT '家电', -- 走字典 equipment_category（可自定义）
   manufacturer        TEXT,
   model_number        TEXT,
   serial_number       TEXT,

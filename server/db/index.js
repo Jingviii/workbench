@@ -12,7 +12,7 @@ let checkpointTimer = null;
 
 // 当前 schema 目标版本（单一来源）：新增迁移时同步 +1，并在 MIGRATIONS 里补对应步骤。
 // 测试断言引用它，避免把版本号写死后每次加迁移都要改测试。
-const LATEST_VERSION = 45;
+const LATEST_VERSION = 46;
 // openMemory() 构造"结构完整但版本落后"的库，供测试从该版本一路补迁到最新（D4）。
 // 需始终 < LATEST_VERSION，否则迁移成为空跑而掩盖缺陷。
 const MIGRATE_SEED_VERSION = 7;
@@ -1350,7 +1350,7 @@ const MIGRATIONS = {
             a.location || null, a.note || null, created, updated);
           map.set(a.id, { type: 'SUPPLY', id: Number(r.lastInsertRowid) });
         } else {
-          const r = insEquip.run(a.name, a.category === '其他' ? 'OTHER' : 'APPLIANCE',
+          const r = insEquip.run(a.name, a.category === '其他' ? '其他' : '家电',
             a.brand || null, a.model_no || null, a.serial_no || null, a.location || null,
             a.buy_date || null, a.price_cents || null, a.property_id || null, a.note || null,
             a.archived ? 1 : 0, created, updated);
@@ -1559,6 +1559,12 @@ const MIGRATIONS = {
   [45]: [(db) => {
     addColumnIfMissing(db, 'activity_logs', 'merge_key', 'merge_key TEXT');
     db.exec(`CREATE INDEX IF NOT EXISTS idx_act_proj_time ON activity_logs(project_id, created_at DESC)`);
+  }],
+  // 46：设备类别改走字典 equipment_category（旧枚举码迁成中文；默认值由 seedDict 写入）
+  [46]: [(db) => {
+    const map = { APPLIANCE: '家电', HVAC: '暖通', WATER: '水暖', ELECTRONICS: '电子', TOOL: '工具', OUTDOOR: '户外', SECURITY: '安防', OTHER: '其他' };
+    const upd = db.prepare(`UPDATE equipment SET category=? WHERE category=?`);
+    for (const [code, label] of Object.entries(map)) upd.run(label, code);
   }],
 };
 

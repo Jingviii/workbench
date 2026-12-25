@@ -9,7 +9,7 @@ import { openModal, confirmDialog } from '../../components/modal.js';
 import { ensureDicts } from '../../dicts.js';
 import { today } from '../../util/date.js';
 import {
-  S, TYPES, PROPERTY_TYPES, EQ_CATS, REC_CATS, SUP_UNITS, TITLE_PH, supplyCats,
+  S, TYPES, PROPERTY_TYPES, EQ_CATS, REC_CATS, SUP_UNITS, TITLE_PH, supplyCats, equipmentCats, eqCatLabel,
   yuanToCents, centsToYuan, opts, dateInput, bindDates, val,
 } from './shared.js';
 
@@ -156,6 +156,11 @@ export function vehicleForm(v) {
 
 export async function equipmentForm(x, presetType, presetId) {
   const props = await api('/api/home/properties');
+  // 类别走字典 equipment_category；强制取最新，保证字典里刚加的类别马上能选
+  try { await ensureDicts(true); } catch { /* 字典拉不到用兜底 */ }
+  const eqCats = equipmentCats();
+  const curEqCat = x?.category ? eqCatLabel(x.category) : (eqCats[0] || '家电');
+  const eqCatList = eqCats.includes(curEqCat) ? eqCats : eqCats.concat([curEqCat]);
   // 只有一处房屋时直接选中它，免得用户每次手动选
   const initialPid = x?.property_id || (presetType === 'PROPERTY' ? presetId : null)
     || (props.length === 1 ? props[0].id : null);
@@ -176,7 +181,12 @@ export async function equipmentForm(x, presetType, presetId) {
     width: '680px',
     body: `<div class="form-grid">
       <div class="form-row"><label>设备名称<span class="req">*</span></label><input class="input" name="name" value="${esc(x?.name || '')}"></div>
-      <div class="form-row"><label>类别</label><select class="input" name="category">${opts(EQ_CATS, x?.category || 'APPLIANCE')}</select></div>
+      <div class="form-row"><label>类别</label>
+        <div id="eqCatBox" style="display:flex;gap:8px;align-items:center;width:100%">
+          <select class="input" name="category" id="eqCat">${eqCatList.map((c) => `<option value="${esc(c)}"${c === curEqCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+          <button type="button" class="btn btn-sm" id="addEqCat" style="flex:none">＋ 新分类</button>
+        </div>
+      </div>
       <div class="form-row"><label>品牌</label><input class="input" name="manufacturer" value="${esc(x?.manufacturer || '')}"></div>
       <div class="form-row"><label>型号</label><input class="input" name="model_number" value="${esc(x?.model_number || '')}"></div>
       <div class="form-row"><label>序列号</label><input class="input" name="serial_number" value="${esc(x?.serial_number || '')}"></div>
@@ -192,6 +202,24 @@ export async function equipmentForm(x, presetType, presetId) {
     <div class="form-row"><label>备注</label><textarea class="input" name="notes" rows="3">${esc(x?.notes || '')}</textarea></div>`,
     onMount(bodyEl) {
       bindDates(bodyEl);
+      const box = bodyEl.querySelector('#eqCatBox');
+      const catSelectHtml = () => `<select class="input" name="category" id="eqCat">${eqCatList.map((c) => `<option value="${esc(c)}"${c === curEqCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        <button type="button" class="btn btn-sm" id="addEqCat" style="flex:none">＋ 新分类</button>`;
+      const bindEqCatBox = () => {
+        const addBtn = box.querySelector('#addEqCat');
+        if (!addBtn) return;
+        addBtn.addEventListener('click', () => {
+          box.innerHTML = `<input class="input" id="newEqCatName" maxlength="20" placeholder="输入新类别，如 厨房电器" style="flex:1">
+            <button type="button" class="btn btn-sm" id="cancelEqCat" style="flex:none">取消</button>`;
+          const inp = box.querySelector('#newEqCatName');
+          inp.focus();
+          box.querySelector('#cancelEqCat').addEventListener('click', () => {
+            box.innerHTML = catSelectHtml();
+            bindEqCatBox();
+          });
+        });
+      };
+      bindEqCatBox();
       const pSel = bodyEl.querySelector('[name="property_id"]');
       const rSel = bodyEl.querySelector('[data-room-select]');
       pSel.addEventListener('change', async () => {
@@ -205,8 +233,19 @@ export async function equipmentForm(x, presetType, presetId) {
     },
     footer: submitFooter('保存', async (close) => {
       const el = document.querySelector('.modal-body');
+      // 新类别框有内容就当作本条类别，同时写入字典供下次选择
+      const newCatEl = el.querySelector('#newEqCatName');
+      const newCat = newCatEl ? newCatEl.value.trim() : '';
+      let category = val(el, 'category');
+      if (newCat) {
+        category = newCat;
+        try {
+          await api('/api/settings/dict', { method: 'POST', body: { category: 'equipment_category', value: newCat } });
+          await ensureDicts(true);
+        } catch { /* 已存在或写失败：仍用这条新类别保存，不阻塞 */ }
+      }
       const body = {
-        name: val(el, 'name'), category: val(el, 'category'), manufacturer: val(el, 'manufacturer'),
+        name: val(el, 'name'), category, manufacturer: val(el, 'manufacturer'),
         model_number: val(el, 'model_number'), serial_number: val(el, 'serial_number'), location: val(el, 'location'),
         property_id: val(el, 'property_id') || null, room_id: val(el, 'room_id') || null,
         purchase_date: val(el, 'purchase_date'), install_date: val(el, 'install_date'),

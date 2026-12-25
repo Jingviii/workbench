@@ -12,7 +12,8 @@ const TYPES = ['PROPERTY', 'VEHICLE', 'EQUIPMENT', 'PERSON'];
 const TABLE = { PROPERTY: 'properties', VEHICLE: 'vehicles', EQUIPMENT: 'equipment', PERSON: 'health_people' };
 const ROUTE = { PROPERTY: 'properties', VEHICLE: 'vehicles', EQUIPMENT: 'equipment' };
 const RECORD_CATEGORIES = ['ROUTINE', 'REPAIR', 'UPGRADE', 'INSPECTION', 'PARTS', 'OTHER'];
-const EQUIP_CATEGORIES = ['APPLIANCE', 'HVAC', 'WATER', 'ELECTRONICS', 'TOOL', 'OUTDOOR', 'SECURITY', 'OTHER'];
+const EQUIP_LEGACY = { APPLIANCE: '家电', HVAC: '暖通', WATER: '水暖', ELECTRONICS: '电子', TOOL: '工具', OUTDOOR: '户外', SECURITY: '安防', OTHER: '其他' };
+const EQUIP_CATEGORIES = ['家电', '暖通', '水暖', '电子', '工具', '户外', '安防', '其他'];
 const SUPPLY_CATEGORIES = ['食品', '药品', '日用品', '其他'];
 
 function str(v, max = 300) {
@@ -378,7 +379,11 @@ const routes = async (app) => {
     let where = 'e.archived=?';
     if (q.property_id) { where += ' AND e.property_id=?'; args.push(Number(q.property_id)); }
     if (q.room_id) { where += ' AND e.room_id=?'; args.push(Number(q.room_id)); }
-    if (q.category) { where += ' AND e.category=?'; args.push(String(q.category)); }
+    if (q.category) {
+      const rawCat = String(q.category);
+      where += ' AND e.category=?';
+      args.push(EQUIP_LEGACY[rawCat.toUpperCase()] || rawCat);
+    }
     if (q.q) { where += ' AND (e.name LIKE ? OR e.manufacturer LIKE ? OR e.model_number LIKE ?)'; const k = `%${q.q}%`; args.push(k, k, k); }
     return db.prepare(
       `SELECT e.*, p.name AS property_name, r.name AS room_name
@@ -966,8 +971,10 @@ const routes = async (app) => {
 // ---------- 工具函数 ----------
 
 function normEquipCategory(v) {
-  const s = String(v || '').toUpperCase();
-  return EQUIP_CATEGORIES.includes(s) ? s : 'APPLIANCE';
+  // 设备类别走字典 equipment_category（可自定义）：旧枚举码自动转中文，空值默认「家电」
+  const raw = String(v || '').trim().slice(0, 20);
+  if (!raw) return '家电';
+  return EQUIP_LEGACY[raw.toUpperCase()] || raw;
 }
 
 function normSupplyCategory(v) {

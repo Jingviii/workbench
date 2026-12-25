@@ -11,7 +11,7 @@ import { today, diffDays } from '../util/date.js';
 import {
   S, TYPES, PROPERTY_TYPES, EQ_CATS, REC_CATS, SUP_UNITS, TITLE_PH,
   money, yuanToCents, centsToYuan, relDate, mileageText, opts, dateInput, bindDates, val,
-  pageHead, homeTabs, providersBtn, empty, findInDetail, findAsset, hintBox, supplyCats,
+  pageHead, homeTabs, providersBtn, empty, findInDetail, findAsset, hintBox, supplyCats, equipmentCats, eqCatLabel,
 } from './family/shared.js';
 import { dashboardHtml } from './family/dashboard.js';
 import {
@@ -41,6 +41,7 @@ export async function load(params = {}) {
   S.sub = params.sub || 'overview';
   S.filter = filter;
   S.supCat = params.cat ? String(params.cat) : '';
+  S.eqCat = params.cat ? String(params.cat) : '';
   S.rtab = view;
   S.data = {};
 
@@ -54,7 +55,10 @@ export async function load(params = {}) {
     else S.data.list = await api('/api/home/vehicles');
   } else if (tab === 'equipment') {
     if (id) S.data.detail = await api(`/api/home/equipment/${id}`);
-    else S.data.list = await api('/api/home/equipment');
+    else {
+      try { await ensureDicts(); } catch { /* 字典拉不到用兜底类别 */ }
+      S.data.list = await api('/api/home/equipment');
+    }
   } else if (tab === 'records') {
     S.rtab = view || 'records';
     const at = String(params.type || 'ALL').toUpperCase();
@@ -423,22 +427,34 @@ function vehicleDetailHtml() {
 // ---------- 设备 ----------
 
 function equipmentListHtml() {
-  const rows = S.data.list || [];
-  const toneOf = { APPLIANCE: 'orange', HVAC: 'blue', WATER: 'teal', ELECTRONICS: 'purple', TOOL: 'green', OUTDOOR: 'green', SECURITY: 'red' };
-  const iconOf = { APPLIANCE: 'fridge', HVAC: 'ac', WATER: 'droplet', ELECTRONICS: 'phone', TOOL: 'wrench', OUTDOOR: 'sun', SECURITY: 'shield', OTHER: 'equipment' };
+  const allRows = S.data.list || [];
+  const cat = S.eqCat || '';
+  const cats = [...new Set([...equipmentCats(), ...allRows.map((x) => eqCatLabel(x.category))])];
+  const rows = cat ? allRows.filter((x) => eqCatLabel(x.category) === cat) : allRows;
+  const toneOf = { 家电: 'orange', 暖通: 'blue', 水暖: 'teal', 电子: 'purple', 工具: 'green', 户外: 'green', 安防: 'red', 其他: 'purple' };
+  const iconOf = { 家电: 'fridge', 暖通: 'ac', 水暖: 'droplet', 电子: 'phone', 工具: 'wrench', 户外: 'sun', 安防: 'shield', 其他: 'equipment' };
+  const hrefFor = (c) => `#/family/equipment${c ? `?cat=${encodeURIComponent(c)}` : ''}`;
+  const catBar = cats.length ? `<div class="fam-filter-bar sup-cat-bar">
+      <a class="fam-filter sup-cat-all${!cat ? ' on' : ''}" href="${hrefFor('')}">全部类别<span class="fam-filter-n">${allRows.length}</span></a>
+      ${cats.map((c) => {
+        const n = allRows.filter((x) => eqCatLabel(x.category) === c).length;
+        return `<a class="fam-filter sup-cat${cat === c ? ' on' : ''}" href="${hrefFor(c)}">${esc(c)}<span class="fam-filter-n">${n}</span></a>`;
+      }).join('')}
+    </div>` : '';
   const cards = rows.map((x) => {
-    const tone = toneOf[x.category] || 'purple';
-    const catLabel = EQ_CATS[x.category] || x.category || '其他';
+    const catName = eqCatLabel(x.category);
+    const tone = toneOf[catName] || 'purple';
+    const icn = iconOf[catName] || 'custom';
     const makeModel = [x.manufacturer, x.model_number].filter(Boolean).join(' ');
     const loc = [...new Set([x.property_name, x.room_name, x.location].filter(Boolean))].join(' · ');
     return `
     <a class="ent-card eq-card tone-${tone}" href="#/family/equipment/${x.id}">
       <div class="ent-top">
-        <span class="ent-ic" aria-hidden="true">${icon(iconOf[x.category] || 'equipment', { size: 21, stroke: 1.9 })}</span>
+        <span class="ent-ic" aria-hidden="true">${icon(icn, { size: 23, stroke: 1.8 })}</span>
         <div class="ent-head">
           <div class="ent-titleline">
             <div class="ent-name" title="${esc(x.name)}">${esc(x.name)}</div>
-            <span class="ent-tag">${esc(catLabel)}</span>
+            <span class="ent-tag">${esc(catName)}</span>
           </div>
           <div class="ent-sub ent-sub-2" title="${esc(makeModel || '未填品牌型号')}">${esc(makeModel || '未填品牌型号')}</div>
         </div>
@@ -453,11 +469,12 @@ function equipmentListHtml() {
         <span class="ent-price">${money(x.purchase_price_cents)}</span>
       </div>
     </a>`;
-  }).join('') || empty('还没有设备，点右上角新增');
-  return `${pageHead('equipment', '设备', '所有房屋里的家电、暖通、工具等设备汇总',
+  }).join('') || empty(allRows.length ? '当前筛选下没有设备' : '还没有设备，点右上角新增');
+  return `${pageHead('equipment', '设备', '所有房屋里的家电、暖通、工具等设备汇总，可按类别筛选',
     providersBtn() + '<button class="btn btn-primary" data-act="add-equipment">' + icon('plus', { size: 16 }) + ' 新增设备</button>')}
     ${homeTabs()}
-    <div class="fam-grid ent-grid">${cards}</div>`;
+    ${catBar}
+    ${rows.length ? `<div class="fam-grid ent-grid">${cards}</div>` : cards}`;
 }
 
 function equipmentDetailHtml() {
@@ -483,7 +500,7 @@ function equipmentDetailHtml() {
         return `<div class="fam-two">
           <div class="card"><div class="card-head"><h2>基本信息</h2></div><div class="card-body">
             <div class="fam-info">
-              <div><span>类别</span><b>${esc(EQ_CATS[x.category] || x.category || '—')}</b></div>
+              <div><span>类别</span><b>${esc(eqCatLabel(x.category))}</b></div>
               <div><span>品牌</span><b>${esc(x.manufacturer || '—')}</b></div>
               <div><span>型号</span><b>${esc(x.model_number || '—')}</b></div>
               <div><span>序列号</span><b>${esc(x.serial_number || '—')}</b></div>
@@ -521,7 +538,7 @@ function equipmentTableHtml(rows) {
     <tbody>${rows.map((x) => `<tr>
       <td><a href="#/family/equipment/${x.id}">${esc(x.name)}</a>
         ${x.manufacturer || x.model_number ? `<div class="fam-row-meta">${esc([x.manufacturer, x.model_number].filter(Boolean).join(' '))}</div>` : ''}</td>
-      <td><span class="badge gray">${esc(EQ_CATS[x.category] || x.category || '其他')}</span></td>
+      <td><span class="badge gray">${esc(eqCatLabel(x.category))}</span></td>
       <td>${esc(x.room_name || x.location || '—')}</td>
       <td class="nw">${esc(x.purchase_date || '—')}</td>
       <td class="num">${money(x.purchase_price_cents)}</td>
@@ -587,7 +604,7 @@ function supplyCardsHtml(rows, showProperty = true) {
     if (/日用|清洁|洗护|纸|家居/.test(c)) return 'daily';
     return 'other';
   };
-  const iconOf = { food: 'food', med: 'heart', daily: 'supplies', other: 'star' };
+  const iconOf = { food: 'food', med: 'heart', daily: 'supplies', other: 'custom' };
   return rows.map((s) => {
     const tone = toneOf(s.category);
     const cat = s.category || '其他';

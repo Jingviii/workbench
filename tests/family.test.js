@@ -188,7 +188,7 @@ test('v35 迁移：旧资产/记录/提醒/票据/日程正确映射到新表', 
   const equip = db.prepare(`SELECT * FROM equipment`).all();
   assert.strictEqual(equip.length, 1);
   assert.strictEqual(equip[0].name, '客厅空调');
-  assert.strictEqual(equip[0].category, 'APPLIANCE');
+  assert.strictEqual(equip[0].category, '家电');
   assert.strictEqual(equip[0].manufacturer, '格力');
   assert.strictEqual(equip[0].model_number, 'KFR-35');
   assert.strictEqual(equip[0].serial_number, 'SN2024001');
@@ -483,22 +483,23 @@ test('设备：新增、按房屋/房间/分类/关键词过滤、详情带名�
   const waterId = await mk(app, cookie, '/api/home/equipment', {
     name: '净水器', category: 'WATER', manufacturer: '美的',
   });
-  await mk(app, cookie, '/api/home/equipment', { name: '杂项', category: 'bogus' });
+  await mk(app, cookie, '/api/home/equipment', { name: '杂项', category: '宠物电器' });
 
   const all = await okJson(app, cookie, 'GET', '/api/home/equipment');
   assert.strictEqual(all.length, 3);
   const bad = all.find((e) => e.name === '杂项');
-  assert.strictEqual(bad.category, 'APPLIANCE', '非法分类归一到 APPLIANCE');
+  assert.strictEqual(bad.category, '宠物电器', '自定义类别按字典可自由保存');
 
   assert.strictEqual((await okJson(app, cookie, 'GET', `/api/home/equipment?property_id=${pid}`)).length, 1);
   assert.strictEqual((await okJson(app, cookie, 'GET', `/api/home/equipment?room_id=${rid}`)).length, 1);
   assert.strictEqual((await okJson(app, cookie, 'GET', '/api/home/equipment?category=HVAC')).length, 1);
+  assert.strictEqual((await okJson(app, cookie, 'GET', `/api/home/equipment?category=${encodeURIComponent('暖通')}`)).length, 1);
   assert.strictEqual((await okJson(app, cookie, 'GET', '/api/home/equipment?q=格力')).length, 1);
   assert.strictEqual((await okJson(app, cookie, 'GET', '/api/home/equipment?q=不存在的名字')).length, 0);
 
   const det = await okJson(app, cookie, 'GET', `/api/home/equipment/${acId}`);
   assert.strictEqual(det.equipment.name, '客厅空调');
-  assert.strictEqual(det.equipment.category, 'HVAC');
+  assert.strictEqual(det.equipment.category, '暖通');
   assert.strictEqual(det.equipment.property_name, '城南的房子');
   assert.strictEqual(det.equipment.room_name, '客厅');
 

@@ -36,6 +36,15 @@ const DEFAULT_DICT = [
   ['supply_category', '药品'],
   ['supply_category', '日用品'],
   ['supply_category', '其他'],
+  // 设备类别（家居·设备，可自定义增减）
+  ['equipment_category', '家电'],
+  ['equipment_category', '暖通'],
+  ['equipment_category', '水暖'],
+  ['equipment_category', '电子'],
+  ['equipment_category', '工具'],
+  ['equipment_category', '户外'],
+  ['equipment_category', '安防'],
+  ['equipment_category', '其他'],
   // 统一阶段模板（通用兜底）
   ['stage_tpl', '接收', 5],
   ['stage_tpl', '进行中', 30],

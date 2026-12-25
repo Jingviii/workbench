@@ -17,6 +17,8 @@ export const EQ_CATS = { APPLIANCE: '家电', HVAC: '暖通', WATER: '水暖', E
 export const REC_CATS = { ROUTINE: '保养', REPAIR: '维修', UPGRADE: '升级', INSPECTION: '检查', PARTS: '配件', OTHER: '其他' };
 export const SUP_CATS = ['食品', '药品', '日用品', '其他'];   // 字典为空时的兜底
 export const supplyCats = () => values('supply_category').length ? values('supply_category') : SUP_CATS;
+export const eqCatLabel = (c) => (c && EQ_CATS[c]) ? EQ_CATS[c] : (c || '其他');
+export const equipmentCats = () => values('equipment_category').length ? values('equipment_category') : Object.values(EQ_CATS);
 // 常用单位：datalist 里可点选，也能直接手填
 export const SUP_UNITS = ['瓶', '盒', '袋', '包', '个', '卷', '罐', '桶', '箱', '提', '条', '块', '片', '支', '双', '公斤', '斤', '升', '毫升'];
 // 「项目」输入示例按资产类型给，别拿车辆保养的词套房屋

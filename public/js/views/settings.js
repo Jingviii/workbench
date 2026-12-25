@@ -380,6 +380,7 @@ const DICT_CATS = [
 // 家庭区字典：只放家居模块用到的分类，避免和工作区混在一起
 const HOME_DICT_CATS = [
   ['supply_category', '用品分类', '家居用品的分类下拉（食品/药品/日用品…可自定义增减）'],
+  ['equipment_category', '设备类别', '家居设备的类别下拉（家电/暖通/水暖/电子…可自定义增减）'],
 ];
 
 const LIFE_COLORS = [
