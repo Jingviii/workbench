@@ -13,6 +13,8 @@ const refresh = () => window.__zj && window.__zj.refreshAll();
 let linkFolder = 'all'; // 'all' 或 文件夹 id
 let linkQ = '';
 let selectedLinks = new Set();
+let linkPage = 1;
+const PAGE_SIZE = 60;
 
 export async function load() {
   const [f, l] = await Promise.all([
@@ -38,6 +40,26 @@ function getFiltered() {
     }
     return true;
   });
+}
+
+function pageInfo() {
+  const filtered = getFiltered();
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  if (linkPage > totalPages) linkPage = totalPages;
+  if (linkPage < 1) linkPage = 1;
+  const start = (linkPage - 1) * PAGE_SIZE;
+  return { filtered, items: filtered.slice(start, start + PAGE_SIZE), total: filtered.length, totalPages };
+}
+
+function pagerHtml({ total, totalPages }) {
+  if (totalPages <= 1) return '';
+  return `<div class="link-pager">
+    <span class="link-pager-info">共 ${total} 条 · 第 ${linkPage} / ${totalPages} 页</span>
+    <div class="link-pager-btns">
+      <button class="btn btn-xs" data-link-page="${linkPage - 1}" ${linkPage <= 1 ? 'disabled' : ''}>上一页</button>
+      <button class="btn btn-xs" data-link-page="${linkPage + 1}" ${linkPage >= totalPages ? 'disabled' : ''}>下一页</button>
+    </div>
+  </div>`;
 }
 
 function gridHtml(filtered) {
@@ -79,8 +101,8 @@ function render() {
   if (!viewEl) return;
   const folders = (state.linkFolders || []).filter((f) => f.id !== 1);
   const links = state.links || [];
-  const filtered = getFiltered();
-  const allChecked = filtered.length > 0 && filtered.every((l) => selectedLinks.has(l.id));
+  const pg = pageInfo();
+  const allChecked = pg.items.length > 0 && pg.items.every((l) => selectedLinks.has(l.id));
   const selCount = selectedLinks.size;
 
   viewEl.innerHTML = `
@@ -123,11 +145,11 @@ function render() {
             ${linkQ ? `<button class="kb-search-clear" id="linkSearchClear" title="清空">×</button>` : ''}
           </div>
         </div>
-        ${filtered.length ? `
+        ${pg.total ? `
         <div class="link-batch-bar">
           <label class="link-check-all">
             <input type="checkbox" id="linkCheckAll" ${allChecked ? 'checked' : ''}>
-            <span>全选</span>
+            <span>全选本页</span>
           </label>
           <div class="link-batch-actions ${selCount ? 'show' : ''}">
             <span class="link-batch-count">已选 ${selCount} 项</span>
@@ -140,8 +162,9 @@ function render() {
           </div>
         </div>` : ''}
         <div class="link-grid">
-          ${gridHtml(filtered)}
+          ${gridHtml(pg.items)}
         </div>
+        <div id="linkPager">${pagerHtml(pg)}</div>
       </section>
     </div>`;
   bind();
@@ -150,8 +173,10 @@ function render() {
 function renderGrid() {
   const grid = document.querySelector('.link-grid');
   if (!grid) return;
-  const filtered = getFiltered();
-  grid.innerHTML = gridHtml(filtered);
+  const pg = pageInfo();
+  grid.innerHTML = gridHtml(pg.items);
+  const pager = document.querySelector('#linkPager');
+  if (pager) pager.innerHTML = pagerHtml(pg);
   const clear = document.querySelector('#linkSearchClear');
   if (clear && !linkQ) clear.remove();
   else if (!clear && linkQ) {
@@ -159,17 +184,29 @@ function renderGrid() {
     if (box) {
       const b = document.createElement('button');
       b.className = 'kb-search-clear'; b.id = 'linkSearchClear'; b.title = '清空'; b.textContent = '×';
-      b.addEventListener('click', () => { const i = document.querySelector('#linkSearch'); if (i) { i.value = ''; linkQ = ''; renderGrid(); i.focus(); } });
+      b.addEventListener('click', () => { const i = document.querySelector('#linkSearch'); if (i) { i.value = ''; linkQ = ''; linkPage = 1; renderGrid(); i.focus(); } });
       box.appendChild(b);
     }
   }
   updateBatchBar();
   bindLinkActions();
+  bindPager();
+}
+
+function bindPager() {
+  document.querySelectorAll('#linkPager [data-link-page]').forEach((btn) => btn.addEventListener('click', () => {
+    const next = Number(btn.dataset.linkPage);
+    if (!next || next < 1) return;
+    linkPage = next;
+    renderGrid();
+    const main = document.querySelector('.link-main');
+    if (main) main.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }));
 }
 
 function updateBatchBar() {
-  const filtered = getFiltered();
-  const allChecked = filtered.length > 0 && filtered.every((l) => selectedLinks.has(l.id));
+  const pg = pageInfo();
+  const allChecked = pg.items.length > 0 && pg.items.every((l) => selectedLinks.has(l.id));
   const selCount = selectedLinks.size;
   const cb = document.getElementById('linkCheckAll');
   if (cb) cb.checked = allChecked;
@@ -223,22 +260,24 @@ function bind() {
   v.querySelectorAll('[data-folder]').forEach((f) => f.addEventListener('click', (e) => {
     if (e.target.closest && e.target.closest('.link-folder-more')) return;
     linkFolder = f.dataset.folder;
+    linkPage = 1;
     selectedLinks.clear();
     render();
   }));
   const linkSearchInput = v.querySelector('#linkSearch');
-  linkSearchInput?.addEventListener('input', (e) => { linkQ = e.target.value; renderGrid(); });
+  linkSearchInput?.addEventListener('input', (e) => { linkQ = e.target.value; linkPage = 1; renderGrid(); });
   v.querySelector('#linkSearchClear')?.addEventListener('click', () => {
-    if (linkSearchInput) { linkSearchInput.value = ''; linkQ = ''; renderGrid(); linkSearchInput.focus(); }
+    if (linkSearchInput) { linkSearchInput.value = ''; linkQ = ''; linkPage = 1; renderGrid(); linkSearchInput.focus(); }
   });
   v.querySelector('#linkNew')?.addEventListener('click', () => openLinkModal(null));
   // 书签编辑/删除
   bindLinkActions();
+  bindPager();
   // 全选
   v.querySelector('#linkCheckAll')?.addEventListener('change', (e) => {
-    const filtered = getFiltered();
-    if (e.target.checked) filtered.forEach((l) => selectedLinks.add(l.id));
-    else filtered.forEach((l) => selectedLinks.delete(l.id));
+    const pg = pageInfo();
+    if (e.target.checked) pg.items.forEach((l) => selectedLinks.add(l.id));
+    else pg.items.forEach((l) => selectedLinks.delete(l.id));
     renderGrid();
   });
   // 批量删除

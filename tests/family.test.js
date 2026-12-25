@@ -1176,19 +1176,19 @@ test('导航子项排序：默认完整、可调整、拒绝残缺', async () =>
   const def = (await okJson(app, cookie, 'GET', '/api/settings/nav-items')).items;
   assert.deepStrictEqual(def.work, ['projects', 'annual', 'fees', 'worklog']);
   assert.deepStrictEqual(def.family, ['family-dashboard', 'family-home', 'family-spend', 'health']);
-  assert.strictEqual(def.tool.length, 5);
+  assert.strictEqual(def.tool.length, 3);
 
   const items = {
     ...def,
-    tool: ['links', 'notes', 'pomodoro', 'tools', 'passwords'],
+    tool: ['links', 'notes', 'passwords'],
     family: ['family-dashboard', 'family-spend', 'family-home', 'health'],
   };
   const put = await okJson(app, cookie, 'PUT', '/api/settings/nav-items', { items });
-  assert.deepStrictEqual(put.items.tool, ['links', 'notes', 'pomodoro', 'tools', 'passwords']);
+  assert.deepStrictEqual(put.items.tool, ['links', 'notes', 'passwords']);
   assert.deepStrictEqual(put.items.family, ['family-dashboard', 'family-spend', 'family-home', 'health'],
     '支出子项要能调整顺序');
   assert.deepStrictEqual((await okJson(app, cookie, 'GET', '/api/settings/nav-items')).items.tool,
-    ['links', 'notes', 'pomodoro', 'tools', 'passwords']);
+    ['links', 'notes', 'passwords']);
   assert.deepStrictEqual((await okJson(app, cookie, 'GET', '/api/settings/nav-items')).items.family,
     ['family-dashboard', 'family-spend', 'family-home', 'health']);
 

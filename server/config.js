@@ -22,8 +22,6 @@ const DEFAULTS = {
   backupAuto: { visit: true, hourly: false, daily: false },   // 自动备份时机（可多选）
   backupKeep: 10,                                // 备份文件保留总份数（自动+手动合计）
   toolModules: {                                 // 工具分类各模块开关（导航栏显隐）
-    pomodoro: true,
-    tools: true,
     notes: true,
     passwords: true,
     links: true,

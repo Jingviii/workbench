@@ -37,7 +37,6 @@ const SVG_BASELINE = {
   'public/js/icons.js': 2,        // 图标工厂自身的模板串
   'public/js/views/fitness.js': 1,
   'public/js/views/plan.js': 4,
-  'public/js/views/pomodoro.js': 1,
   'public/js/views/settings.js': 9,
 };
 

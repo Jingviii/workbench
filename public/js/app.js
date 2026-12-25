@@ -30,8 +30,6 @@ import * as fitnessView from './views/fitness.js';
 import * as leisureView from './views/leisure.js';
 import * as familyView from './views/family.js';
 import * as healthView from './views/health.js';
-import * as toolsView from './views/tools.js';
-import * as pomodoroView from './views/pomodoro.js';
 import * as notesView from './views/notes.js';
 import * as passwordsView from './views/passwords.js';
 import * as linksView from './views/links.js';
@@ -50,8 +48,6 @@ const views = {
   leisure: leisureView,
   family: familyView,
   health: healthView,
-  tools: toolsView,
-  pomodoro: pomodoroView,
   notes: notesView,
   passwords: passwordsView,
   links: linksView,
@@ -83,7 +79,7 @@ function renderShell() {
   // 工具分类模块开关：总开关 + 子模块；全部关闭时隐藏整个工具分组
   const tm = state.toolModules || {};
   const toolOn = tm.enabled !== false;
-  const toolKeys = ['pomodoro', 'tools', 'notes', 'passwords', 'links'];
+  const toolKeys = ['notes', 'passwords', 'links'];
   let anyToolVisible = false;
   toolKeys.forEach((k) => {
     const show = toolOn && tm[k] !== false;

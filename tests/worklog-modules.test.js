@@ -112,7 +112,7 @@ test('模块开关：工作/工具/生活均有总开关与子开关，默认全
   assert.strictEqual((await okJson(app, cookie, 'GET', '/api/settings/work-modules')).modules.enabled, false);
 
   const t = (await okJson(app, cookie, 'GET', '/api/settings/tool-modules')).modules;
-  assert.deepStrictEqual(t, { enabled: true, pomodoro: true, tools: true, notes: true, passwords: true, links: true });
+  assert.deepStrictEqual(t, { enabled: true, notes: true, passwords: true, links: true });
   const tp = (await okJson(app, cookie, 'PUT', '/api/settings/tool-modules', { enabled: false, links: false })).modules;
   assert.strictEqual(tp.enabled, false);
   assert.strictEqual(tp.links, false);

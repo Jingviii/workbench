@@ -365,21 +365,28 @@ const routes = async (app) => {
     return { modules: { ...WORK_DEFAULT, ...(config.load().workModules || {}) } };
   });
 
-  // ---------- 工具分类模块开关（总开关 + 5 个子模块，导航栏显隐） ----------
-  const TOOL_DEFAULT = { enabled: true, pomodoro: true, tools: true, notes: true, passwords: true, links: true };
+  // ---------- 工具分类模块开关（总开关 + 3 个子模块，导航栏显隐） ----------
+  const TOOL_DEFAULT = { enabled: true, notes: true, passwords: true, links: true };
+  const TOOL_KEYS = ['enabled', 'notes', 'passwords', 'links'];
+  const toolModulesOf = () => {
+    const saved = config.load().toolModules || {};
+    const out = { ...TOOL_DEFAULT };
+    TOOL_KEYS.forEach((k) => { if (typeof saved[k] === 'boolean') out[k] = saved[k]; });
+    return out;
+  };
   app.get('/api/settings/tool-modules', async () => {
-    return { modules: { ...TOOL_DEFAULT, ...(config.load().toolModules || {}) } };
+    return { modules: toolModulesOf() };
   });
 
   app.put('/api/settings/tool-modules', async (req, reply) => {
     const body = req.body || {};
-    const cur = { ...TOOL_DEFAULT, ...(config.load().toolModules || {}) };
+    const cur = toolModulesOf();
     const patch = {};
-    ['enabled', 'pomodoro', 'tools', 'notes', 'passwords', 'links'].forEach((k) => {
+    TOOL_KEYS.forEach((k) => {
       if (typeof body[k] === 'boolean') patch[k] = body[k];
     });
     config.save({ toolModules: { ...cur, ...patch } });
-    return { modules: { ...TOOL_DEFAULT, ...(config.load().toolModules || {}) } };
+    return { modules: toolModulesOf() };
   });
 
   // ---------- 顶部提醒通知条 ----------
@@ -456,7 +463,7 @@ const routes = async (app) => {
   const NAV_ITEM_KEYS = {
     day: ['home', 'plan'],
     work: ['projects', 'annual', 'fees', 'worklog'],
-    tool: ['pomodoro', 'tools', 'notes', 'passwords', 'links'],
+    tool: ['notes', 'passwords', 'links'],
     life: ['super-calendar', 'fitness', 'leisure'],
     family: ['family-dashboard', 'family-home', 'family-spend', 'health'],
   };

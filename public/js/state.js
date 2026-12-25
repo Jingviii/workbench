@@ -43,7 +43,7 @@ export const state = {
   navItems: {
     day: ['home', 'plan'],
     work: ['projects', 'annual', 'fees', 'worklog'],
-    tool: ['pomodoro', 'tools', 'notes', 'passwords', 'links'],
+    tool: ['notes', 'passwords', 'links'],
     life: ['super-calendar', 'fitness', 'leisure'],
     family: ['family-dashboard', 'family-home', 'family-spend', 'health'],
   },

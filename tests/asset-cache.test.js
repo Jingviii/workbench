@@ -67,7 +67,7 @@ test('静态缓存：前端源码与入口页都不再手写 ?v= 版本号', () 
 test('静态缓存：业务资源返回 no-cache + ETag', async () => {
   const app = await boot();
   try {
-    for (const url of ['/js/app.js', '/js/views/fitness.js', '/css/app.css', '/js/data/metalData.js']) {
+    for (const url of ['/js/app.js', '/js/views/fitness.js', '/css/app.css', '/js/util/date.js']) {
       const r = await app.inject({ method: 'GET', url });
       assert.strictEqual(r.statusCode, 200, `${url} 应 200，实际 ${r.statusCode}`);
       assert.strictEqual(r.headers['cache-control'], 'no-cache', `${url} 应声明 no-cache`);

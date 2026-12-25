@@ -3118,3 +3118,8 @@ html[data-mode="dark"] .asset-card.tone-teal { --ac: #4fd1c5; --ac-soft: rgba(79
 /* 健身趋势图：网格/坐标文字跟随主题，深色模式保持对比度 */
 .lif-trend-chart .lif-trend-grid { stroke: var(--border-hair); }
 .lif-trend-chart .lif-trend-axis { fill: var(--text-3); }
+/* 书签分页 */
+.link-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 4px 4px; }
+.link-pager-info { font-size: 13px; color: var(--text-3); }
+.link-pager-btns { display: flex; align-items: center; gap: 8px; }
+.link-pager-btns .btn[disabled] { opacity: .45; cursor: not-allowed; }

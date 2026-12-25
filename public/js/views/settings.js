@@ -965,7 +965,7 @@ function bindItemMove(el) {
 
 const NAV_GROUP_DEFS = [
   ['work', '工作', '项目台账 · 年度总结 · 费用台账 · 工作日志'],
-  ['tool', '工具', '番茄钟 · 快捷工具 · 知识库 · 密码 · 书签'],
+  ['tool', '工具', '个人知识库 · 密码管理 · 书签管理'],
   ['life', '生活', '超级日历 · 健身 · 休闲娱乐'],
   ['family', '家庭', '仪表盘 · 家居 · 支出 · 健康'],
 ];
@@ -973,7 +973,7 @@ const NAV_GROUP_DEFS = [
 const NAV_ITEM_DEFS = {
   day: [['home', '首页总览'], ['plan', '日程计划']],
   work: [['projects', '项目台账'], ['annual', '年度总结'], ['fees', '费用台账'], ['worklog', '工作日志']],
-  tool: [['pomodoro', '番茄钟'], ['tools', '快捷工具'], ['notes', '个人知识库'], ['passwords', '密码管理'], ['links', '书签管理']],
+  tool: [['notes', '个人知识库'], ['passwords', '密码管理'], ['links', '书签管理']],
   life: [['super-calendar', '超级日历'], ['fitness', '健身计划'], ['leisure', '休闲娱乐']],
   family: [['family-dashboard', '仪表盘'], ['family-home', '家居'], ['family-spend', '支出'], ['health', '健康']],
 };
@@ -1162,15 +1162,13 @@ function renderWorkModules(el) {
 
 // ---------- 工具分类模块开关（总开关 + 5 个子模块） ----------
 const TOOL_MODULE_DEFS = [
-  ['pomodoro',  '番茄钟',     '专注计时与统计'],
-  ['tools',     '快捷工具',   '五金手册 · 造价计算 · 单位换算'],
   ['notes',     '个人知识库', 'Markdown 笔记'],
   ['passwords', '密码管理',   '账号密码集中管理'],
   ['links',     '书签管理',   '网址收藏与导入'],
 ];
 
 function renderToolModules(el) {
-  const tm = { enabled: true, pomodoro: true, tools: true, notes: true, passwords: true, links: true, ...(state.toolModules || {}) };
+  const tm = { enabled: true, notes: true, passwords: true, links: true, ...(state.toolModules || {}) };
   const order = itemOrderOf('tool');
   const def = (k) => TOOL_MODULE_DEFS.find((x) => x[0] === k) || [k, k, ''];
   el.innerHTML = `
