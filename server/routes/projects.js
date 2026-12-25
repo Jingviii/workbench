@@ -642,7 +642,9 @@ const routes = async (app) => {
       app.db.prepare(`UPDATE stages SET plan_date=? WHERE project_id=? AND name='初稿'`)
         .run(next.deadline_date, id);
     }
-    activity.log(app.db, id, 'edit', '编辑项目');
+    const keys = Object.keys(b || {});
+    const onlyNotes = keys.length > 0 && keys.every((k) => k === 'notes');
+    activity.log(app.db, id, onlyNotes ? 'notes' : 'edit', onlyNotes ? '更新备忘' : '编辑项目', 300);
     return { ok: true };
   });
 

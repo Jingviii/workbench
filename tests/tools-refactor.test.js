@@ -127,3 +127,31 @@ test('项目详情：返回最近动态，编辑后追加日志', async () => {
   assert.ok(detail.activity[0].created_at >= detail.activity[detail.activity.length - 1].created_at);
   await app.close();
 });
+
+test('最近动态：备忘保存记为更新备忘，短时间重复保存合并一条', async () => {
+  const { app, cookie } = await setup();
+  const p = await okJson(app, cookie, 'POST', '/api/projects', { name: '动态合并测试', project_type: '预算编制' });
+  await okJson(app, cookie, 'PATCH', `/api/projects/${p.id}`, { notes: '<p>第一次备忘</p>' });
+  await okJson(app, cookie, 'PATCH', `/api/projects/${p.id}`, { notes: '<p>第二次备忘</p>' });
+  let acts = (await okJson(app, cookie, 'GET', `/api/projects/${p.id}`)).activity;
+  let notesActs = acts.filter((a) => a.action === 'notes');
+  assert.strictEqual(notesActs.length, 1, '5 分钟内重复保存备忘只保留一条');
+  assert.strictEqual(notesActs[0].detail, '更新备忘');
+  assert.ok(!acts.some((a) => a.action === 'edit'), '只改备忘不记成编辑项目');
+
+  // 超过 5 分钟后再保存 → 另起一条；紧接着再存 → 仍合并
+  app.db.prepare(`UPDATE activity_logs SET created_at='2020-01-01 00:00:00' WHERE id=?`).run(notesActs[0].id);
+  await okJson(app, cookie, 'PATCH', `/api/projects/${p.id}`, { notes: '<p>隔了很久再改</p>' });
+  await okJson(app, cookie, 'PATCH', `/api/projects/${p.id}`, { notes: '<p>又改一次</p>' });
+  acts = (await okJson(app, cookie, 'GET', `/api/projects/${p.id}`)).activity;
+  notesActs = acts.filter((a) => a.action === 'notes');
+  assert.strictEqual(notesActs.length, 2, '超过合并窗口新开一条');
+  assert.ok(notesActs[0].created_at >= notesActs[1].created_at);
+
+  // 其他字段编辑仍记「编辑项目」，短时间内也合并
+  await okJson(app, cookie, 'PATCH', `/api/projects/${p.id}`, { remark: '备注一' });
+  await okJson(app, cookie, 'PATCH', `/api/projects/${p.id}`, { remark: '备注二' });
+  acts = (await okJson(app, cookie, 'GET', `/api/projects/${p.id}`)).activity;
+  assert.strictEqual(acts.filter((a) => a.action === 'edit' && a.detail === '编辑项目').length, 1, '短时间连续编辑项目合并一条');
+  await app.close();
+});

@@ -377,7 +377,7 @@ function renderOverview(el, p, d) {
        ${row('被核减率', cutRate)}`;
   const handlers = d.handlers.length ? d.handlers.filter((h) => h.handler_name !== '本人').map((h) => `${esc(dash(h.major_type))}:${esc(h.handler_name)}`).join('、') : '—';
   const ACT_LABELS = {
-    create: '新建项目', edit: '编辑项目', stage: '进度变更', fee: '收费调整', payment: '登记收款',
+    create: '新建项目', edit: '编辑项目', notes: '更新备忘', stage: '进度变更', fee: '收费调整', payment: '登记收款',
     upload: '上传附件', correspondence: '新增往来', delete: '删除项目', restore: '还原项目',
     bad_debt: '标记坏账', unbad: '取消坏账',
   };
@@ -420,27 +420,27 @@ function renderOverview(el, p, d) {
       </div>
     </div>
     <div class="dt-third-col">
-      <div class="card dt-col dt-remark-col">
-        <div class="card-head"><h2>备注</h2><button class="btn btn-xs dt-remark-edit" data-editremark title="在项目编辑表单中修改">修改</button></div>
-        <div class="dt-note-text">${p.remark ? esc(p.remark) : '<span style="color:var(--text-3)">—</span>'}</div>
-      </div>
       <div class="card dt-col dt-progress-card">
         <div class="card-head"><h2>进度</h2><span class="dt-prog-meta">已完成 <b>${d.stages.filter((s) => s.status === '已完成').length}/${d.stages.length}</b>${(() => { const cur = d.stages.find((s) => s.id === p.current_stage_id) || d.stages.find((s) => s.status === '进行中'); return cur ? ` · 当前 <b>${esc(cur.name)}</b>` : ''; })()}</span></div>
         <div class="dt-body dt-progress-body">
           <div class="dt-progress-compact">${progressBar(p, shownStages)}${hiddenStages ? `<button type="button" class="dt-more-stages" data-jump-tab="stages">另有 ${hiddenStages} 个阶段 · 查看全部</button>` : ''}</div>
         </div>
       </div>
+      <div class="card dt-col dt-remark-col">
+        <div class="card-head"><h2>备注</h2><button class="btn btn-xs dt-remark-edit" data-editremark title="在项目编辑表单中修改">修改</button></div>
+        <div class="dt-note-text">${p.remark ? esc(p.remark) : '<span style="color:var(--text-3)">—</span>'}</div>
+      </div>
     </div>
     <div class="dt-bottom-row">
+      <div class="card dt-col dt-activity-card">
+        <div class="card-head"><h2>最近动态</h2><span class="dt-act-count">${acts.length} 条</span></div>
+        <div class="dt-body dt-act-body">${actHtml}</div>
+      </div>
       <div class="card dt-col memo-col dt-memo-card">
         <div class="card-head"><h2>备忘 <span class="dt-memo-hint">随手记 · 自动保存 · 待办可勾选</span></h2></div>
         <div class="dt-body">
           <div id="notesEdit"></div>
         </div>
-      </div>
-      <div class="card dt-col dt-activity-card">
-        <div class="card-head"><h2>最近动态</h2><span class="dt-act-count">${acts.length} 条</span></div>
-        <div class="dt-body dt-act-body">${actHtml}</div>
       </div>
     </div>
   </div>`;

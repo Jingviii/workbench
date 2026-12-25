@@ -4,10 +4,25 @@
 
 const d = require('./date.js');
 
-function log(db, projectId, action, detail) {
+function log(db, projectId, action, detail, mergeSec = 0) {
   try {
+    const now = d.nowStr();
+    if (mergeSec > 0) {
+      // 短时间内的同类操作合并成一条：只刷新最新那条的时间，避免自动保存刷屏
+      const last = db.prepare(`SELECT id, created_at FROM activity_logs
+        WHERE project_id IS ? AND action=? AND detail=? ORDER BY id DESC LIMIT 1`)
+        .get(projectId || null, action, detail || null);
+      if (last) {
+        const t = Date.parse(String(last.created_at || '').replace(' ', 'T'));
+        const diff = Date.now() - t;
+        if (Number.isFinite(t) && diff >= 0 && diff < mergeSec * 1000) {
+          db.prepare(`UPDATE activity_logs SET created_at=? WHERE id=?`).run(now, last.id);
+          return;
+        }
+      }
+    }
     db.prepare(`INSERT INTO activity_logs(project_id,action,detail,created_at) VALUES(?,?,?,?)`)
-      .run(projectId || null, action, detail || null, d.nowStr());
+      .run(projectId || null, action, detail || null, now);
   } catch { /* 日志失败不影响业务 */ }
 }
 
