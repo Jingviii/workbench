@@ -161,7 +161,10 @@ function zaojiaCard() {
   const bridgeKeys = Object.keys(ZXJ.bridge);
   const wireKeys = Object.keys(ZXJ.wire);
   const plateKeys = Object.keys(ZXJ.plate);
-  const row = (key, spec, coef, unit) => `<tr><td>${spec}</td><td>${coef ? coef : '—'}</td><td><input class="zj-q" data-zj-q="${key}" value="${escv(z.q[key])}" placeholder="0"></td><td class="zj-sub" data-zj-sub="${key}">—</td></tr>`;
+  const row = (key, spec, coef, unit, synced) => {
+    const val = synced ? (z.q['p' + key.slice(1)] || '') : z.q[key];
+    return `<tr><td>${spec}</td><td>${coef ? coef : '—'}</td><td><input class="zj-q${synced ? ' is-sync' : ''}" data-zj-q="${key}" value="${escv(val)}" placeholder="0"${synced ? ' readonly tabindex="-1" title="已同步管道支架工程量"' : ''}></td><td class="zj-sub" data-zj-sub="${key}">—</td></tr>`;
+  };
   const rowM = (key, spec, coef) => `<tr><td>${spec}</td><td>${coef ? coef : '—'}</td><td><input class="zj-q" data-zj-price="${key}" value="${escv(z.price[key])}" placeholder="0"></td><td><input class="zj-q" data-zj-q="${key}" value="${escv(z.q[key])}" placeholder="0"></td><td class="zj-sub" data-zj-sub="${key}">—</td><td class="zj-sub" data-zj-subw="${key}">—</td></tr>`;
   const gr = ZXJ.groove[z.gs ? 'js' : 'xf'][z.gd] || ZXJ.groove.xf[65];
   const grSum = gr.w.reduce((a, b) => a + b, 0);
@@ -191,10 +194,13 @@ function zaojiaCard() {
               <div class="zj-totrow">合计 <b data-zj-tot="p">0</b> kg</div>
             </div>
             <div class="zj-item">
-              <div class="zj-t">管道刷漆 · 全规格面积</div>
-              <div class="zj-note">表面积 = 每米刷漆面积(m²/m)，输入各规格长度自动合计</div>
+              <div class="zj-t-row">
+                <div class="zj-t">管道刷漆 · 全规格面积</div>
+                <button type="button" class="zj-sync-btn ${z.paintSync ? 'on' : ''}" data-zj-paint-sync title="开启后，管道刷漆长度自动同步管道支架处填写的工程量">${z.paintSync ? '同步管道支架：开' : '同步管道支架：关'}</button>
+              </div>
+              <div class="zj-note">${z.paintSync ? '已同步管道支架长度（标灰的框只读，关闭同步后可单独填写）' : '表面积 = 每米刷漆面积(m²/m)，输入各规格长度自动合计；可点右侧按钮同步管道支架工程量'}</div>
               <table class="zj-tbl"><thead><tr><th>管径</th><th>表面积(m²/m)</th><th>长度(m)</th><th>刷漆面积(m²)</th></tr></thead><tbody>
-                ${paintKeys.map(sk => row('x' + sk, 'DN' + sk, ZXJ.paint[sk])).join('')}
+                ${paintKeys.map(sk => row('x' + sk, 'DN' + sk, ZXJ.paint[sk], null, !!z.paintSync && Object.prototype.hasOwnProperty.call(ZXJ.pipeRows, sk))).join('')}
               </tbody></table>
               <div class="zj-totrow">合计 <b data-zj-tot="x">0</b> m²</div>
             </div>
@@ -389,7 +395,7 @@ function zjCalc() {
   const tot = (k) => document.querySelector(`[data-zj-tot="${k}"]`);
   const totw = (k) => document.querySelector(`[data-zj-totw="${k}"]`);
   let pTot = 0;
-  for (const sk in ZXJ.pipeRows) { const c = ZXJ.pipeRows[sk][z.pk || 0] || 0; const s = c * q('p' + sk); pTot += s; set('p' + sk, s); }
+  for (const sk in ZXJ.pipeRows) { const c = ZXJ.pipeRows[sk][z.pk || 0] || 0; const s = c * q('p' + sk); pTot += s; set('p' + sk, s); if (z.paintSync && Object.prototype.hasOwnProperty.call(ZXJ.paint, sk)) z.q['x' + sk] = z.q['p' + sk] || ''; }
   const pe = tot('p'); if (pe) pe.textContent = f3(pTot);
   let xTot = 0;
   for (const sk in ZXJ.paint) { const s = ZXJ.paint[sk] * q('x' + sk); xTot += s; set('x' + sk, s); }
@@ -706,12 +712,34 @@ function bindToolUI() {
   view.querySelectorAll('[data-zj-gd]').forEach(b => b.addEventListener('change', () => { S.zxj.gd = b.value; render(); }));
   view.querySelectorAll('[data-zj-gn]').forEach(b => b.addEventListener('input', () => { S.zxj.gn = b.value; zjCalc(); saveState(); }));
   view.querySelectorAll('[data-zj-clear]').forEach(b => b.addEventListener('click', () => { S.zxj.q = {}; S.zxj.price = {}; S.zxj.gn = ''; render(); }));
+  view.querySelectorAll('[data-zj-paint-sync]').forEach(b => b.addEventListener('click', () => {
+    S.zxj.paintSync = !S.zxj.paintSync;
+    if (S.zxj.paintSync) {
+      // 打开同步时把管道支架已填长度立刻带到管道刷漆
+      Object.keys(ZXJ.paint).forEach((sk) => {
+        if (Object.prototype.hasOwnProperty.call(ZXJ.pipeRows, sk)) S.zxj.q['x' + sk] = S.zxj.q['p' + sk] || '';
+      });
+    }
+    saveState();
+    render();
+  }));
 
   // 造价输入：事件委托（数量 / 单价即时重算）
   view.oninput = (e) => {
     const t = e.target;
     if (t.matches('[data-zj-q]')) {
-      S.zxj.q[t.dataset.zjQ] = t.value;
+      const key = t.dataset.zjQ;
+      S.zxj.q[key] = t.value;
+      // 同步开关打开时，管道支架长度同步写入管道刷漆同管径
+      if (S.zxj.paintSync && key.startsWith('p')) {
+        const sk = key.slice(1);
+        if (Object.prototype.hasOwnProperty.call(ZXJ.paint, sk)) {
+          const xk = 'x' + sk;
+          S.zxj.q[xk] = t.value;
+          const pe = view.querySelector(`[data-zj-q="${xk}"]`);
+          if (pe) pe.value = t.value;
+        }
+      }
       zjCalc();
       saveState();
     } else if (t.matches('[data-zj-price]')) {

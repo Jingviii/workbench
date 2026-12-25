@@ -3255,3 +3255,12 @@ html[data-mode="dark"] .asset-card.tone-teal { --ac: #4fd1c5; --ac-soft: rgba(79
 .zj-tbl tbody { display: table-row-group; max-height: none; overflow-y: visible; }
 .zj-tbl tbody tr { display: table-row; width: auto; table-layout: auto; }
 .zj-grid { align-items: start; }
+
+/* 造价计算·管道刷漆同步按钮 */
+.zj-t-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.zj-t-row .zj-t { margin-bottom: 0; }
+.zj-sync-btn { padding: 4px 11px; font-size: 12.5px; font-weight: 650; white-space: nowrap; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--text-3); cursor: pointer; transition: background .15s ease, color .15s ease, border-color .15s ease; }
+.zj-sync-btn:hover { border-color: var(--primary); color: var(--primary); }
+.zj-sync-btn.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.zj-sync-btn.on:hover { background: var(--primary-dark); color: #fff; }
+.zj-q.is-sync { background: var(--bg-2); color: var(--text-2); cursor: default; opacity: .9; }
